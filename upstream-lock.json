@@ -1,0 +1,27 @@
+{
+  "providers": [
+    {
+      "id": "visualfart",
+      "repository": "visualfart/garageband-mcp",
+      "commit": "832e59fbf7738a69da63c415b8bd77ba874f359f"
+    },
+    {
+      "id": "svedki",
+      "repository": "svedki/gb-mcp",
+      "commit": "72acd9ed1059ebe95aa44fdcb84e5e656bc4f1da"
+    },
+    {
+      "id": "extao15",
+      "repository": "extao15/garageband-llm-bridge",
+      "commit": "f3d12e8b24886964a488ab3db705b475d2e25bf1"
+    },
+    {
+      "id": "yuta",
+      "repository": "yuta-ron/garageband-mcp",
+      "commit": "3f2e8c80dee073b4aac0efeb0fb921d23f0c389b"
+    }
+  ],
+  "aliases": {
+    "rafaqat": "svedki"
+  }
+}
