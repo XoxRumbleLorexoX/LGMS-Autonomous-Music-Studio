@@ -1,0 +1,552 @@
+[
+  {
+    "group": "Project",
+    "name": "Launch",
+    "status": "planned"
+  },
+  {
+    "group": "Project",
+    "name": "Status",
+    "status": "planned"
+  },
+  {
+    "group": "Project",
+    "name": "New project",
+    "status": "planned"
+  },
+  {
+    "group": "Project",
+    "name": "Open project",
+    "status": "planned"
+  },
+  {
+    "group": "Project",
+    "name": "Save",
+    "status": "planned"
+  },
+  {
+    "group": "Project",
+    "name": "Save as",
+    "status": "planned"
+  },
+  {
+    "group": "Project",
+    "name": "Close",
+    "status": "planned"
+  },
+  {
+    "group": "Project",
+    "name": "List projects",
+    "status": "planned"
+  },
+  {
+    "group": "Project",
+    "name": "Backup",
+    "status": "planned"
+  },
+  {
+    "group": "Project",
+    "name": "Restore",
+    "status": "planned"
+  },
+  {
+    "group": "Transport",
+    "name": "Play",
+    "status": "planned"
+  },
+  {
+    "group": "Transport",
+    "name": "Stop",
+    "status": "planned"
+  },
+  {
+    "group": "Transport",
+    "name": "Record",
+    "status": "planned"
+  },
+  {
+    "group": "Transport",
+    "name": "Rewind",
+    "status": "planned"
+  },
+  {
+    "group": "Transport",
+    "name": "Seek",
+    "status": "planned"
+  },
+  {
+    "group": "Transport",
+    "name": "Cycle",
+    "status": "planned"
+  },
+  {
+    "group": "Transport",
+    "name": "Metronome",
+    "status": "planned"
+  },
+  {
+    "group": "Transport",
+    "name": "Count in",
+    "status": "planned"
+  },
+  {
+    "group": "Transport",
+    "name": "Undo",
+    "status": "planned"
+  },
+  {
+    "group": "Transport",
+    "name": "Redo",
+    "status": "planned"
+  },
+  {
+    "group": "Tracks",
+    "name": "List tracks",
+    "status": "planned"
+  },
+  {
+    "group": "Tracks",
+    "name": "Select track",
+    "status": "planned"
+  },
+  {
+    "group": "Tracks",
+    "name": "Add instrument",
+    "status": "planned"
+  },
+  {
+    "group": "Tracks",
+    "name": "Add audio",
+    "status": "planned"
+  },
+  {
+    "group": "Tracks",
+    "name": "Add drummer",
+    "status": "planned"
+  },
+  {
+    "group": "Tracks",
+    "name": "Delete track",
+    "status": "planned"
+  },
+  {
+    "group": "Tracks",
+    "name": "Mute",
+    "status": "planned"
+  },
+  {
+    "group": "Tracks",
+    "name": "Solo",
+    "status": "planned"
+  },
+  {
+    "group": "Tracks",
+    "name": "Rename",
+    "status": "planned"
+  },
+  {
+    "group": "Tracks",
+    "name": "Duplicate",
+    "status": "planned"
+  },
+  {
+    "group": "Composition",
+    "name": "Generate MIDI",
+    "status": "planned"
+  },
+  {
+    "group": "Composition",
+    "name": "Import MIDI",
+    "status": "planned"
+  },
+  {
+    "group": "Composition",
+    "name": "Play note",
+    "status": "planned"
+  },
+  {
+    "group": "Composition",
+    "name": "Play chord",
+    "status": "planned"
+  },
+  {
+    "group": "Composition",
+    "name": "Play sequence",
+    "status": "planned"
+  },
+  {
+    "group": "Composition",
+    "name": "Record sequence",
+    "status": "planned"
+  },
+  {
+    "group": "Composition",
+    "name": "Pitch bend",
+    "status": "planned"
+  },
+  {
+    "group": "Composition",
+    "name": "Control change",
+    "status": "planned"
+  },
+  {
+    "group": "Composition",
+    "name": "All notes off",
+    "status": "planned"
+  },
+  {
+    "group": "Composition",
+    "name": "Chord progression",
+    "status": "planned"
+  },
+  {
+    "group": "Arrangement",
+    "name": "MusicXML import",
+    "status": "planned"
+  },
+  {
+    "group": "Arrangement",
+    "name": "Tab import",
+    "status": "planned"
+  },
+  {
+    "group": "Arrangement",
+    "name": "Score validation",
+    "status": "planned"
+  },
+  {
+    "group": "Arrangement",
+    "name": "Score conversion",
+    "status": "planned"
+  },
+  {
+    "group": "Arrangement",
+    "name": "Backing track",
+    "status": "planned"
+  },
+  {
+    "group": "Arrangement",
+    "name": "Tempo",
+    "status": "planned"
+  },
+  {
+    "group": "Arrangement",
+    "name": "Key",
+    "status": "planned"
+  },
+  {
+    "group": "Arrangement",
+    "name": "Time signature",
+    "status": "planned"
+  },
+  {
+    "group": "Arrangement",
+    "name": "Section planning",
+    "status": "planned"
+  },
+  {
+    "group": "Arrangement",
+    "name": "Variation generation",
+    "status": "planned"
+  },
+  {
+    "group": "Sound",
+    "name": "List instruments",
+    "status": "planned"
+  },
+  {
+    "group": "Sound",
+    "name": "Set instrument",
+    "status": "planned"
+  },
+  {
+    "group": "Sound",
+    "name": "Search loops",
+    "status": "planned"
+  },
+  {
+    "group": "Sound",
+    "name": "Loop categories",
+    "status": "planned"
+  },
+  {
+    "group": "Sound",
+    "name": "Export loops",
+    "status": "planned"
+  },
+  {
+    "group": "Sound",
+    "name": "AudioUnit discovery",
+    "status": "planned"
+  },
+  {
+    "group": "Sound",
+    "name": "Preset discovery",
+    "status": "planned"
+  },
+  {
+    "group": "Sound",
+    "name": "Sound library",
+    "status": "planned"
+  },
+  {
+    "group": "Sound",
+    "name": "Drum pattern",
+    "status": "planned"
+  },
+  {
+    "group": "Sound",
+    "name": "Layer instruments",
+    "status": "planned"
+  },
+  {
+    "group": "Mix",
+    "name": "Volume",
+    "status": "planned"
+  },
+  {
+    "group": "Mix",
+    "name": "Pan",
+    "status": "planned"
+  },
+  {
+    "group": "Mix",
+    "name": "Master volume",
+    "status": "planned"
+  },
+  {
+    "group": "Mix",
+    "name": "EQ",
+    "status": "planned"
+  },
+  {
+    "group": "Mix",
+    "name": "Compression",
+    "status": "planned"
+  },
+  {
+    "group": "Mix",
+    "name": "Reverb",
+    "status": "planned"
+  },
+  {
+    "group": "Mix",
+    "name": "Delay",
+    "status": "planned"
+  },
+  {
+    "group": "Mix",
+    "name": "Saturation",
+    "status": "planned"
+  },
+  {
+    "group": "Mix",
+    "name": "Sidechain",
+    "status": "planned"
+  },
+  {
+    "group": "Mix",
+    "name": "Automation",
+    "status": "planned"
+  },
+  {
+    "group": "Analysis",
+    "name": "Peak",
+    "status": "planned"
+  },
+  {
+    "group": "Analysis",
+    "name": "RMS",
+    "status": "planned"
+  },
+  {
+    "group": "Analysis",
+    "name": "Clipping",
+    "status": "planned"
+  },
+  {
+    "group": "Analysis",
+    "name": "DC offset",
+    "status": "planned"
+  },
+  {
+    "group": "Analysis",
+    "name": "Duration",
+    "status": "planned"
+  },
+  {
+    "group": "Analysis",
+    "name": "Sample rate",
+    "status": "planned"
+  },
+  {
+    "group": "Analysis",
+    "name": "Channels",
+    "status": "planned"
+  },
+  {
+    "group": "Analysis",
+    "name": "Stereo correlation",
+    "status": "planned"
+  },
+  {
+    "group": "Analysis",
+    "name": "Loudness",
+    "status": "planned"
+  },
+  {
+    "group": "Analysis",
+    "name": "Spectrum",
+    "status": "planned"
+  },
+  {
+    "group": "Engineering",
+    "name": "Dynamics",
+    "status": "planned"
+  },
+  {
+    "group": "Engineering",
+    "name": "Phase",
+    "status": "planned"
+  },
+  {
+    "group": "Engineering",
+    "name": "Masking",
+    "status": "planned"
+  },
+  {
+    "group": "Engineering",
+    "name": "Reference comparison",
+    "status": "planned"
+  },
+  {
+    "group": "Engineering",
+    "name": "Stem separation",
+    "status": "planned"
+  },
+  {
+    "group": "Engineering",
+    "name": "Noise detection",
+    "status": "planned"
+  },
+  {
+    "group": "Engineering",
+    "name": "True peak",
+    "status": "planned"
+  },
+  {
+    "group": "Engineering",
+    "name": "Tempo detection",
+    "status": "planned"
+  },
+  {
+    "group": "Engineering",
+    "name": "Key detection",
+    "status": "planned"
+  },
+  {
+    "group": "Engineering",
+    "name": "Pitch transcription",
+    "status": "planned"
+  },
+  {
+    "group": "Workflow",
+    "name": "Export WAV",
+    "status": "planned"
+  },
+  {
+    "group": "Workflow",
+    "name": "Export MP3",
+    "status": "planned"
+  },
+  {
+    "group": "Workflow",
+    "name": "Export AIFF",
+    "status": "planned"
+  },
+  {
+    "group": "Workflow",
+    "name": "Export M4A",
+    "status": "planned"
+  },
+  {
+    "group": "Workflow",
+    "name": "Compare versions",
+    "status": "planned"
+  },
+  {
+    "group": "Workflow",
+    "name": "Audit log",
+    "status": "planned"
+  },
+  {
+    "group": "Workflow",
+    "name": "Provider discovery",
+    "status": "planned"
+  },
+  {
+    "group": "Workflow",
+    "name": "Namespaced tools",
+    "status": "planned"
+  },
+  {
+    "group": "Workflow",
+    "name": "Approval gate",
+    "status": "planned"
+  },
+  {
+    "group": "Workflow",
+    "name": "Health check",
+    "status": "planned"
+  },
+  {
+    "group": "Advanced",
+    "name": "Vocal generation",
+    "status": "planned"
+  },
+  {
+    "group": "Advanced",
+    "name": "Harmony generation",
+    "status": "planned"
+  },
+  {
+    "group": "Advanced",
+    "name": "Humanisation",
+    "status": "planned"
+  },
+  {
+    "group": "Advanced",
+    "name": "Quantisation",
+    "status": "planned"
+  },
+  {
+    "group": "Advanced",
+    "name": "Mastering",
+    "status": "planned"
+  },
+  {
+    "group": "Advanced",
+    "name": "Iterative refinement",
+    "status": "planned"
+  },
+  {
+    "group": "Advanced",
+    "name": "Render queue",
+    "status": "planned"
+  },
+  {
+    "group": "Advanced",
+    "name": "Project snapshots",
+    "status": "planned"
+  },
+  {
+    "group": "Advanced",
+    "name": "Logic adapter",
+    "status": "planned"
+  },
+  {
+    "group": "Advanced",
+    "name": "REAPER adapter",
+    "status": "planned"
+  }
+]

@@ -1,0 +1,11 @@
+{
+  "visualfart": {
+    "command": "node",
+    "args": [
+      "/absolute/path/to/reviewed/server.js"
+    ],
+    "allowed_tools": [
+      "gb_list_tracks"
+    ]
+  }
+}

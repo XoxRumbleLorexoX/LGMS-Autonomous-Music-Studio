@@ -1,0 +1,44 @@
+[
+  {
+    "id": "visualfart",
+    "repo": "visualfart/garageband-mcp",
+    "license": "MIT",
+    "enabled": false
+  },
+  {
+    "id": "svedki",
+    "repo": "svedki/gb-mcp",
+    "license": "MIT",
+    "enabled": false
+  },
+  {
+    "id": "extao15",
+    "repo": "extao15/garageband-llm-bridge",
+    "license": "MIT",
+    "enabled": false
+  },
+  {
+    "id": "rafaqat",
+    "repo": "rafaqat/gb-in-Claude",
+    "license": "MIT",
+    "enabled": false
+  },
+  {
+    "id": "yuta",
+    "repo": "yuta-ron/garageband-mcp",
+    "license": "MIT",
+    "enabled": false
+  },
+  {
+    "id": "native",
+    "repo": "garageband-mcp/garageband-mcp",
+    "license": "unverified",
+    "enabled": false
+  },
+  {
+    "id": "phantom",
+    "repo": "fadelabs/phantom",
+    "license": "review required",
+    "enabled": false
+  }
+]
