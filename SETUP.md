@@ -1,0 +1,3 @@
+# Local setup
+
+Python 3.11+ recommended. Install requirements in a virtual environment. Copy providers.example.json to providers.local.json and configure reviewed local upstream executables and explicit tool allowlists. Run `python studio.py` as a stdio MCP server in a compatible local client. No providers are installed automatically. The seven upstreams are catalogued, not vendored. Review licences and pin versions before installing. GarageBand requires macOS and appropriate accessibility permissions. Do not expose this server directly to the internet. Run `python -m unittest` for the PCM metrics test. Provider sessions are currently per invocation; persistent MIDI state is not supported. No live GarageBand validation yet.
