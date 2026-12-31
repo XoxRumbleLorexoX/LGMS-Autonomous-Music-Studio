@@ -68,5 +68,15 @@ def normalize_wav(source: str, destination: str, target_db: float = -1.0) -> dic
         raise ValueError("Audio path outside configured root")
     return normalize(src, dst, target_db)
 
+@mcp.tool()
+def generate_midi(notes: list[dict], destination: str, bpm: float = 120) -> dict:
+    """Render MIDI notes with integer start and duration in ticks (480 per quarter), pitch, velocity and channel."""
+    from composition import render
+    root = Path(os.environ.get("LGMS_AUDIO_ROOT", str(Path.home() / "Music"))).resolve()
+    dst = Path(destination).expanduser().resolve()
+    if not dst.is_relative_to(root):
+        raise ValueError("Output outside configured root")
+    return render(notes, dst, bpm)
+
 if __name__ == "__main__":
     mcp.run(transport="stdio")
