@@ -58,5 +58,15 @@ def analyze_wav(path: str) -> dict:
         raise ValueError("Audio path outside configured root")
     return measure(source)
 
+@mcp.tool()
+def normalize_wav(source: str, destination: str, target_db: float = -1.0) -> dict:
+    """Create a new peak-normalized 16-bit PCM WAV; never overwrite."""
+    from audio_processing import normalize
+    root = Path(os.environ.get("LGMS_AUDIO_ROOT", str(Path.home() / "Music"))).resolve()
+    src, dst = (Path(p).expanduser().resolve() for p in (source, destination))
+    if not all(p.is_relative_to(root) for p in (src, dst)):
+        raise ValueError("Audio path outside configured root")
+    return normalize(src, dst, target_db)
+
 if __name__ == "__main__":
     mcp.run(transport="stdio")
