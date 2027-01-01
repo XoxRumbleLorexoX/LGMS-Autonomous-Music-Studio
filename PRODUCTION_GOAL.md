@@ -63,3 +63,22 @@ Each successful review writes a private LGMS-Review folder beside the input audi
 Call release_check with source and candidate paths under the configured audio root. It reads distinct mono/stereo 16-, 24- or 32-bit integer PCM WAV files, one second to twenty minutes, at 8–192 kHz. FFmpeg is required. Neither file is changed. The optional target_lufs has a tolerance of 0.5 LU. Without it there is no loudness target. The default ceiling_dbtp of -1 is an adjustable starting point.
 
 The comparison flags channel or rate changes, duration drift over 10 ms, a newly silent channel, excessive true peak and missed loudness targets. Review flags include identical files, full-scale samples, DC offset, negative whole-song stereo correlation, a loudness range reduction over 3 LU, changed leading or trailing quiet and new internal quiet gaps. Gap timestamps mark starts in seconds after at least one second of quiet is detected below or at -80 dBFS. These heuristics cannot distinguish intentional silence from a dropout. The tool cannot confirm matching song content or replace a listening test. It is a separate check, not an automatic release decision.
+
+## When to stop
+
+For the studio, use the following acceptance run before trusting an unattended session.
+
+1. Run the installed plugin on a disposable project through ChatGPT Desktop. Record actual prompts, tool results and before/after hashes for original and backup.
+2. Verify one intended musical change by saving, reopening the copy and inspecting its contents. Export and listen to the relevant passage. Confirm no unrelated controls changed.
+3. Interrupt a separate test run. Verify that resuming preserves completed outputs and never duplicates an edit. Test cancellation, a switched active document and revoked permission.
+4. Run a real song only after those checks pass. Compare baseline and candidate with labels hidden and levels matched, including in mono. Identify the specific benefit and any trade-offs. If neither version wins reliably, keep the simpler version. Stop after two unsuccessful revisions or when no specific defect justifies another pass.
+
+For the song, distinguish delivery compliance from artistic improvement. Gain-only mastering can meet a loudness requirement while sounding effectively identical when level matched. Keep the original performance when that happens.
+
+## Automatic technical selection
+
+The review workflows first check the requested loudness and ceiling. A compliant source is retained without further mastering. Otherwise the studio tries constant gain where predicted peak headroom allows it. If needed, it can use the existing measured loudness processor. Each strategy starts from the premaster. There are at most two strategies. Numerical correction passes within a strategy are counted separately. This is a technical selector, with no artistic listening or creative arrangement decisions.
+
+The critic inspects one-second windows of a same-length, 24-bit level master. It checks channel power changes greater than 4 dB after gain compensation, negative waveform correlation and increased cancellation in the mono sum. Windows below -60 dBFS and fragments shorter than 100 ms are skipped. Up to 100 suspect events are listed with zero-based times. Results are conservative and unsuitable for time-shifted edits. Any delivery failure, review warning, suspect window, silent channel or loss of more than 2 LU of loudness range prevents automatic promotion. If no render can be verified, the job may fail and the source stays untouched.
+
+Review.json contains trials, selected_file and selected_sha256. Selection points to Premaster.wav on uncertainty. Candidate.wav remains available for inspection even if rejected. Use review_result with a completed job ID to recheck the outputs and read the decision. Older reports lack selection fields. A preferred technical candidate still requires listening approval.

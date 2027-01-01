@@ -257,7 +257,53 @@ def verify_output(row):
         p = root / (name + ".wav")
         if p.is_symlink() or not p.is_file() or digest(p) != sha:
             raise ValueError("Output changed")
+    if "selected_file" in report:
+        expected = (
+            "Candidate.wav" if report["trials"][-1]["promote"] else "Premaster.wav"
+        )
+        if (
+            report["selected_file"] != expected
+            or report["selected_sha256"]
+            != report[
+                "candidate_sha256" if expected == "Candidate.wav" else "source_sha256"
+            ]
+            or (expected == "Candidate.wav" and report["technical_status"] != "pass")
+        ):
+            raise ValueError("Invalid selection")
     return report["technical_status"]
+
+
+def review_result(job: str) -> dict:
+    """Verify completed local files again and read the technical decision. No audio leaves the machine."""
+    with database() as db:
+        row = get(db, job)
+    if row["state"] != "complete":
+        raise ValueError("Review is not complete")
+    path = folder(row) / "Review.json"
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 2_000_000:
+        raise ValueError("Missing report")
+    data = path.read_bytes()
+    verify_output(row)
+    if path.read_bytes() != data:
+        raise ValueError("Report changed")
+    report = json.loads(data)
+    return {
+        **{
+            k: report[k]
+            for k in (
+                "technical_status",
+                "failures",
+                "review",
+                "trials",
+                "selected_file",
+                "selected_sha256",
+                "target_lufs",
+            )
+            if k in report
+        },
+        "release_approved": False,
+        "listening_required": True,
+    }
 
 
 def monitor_parent(pid):
@@ -299,7 +345,7 @@ def finish(job, recovery=False):
     try:
         detail = verify_output(row)
         state = "complete"
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
         state = "interrupted" if recovery else "failed"
         detail = "No verified manifest. Inspect local files before a new job."
     with database() as db:

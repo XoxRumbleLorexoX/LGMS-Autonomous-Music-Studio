@@ -570,8 +570,8 @@
     "group": "Engineering",
     "name": "Phase",
     "status": "partial",
-    "route": "profile",
-    "scope": "correlation only"
+    "route": "profile / audition",
+    "scope": "global correlation and one-second mono cancellation checks on synthetic PCM"
   },
   {
     "group": "Engineering",
@@ -738,8 +738,8 @@
     "group": "Advanced",
     "name": "Iterative refinement",
     "status": "partial",
-    "route": "master_bounce",
-    "scope": "measured loudness retries and final checks, no artistic judgement"
+    "route": "audition / review_result",
+    "scope": "bounded technical selection and fallback, listening approval required"
   },
   {
     "group": "Advanced",

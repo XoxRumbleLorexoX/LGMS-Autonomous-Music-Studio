@@ -85,7 +85,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 79 | Analysis | Loudness | tested | loudness  |
 | 80 | Analysis | Spectrum | tested | profile  |
 | 81 | Engineering | Dynamics | tested | profile  |
-| 82 | Engineering | Phase | partial | profile correlation only |
+| 82 | Engineering | Phase | partial | profile / audition global correlation and one-second mono cancellation checks on synthetic PCM |
 | 83 | Engineering | Masking | partial | compare_versions band overlap proxy |
 | 84 | Engineering | Reference comparison | tested | compare_versions  |
 | 85 | Engineering | Stem separation | partial | separate_components harmonic and percussive only |
@@ -109,7 +109,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 103 | Advanced | Humanisation | tested | arrange_notes  |
 | 104 | Advanced | Quantisation | tested | arrange_notes  |
 | 105 | Advanced | Mastering | partial | master_bounce / export_master AIFF and WAV level mastering tested, live GarageBand export untested |
-| 106 | Advanced | Iterative refinement | partial | master_bounce measured loudness retries and final checks, no artistic judgement |
+| 106 | Advanced | Iterative refinement | partial | audition / review_result bounded technical selection and fallback, listening approval required |
 | 107 | Advanced | Render queue | partial | enqueue_review / render_queue detached audio review worker tested on Linux, live DAW jobs excluded |
 | 108 | Advanced | Project snapshots | tested | snapshot / compare_session verified copies and saved metadata changes on synthetic packages |
 | 109 | Advanced | Logic adapter | partial | inspect_project read-only Logic-compatible package metadata, synthetic fixture |
