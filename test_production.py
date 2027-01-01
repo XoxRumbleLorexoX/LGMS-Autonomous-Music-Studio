@@ -106,6 +106,7 @@ class Production(unittest.TestCase):
             },
         )
         self.assertFalse(data["release_approved"])
+        self.assertEqual(data["diagnosis"], result["diagnosis"])
         self.assertTrue(Path(result["selected"]).is_file())
         dry = wavfile.read(folder / "OriginalComparison" / "Dry.wav")[1] / 2**31
         np.testing.assert_allclose(dry, self.x + self.y, atol=7e-5)
@@ -141,6 +142,7 @@ class Production(unittest.TestCase):
         manifest = json.loads((root / "Production.json").read_text())
         self.assertEqual(manifest["preferences"]["style"], "acoustic")
         self.assertIn("whole_mix", jobs.review_result(job))
+        self.assertEqual(jobs.review_result(job)["diagnosis"], manifest["diagnosis"])
         import listening
 
         with patch("listening.secrets.randbelow", return_value=1):

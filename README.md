@@ -12,6 +12,12 @@ Take a vocal and a backing track, make a new mix, then hear exactly what changed
 
 > **Development preview** &nbsp; The audio workflow runs against synthetic test files. Live GarageBand control and the ChatGPT Desktop connection still need verification on a Mac. Start with disposable material.
 
+## Find what needs attention
+
+> Run `diagnose_audio` on `Mix.wav`. Give me the three most important places to listen, the evidence for each and what to check. Leave the audio untouched.
+
+For separate stems, supply the backing as `source` and the isolated lead as `vocal`. [Timestamped findings](SETUP.md#timestamped-input-diagnosis) also appear in each new production report.
+
 ## Try a mix in one request
 
 With the [local plugin enabled](SETUP.md#chatgpt-desktop), put two aligned PCM WAVs in your private audio folder. Use an instrumental with no lead vocal and an isolated vocal of the same length and sample rate.

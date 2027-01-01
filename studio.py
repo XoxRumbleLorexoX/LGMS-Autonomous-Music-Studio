@@ -17,7 +17,7 @@ from dynamics import dynamic_eq
 from release import release_check
 from review import audition
 from acceptance import acceptance_status
-from production import production_pass, _produce
+from production import diagnose_audio, production_pass, _produce
 from listening import blind_compare, blind_choice, listening_history, vocal_comparison, vocal_preferences
 from jobs import (enqueue_review, enqueue_production, review_status, control_review, stop_reviews,
                   studio_preferences, save_preference, review_decision, review_result)
@@ -44,6 +44,7 @@ mcp.tool()(dynamic_eq)
 mcp.tool()(release_check)
 mcp.tool()(audition)
 mcp.tool()(acceptance_status)
+mcp.tool()(diagnose_audio)
 mcp.tool()(production_pass)
 mcp.tool()(blind_compare)
 mcp.tool()(blind_choice)

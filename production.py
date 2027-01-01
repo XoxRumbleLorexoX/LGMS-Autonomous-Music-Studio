@@ -12,6 +12,7 @@ from scipy.io import wavfile
 
 from bounce import digest, inspect_audio, standard_pcm
 from critic import compare_sections
+from diagnosis import diagnose
 from dynamics import deess
 from engineering import db, pcm
 from jobs import studio_preferences
@@ -197,6 +198,24 @@ def _compare_mix(folder, paths, selected, checkpoint):
     )
 
 
+def diagnose_audio(source: str, vocal: str = "") -> dict:
+    """Read an integer WAV mix or backing plus aligned isolated vocal. Return timestamped technical cues without rendering."""
+    paths = [media(s) for s in ([source, vocal] if vocal else [source])]
+    if vocal and paths[0].samefile(paths[1]):
+        raise ValueError("Use separate backing and vocal")
+    hashes = [digest(p) for p in paths]
+    rate, mix = _load(paths[0])
+    voice = None
+    if vocal:
+        vr, voice = _load(paths[1])
+        if rate != vr:
+            raise ValueError("Align sample rates")
+    result = diagnose(mix, rate, voice)
+    if hashes != [digest(p) for p in paths]:
+        raise ValueError("Inputs changed during diagnosis")
+    return result
+
+
 def production_pass(
     source: str,
     reference: str = "",
@@ -251,6 +270,9 @@ def _produce(
             raise ValueError(
                 "Use time-aligned vocal and backing at the same rate and length"
             )
+    checkpoint("diagnosis")
+    report["diagnosis"] = diagnose(mix, rate, voice if vocal else None)
+    if vocal:
         checkpoint("deess")
         adaptive = prefs.get("vocal_policy", {}).get("mode", "adaptive") == "adaptive"
         if adaptive:
@@ -368,6 +390,7 @@ def _produce(
         "technical_status": status,
         "retained": str(retained),
         "vocal_policy": prefs.get("vocal_policy"),
+        "diagnosis": report["diagnosis"],
         "priorities": report["priorities"],
         "release_approved": False,
     }

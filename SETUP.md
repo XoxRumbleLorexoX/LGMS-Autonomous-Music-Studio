@@ -318,3 +318,19 @@ For a backing and isolated vocal, LGMS can use your previous choices to decide w
 | `learn` | Apply the recommendation for this style. Use adaptive when evidence is insufficient. |
 
 To opt in across jobs, explicitly request `save_preference` with key `vocal_chain` and value `learn`. Clear that setting with an empty value to restore the default. Clearing the setting keeps the local decision history. No preference grants project access or release permission.
+
+## Timestamped input diagnosis
+
+Use `diagnose_audio` for a read-only pass on a local integer PCM WAV. Supply `source` for a stereo or mono mix. For two aligned stems, supply the instrumental as `source` and the isolated lead as `vocal`. The [production input limits](#one-pass-production-checks) apply. Check alignment yourself because equal length and sample rate cannot establish timing.
+
+The same input analysis runs before vocal treatment and mastering in new production passes. Read `diagnosis` in the direct result, Production.json or a completed job's `review_result`. Older jobs have no diagnosis. The tool groups adjacent windows by issue, track and relevant channel or band, then returns up to 60 events in severity and time order. The total event count includes omitted events. Times are seconds from the start of the files. Evidence describes the strongest window in each event.
+
+| Observation | How to interpret it |
+| --- | --- |
+| Near full scale | At least three samples in one channel reach 0.9999 of full scale within a quarter-second window. Examine the waveform before concluding it clipped. |
+| Mono loss | Folding the stereo source to mono loses over 6 dB relative to channel RMS. Check for missing musical content on a mono speaker. |
+| Stem cancellation | The combined level drops over 6 dB below the level expected from independent stem powers in one channel. Check timing and polarity. |
+| Presence overlap | Backing power exceeds the lead by at least 3 dB in its strongest active sub-band between 1 and 4.5 kHz. Listen for obscured syllables. |
+| Steady tone | A narrow 50 or 60 Hz peak exceeds nearby bins by 20 dB for at least three consecutive seconds. Check whether it belongs to the music. |
+
+These are listening cues. Severity sets the review order and confidence is qualitative. A flagged frequency alone never triggers a notch, polarity flip or repair. A clear report cannot certify a recording as distortion-free or release-ready.

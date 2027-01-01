@@ -419,6 +419,8 @@ def verify_output(row, details=None):
                 or digest(asset) != production["checks"][name]
             ):
                 raise ValueError("Playback or mix changed")
+        if details is not None and "diagnosis" in production:
+            details["diagnosis"] = production["diagnosis"]
         expected_input = production["checks"].get("VocalMix.wav", hashes["source"])
     if (
         report["input_sha256"] != expected_input
