@@ -10,7 +10,14 @@ from pathlib import Path
 
 from bounce import digest, inspect_audio, standard_pcm
 from engineering import loudness
-from jobs import database
+from jobs import (
+    database,
+    folder,
+    get,
+    production_spec,
+    studio_preferences,
+    verify_output,
+)
 from projects import media
 from review import matched_previews
 
@@ -19,10 +26,16 @@ def blind_compare(first: str, second: str) -> dict:
     """Create anonymised A and B from two aligned local exports. Only a listener may choose.
     Open Listen.html locally. Keep both originals in place until the choice is recorded.
     """
+    return _compare(first, second)
+
+
+def _compare(first, second, context=None):
     sources = [media(first), media(second)]
     if sources[0].samefile(sources[1]):
         raise ValueError("Choose two separate exports")
     hashes = [digest(p) for p in sources]
+    if context and context["expected"] != hashes:
+        raise ValueError("The verified vocal mixes changed")
     if hashes[0] == hashes[1]:
         raise ValueError("Files are identical")
     specs = [inspect_audio(p) for p in sources]
@@ -59,6 +72,8 @@ def blind_compare(first: str, second: str) -> dict:
             "levels": levels,
             "before": meters,
         }
+        if context:
+            evidence["vocal_trial"] = context
         with database() as db:
             db.execute(
                 "INSERT INTO listening(id,evidence,created) VALUES(?,?,?)",
@@ -88,6 +103,10 @@ def _summary(row):
             label: ("first", "second")[index]
             for label, index in zip(("A", "B"), evidence["order"])
         }
+        if "vocal_trial" in evidence:
+            data["vocal_chain"] = {"first": "dry", "second": "adaptive"}.get(
+                mapping.get(row["choice"]), row["choice"]
+            )
         data.update(
             mapping=mapping,
             preferred=mapping.get(row["choice"], row["choice"]),
@@ -138,3 +157,106 @@ def listening_history(limit: int = 10) -> list[dict]:
                 "SELECT * FROM listening ORDER BY created DESC LIMIT ?", (limit,)
             )
         ]
+
+
+def vocal_comparison(job: str) -> dict:
+    """Start a blind preference trial for an adaptive vocal job. Only use the owner's answers for personalisation."""
+    with database() as db:
+        row = get(db, job)
+    spec = production_spec(row)
+    if row["state"] != "complete" or not spec or not spec.get("whole_mix"):
+        raise ValueError("Choose a completed vocal production with a dry comparison")
+    if verify_output(row) == "fail":
+        raise ValueError("Resolve the technical failure before comparing")
+    root = folder(row)
+    report = json.loads((root / "Production.json").read_text())
+    review = json.loads((root / "Review" / "Review.json").read_text())
+    policy = spec["preferences"].get("vocal_policy", {})
+    if policy.get("mode", "adaptive") != "adaptive":
+        raise ValueError("Supply an adaptive vocal production")
+    if (
+        not report["vocal"]["maximum_backing_reduction_db"]
+        and not report["deess"]["peak_cut_db"]
+    ):
+        raise ValueError("No vocal treatment to compare")
+    return _compare(
+        root / "OriginalComparison" / "Dry.wav",
+        root / "Review" / "Premaster.wav",
+        {
+            "expected": [report["whole_mix"]["source_sha256"], review["source_sha256"]],
+            "style": spec["preferences"].get("style", "").strip().casefold(),
+            "inputs": [spec["hashes"]["source"], spec["hashes"]["vocal"]],
+        },
+    )
+
+
+def _pattern(rows, style):
+    seen = set()
+    counts = {"dry": 0, "adaptive": 0, "tie": 0, "neither": 0}
+    trials = []
+    for row in rows:
+        evidence = json.loads(row["evidence"])
+        context = evidence.get("vocal_trial")
+        if (
+            not context
+            or context["style"] != style
+            or context["expected"] != evidence["sha"]
+        ):
+            continue
+        pair = context["inputs"]
+        if seen.intersection(pair):
+            continue
+        seen.update(pair)
+        choice = row["choice"]
+        if choice in ("A", "B"):
+            choice = ("dry", "adaptive")[evidence["order"][int(choice == "B")]]
+        counts[choice] += 1
+        trials.append(row["id"])
+        if len(trials) == 12:
+            break
+    winner = next(
+        (
+            k
+            for k in ("dry", "adaptive")
+            if counts[k] >= 3 and counts[k] * 4 >= 3 * len(trials)
+        ),
+        None,
+    )
+    return {
+        "style": style,
+        "counts": counts,
+        "trial_ids": trials,
+        "recommendation": winner,
+    }
+
+
+def vocal_preferences(style: str | None = None) -> dict:
+    """Summarise completed personal vocal trials for one style. No publication or acceptance votes."""
+    if style is None:
+        style = studio_preferences().get("style", "")
+    with database() as db:
+        rows = db.execute(
+            "SELECT id, evidence, choice FROM listening WHERE choice IS NOT NULL ORDER BY decided DESC, rowid DESC"
+        )
+        return _pattern(rows, style.strip().casefold())
+
+
+def freeze_policy(prefs, override):
+    requested = override or prefs.get("vocal_chain", "adaptive")
+    if requested not in ("adaptive", "dry", "learn"):
+        raise ValueError("Choose dry, adaptive or learn for vocal_chain")
+    policy = {
+        "requested": requested,
+        "origin": "instruction"
+        if override
+        else "saved"
+        if "vocal_chain" in prefs
+        else "default",
+    }
+    if requested == "learn":
+        pattern = vocal_preferences(prefs.get("style", ""))
+        policy.update(pattern)
+        policy["mode"] = pattern["recommendation"] or "adaptive"
+    else:
+        policy["mode"] = requested
+    return {**prefs, "vocal_policy": policy}

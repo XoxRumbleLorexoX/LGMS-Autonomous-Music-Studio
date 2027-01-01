@@ -188,7 +188,7 @@ The worker polls for authorised WAV and AIFF reviews. It runs separately from Ch
 
 The SQLite queue resides under ~/Library/Application Support/LGMS/Queues in a directory keyed by audio root. It includes paths, job states and optional listening notes. Keep this folder private. The render directory is created beside the input. The worker never requests microphone or GarageBand access. Review storage requires space for several copies.
 
-Use save_preference for an explicitly stated style, instruments, avoid or target_lufs value. Empty clears that key. Only the loudness preference is automatically applied to new jobs without an explicit target. studio_preferences returns these values to the calling client. Use review_decision with a completed job, prefer_A, prefer_B or reject_both and a short reason. The choice remains in the local job history. It does not train a model or grant publication permission.
+Use save_preference for an explicitly stated style, instruments, avoid, vocal_chain or target_lufs value. Empty clears that key. A saved loudness target or vocal_chain setting applies when a new job omits that option. Style groups personal vocal trials. studio_preferences returns these values to the calling client. Use review_decision with a completed job, prefer_A, prefer_B or reject_both and a short reason. The choice remains in the local job history. It does not train a model or grant publication permission.
 
 Use review_result with a completed job ID to verify the audio hashes and read the technical recommendation. See [selection and stopping rules](PRODUCTION_GOAL.md#automatic-technical-selection). The recommended file can be Premaster.wav even when Candidate.wav exists. A separate listening decision is needed before artistic acceptance.
 
@@ -285,3 +285,22 @@ Allow 1–5 ascending non-overlapping bands below half the sample rate. The dete
 For a separate backing and vocal, start with OriginalComparison/A.wav and B.wav. A is a reconstruction made by adding the raw stems at unity with a common trim if necessary. The sum cannot reproduce unprovided GarageBand faders, panning or effects. B uses the selected render. Both previews are measured again after attenuation and must match within 0.2 LU. These labels are fixed. For a randomised trial, use blind_compare on Dry.wav and the selected render.
 
 Production.json records whole_mix measurements, review reasons and up to 100 timestamped events. When whole_mix flags a problem, retained points to Dry.wav for comparison and the overall status cannot pass. The selected path still identifies the mastering choice for audition. Review/A.wav and Review/B.wav in a queued job cover only the mastering stage. Earlier jobs lack the new full-chain check. Submit a new job to evaluate them.
+
+
+## Personal vocal trials
+
+For a backing and isolated vocal, LGMS can use your previous choices to decide whether to apply its vocal processing. This compares the combined effect of de-essing and backing reduction. It cannot tell which individual effect you liked. The studio keeps your history locally for this audio root. Use a separate root for another listener.
+
+1. Set an optional style with `save_preference` before queueing. Run `enqueue_production` with the instrumental as source, the aligned lead as vocal and `vocal_chain="adaptive"`. Check the completed job with `review_result`.
+2. Call `vocal_comparison` with that job ID. It checks the production files and creates a randomised pair from the dry stem sum and the processed premaster. Both previews are measured within 0.2 LU. Failed productions, dry runs and untreated pairs are ineligible.
+3. Open Listen.html locally. Use `blind_choice` once with the actual listener's A, B, tie or neither. Record your own preferences only. Never have the agent choose for you. The answer reveals the treatment. Ordinary `blind_compare` votes and unfinished trials are excluded from personalisation.
+4. Read `vocal_preferences` for the saved style or specify a style. The newest 12 eligible decisions are considered, skipping repeated backing or lead file hashes. This checks identical files only. Three wins and at least 75% of all counted decisions are needed for a recommendation. Ties and neither count toward the total. A recommendation is a heuristic for your taste. It cannot establish independent listener approval.
+5. Choose a mode for `production_pass` or `enqueue_production`. A per-job instruction overrides a saved preference. Queue submissions freeze the decision and trial IDs. Later votes affect future work only.
+
+| vocal_chain | Effect |
+| --- | --- |
+| `adaptive` | Default. Apply the bounded vocal treatment when justified by the signal. |
+| `dry` | Skip de-essing and backing reduction. Preserve the balance with a common gain trim. Mastering and quality checks still run. |
+| `learn` | Apply the recommendation for this style. Use adaptive when evidence is insufficient. |
+
+To opt in across jobs, explicitly request `save_preference` with key `vocal_chain` and value `learn`. Clear that setting with an empty value to restore the default. Clearing the setting keeps the local decision history. No preference grants project access or release permission.

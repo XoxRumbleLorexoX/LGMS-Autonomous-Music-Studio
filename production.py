@@ -15,6 +15,7 @@ from critic import compare_sections
 from dynamics import deess
 from engineering import db, pcm
 from jobs import studio_preferences
+from listening import freeze_policy
 from projects import media
 from release import release_check
 from review import _audition, audition, matched_previews
@@ -86,14 +87,16 @@ def _presence(x, rate):
     )
 
 
-def _vocal_mix(backing, voice, rate, stems=None):
+def _vocal_mix(backing, voice, rate, stems=None, *, adaptive=True):
     v, b = _presence(voice, rate), _presence(backing, rate)
     active = (v > max(-60, float(np.percentile(v, 95)) - 24)) & (b > -60)
-    if not active.any():
+    if adaptive and not active.any():
         raise ValueError("No simultaneous vocal and backing presence detected")
     gap = b[active] - v[active]
     # Reduce the backing only when vocal energy competes, up to 2.5 dB.
     reduction = np.where(active, np.clip((b - v + 2) * 0.4, 0, 2.5), 0)
+    if not adaptive:
+        reduction.fill(0)
     smoothed = signal.convolve(reduction, [0.2, 0.6, 0.2], mode="same")
     anchors = (np.arange(len(v)) + 0.5) * (rate // 4)
     out = np.empty(
@@ -118,7 +121,7 @@ def _vocal_mix(backing, voice, rate, stems=None):
     out *= gain
     return out, {
         "active_seconds": float(active.sum()) * (rate // 4) / rate,
-        "median_backing_minus_vocal_db": float(np.median(gap)),
+        "median_backing_minus_vocal_db": float(np.median(gap)) if gap.size else None,
         "maximum_backing_reduction_db": float(smoothed.max()),
         "bus_gain_db": db(gain),
         "measure": "1–4.5 kHz energy, intelligibility requires listening",
@@ -195,13 +198,21 @@ def _compare_mix(folder, paths, selected, checkpoint):
 
 
 def production_pass(
-    source: str, reference: str = "", vocal: str = "", target_lufs: float | None = None
+    source: str,
+    reference: str = "",
+    vocal: str = "",
+    target_lufs: float | None = None,
+    vocal_chain: str = "",
 ) -> dict:
     """Run a technical production pass on a mix or on backing plus isolated aligned vocal.
     Supply vocal only when source contains no lead vocal. Optional reference is read for band statistics.
+    Set vocal_chain dry to retain stem balance, adaptive to process, or learn to use personal trials.
     Creates a versioned mix, playback checks, matched previews, measurements and local report.
     """
-    return _produce(source, reference, vocal, target_lufs, None)
+    if vocal_chain and not vocal:
+        raise ValueError("vocal_chain requires isolated vocal")
+    prefs = freeze_policy(studio_preferences(), vocal_chain) if vocal else None
+    return _produce(source, reference, vocal, target_lufs, None, preferences=prefs)
 
 
 def _produce(
@@ -241,13 +252,17 @@ def _produce(
                 "Use time-aligned vocal and backing at the same rate and length"
             )
         checkpoint("deess")
-        voice, report["deess"] = deess(voice, rate)
-        if report["deess"].get("bypass_reason"):
+        adaptive = prefs.get("vocal_policy", {}).get("mode", "adaptive") == "adaptive"
+        if adaptive:
+            voice, report["deess"] = deess(voice, rate)
+        else:
+            report["deess"] = {"bypass_reason": "dry vocal chain", "peak_cut_db": 0}
+        if adaptive and report["deess"].get("bypass_reason"):
             report["priorities"].append(
                 "Review sustained upper-band energy. Automatic de-essing bypassed"
             )
         stems = {}
-        mix, report["vocal"] = _vocal_mix(mix, voice, rate, stems)
+        mix, report["vocal"] = _vocal_mix(mix, voice, rate, stems, adaptive=adaptive)
         del voice
         report["priorities"].append(
             "Audition lead definition against the backing during overlapping phrases"
@@ -352,6 +367,7 @@ def _produce(
         "selected": str(selected),
         "technical_status": status,
         "retained": str(retained),
+        "vocal_policy": prefs.get("vocal_policy"),
         "priorities": report["priorities"],
         "release_approved": False,
     }

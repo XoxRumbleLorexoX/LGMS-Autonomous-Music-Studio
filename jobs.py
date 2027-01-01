@@ -119,12 +119,17 @@ def studio_preferences() -> dict:
 
 
 def save_preference(key: str, value: str) -> dict:
-    """Remember an explicit musical preference locally. Never changes permissions. Empty clears."""
-    if key not in {"instruments", "style", "avoid", "target_lufs"} or len(value) > 500:
+    """Remember an explicit musical preference locally. Set vocal_chain to dry, adaptive or learn only on request. Empty clears."""
+    if (
+        key not in {"instruments", "style", "avoid", "target_lufs", "vocal_chain"}
+        or len(value) > 500
+    ):
         raise ValueError(
-            "Use instruments, style, avoid or target_lufs, under 501 characters"
+            "Use instruments, style, avoid, vocal_chain or target_lufs, under 501 characters"
         )
     saved = value.strip()
+    if saved and key == "vocal_chain" and saved not in ("adaptive", "dry", "learn"):
+        raise ValueError("Use adaptive, dry or learn")
     if saved and key == "target_lufs":
         saved = float(saved)
         if not -30 <= saved <= -10:
@@ -172,10 +177,20 @@ def enqueue_review(source: str, target_lufs: float | None = None) -> dict:
 
 
 def enqueue_production(
-    source: str, reference: str = "", vocal: str = "", target_lufs: float | None = None
+    source: str,
+    reference: str = "",
+    vocal: str = "",
+    target_lufs: float | None = None,
+    vocal_chain: str = "",
 ) -> dict:
-    """Queue a local WAV production pass, freezing the inputs and preferences. Use an isolated vocal only with backing."""
+    """Queue a local WAV production pass, freezing the inputs and preferences. Use vocal_chain dry, adaptive or learn only for isolated vocals."""
+    from listening import freeze_policy
+
     prefs = studio_preferences()
+    if vocal:
+        prefs = freeze_policy(prefs, vocal_chain)
+    elif vocal_chain:
+        raise ValueError("vocal_chain requires isolated vocal")
     target = target_lufs if target_lufs is not None else prefs.get("target_lufs", -16)
     if not source or not -30 <= target <= -10:
         raise ValueError("Supply a WAV source and valid loudness target")
@@ -437,7 +452,9 @@ def verify_output(row, details=None):
         status = _verify_comparison(parent, production, report["technical_status"])
         if details is not None:
             details.update(
-                whole_mix=production["whole_mix"], retained=production["retained"]
+                whole_mix=production["whole_mix"],
+                retained=production["retained"],
+                vocal_policy=spec["preferences"].get("vocal_policy"),
             )
         return status
     return report["technical_status"]
