@@ -347,3 +347,14 @@ The same input analysis runs before vocal treatment and mastering in new product
 | Steady tone | A narrow 50 or 60 Hz peak exceeds nearby bins by 20 dB for at least three consecutive seconds. Check whether it belongs to the music. |
 
 These are listening cues. Severity sets the review order and confidence is qualitative. A flagged frequency alone never triggers a notch, polarity flip or repair. A clear report cannot certify a recording as distortion-free or release-ready.
+
+## Local production report
+
+For a completed production pass, open the local file returned as `report`. A queued production returns the path from `review_result` after checking the job. For a GarageBand production pass, look under `production.report`. The page does not need a web server. Keep the production folder and associated review folder in their original relative locations. If browser audio playback is unavailable, open the linked WAVs in a local player.
+
+- Start at **Retained for listening**. This can be Candidate.wav, Premaster.wav or the reconstructed Dry.wav. The presence of Candidate.wav alone does not mean it passed.
+- A vocal job compares the unprocessed stem balance against the mastering selection. A stereo job compares the premaster against the mastering trial, including trials held back for review. The players have visible labels. For randomised listening use blind_compare.
+- The measurement table describes the full-level exports. Player levels refer to the matched previews. Input findings use seconds on the audio timeline. Processing history uses UTC stage entry times for this production pass. A previously completed GarageBand export has its own session history.
+- The report is a local snapshot. For a queued job rerun review_result before relying on it. The worker checks the page and mastering manifest against the hashes in Production.json. These checks detect accidental changes and do not authenticate a modified set of manifests. Older jobs may have JSON evidence only.
+
+Keep all evidence files private. The HTML uses relative links and contains no scripts. Linked JSON files can include local paths and preferences. Do not share the folder as a public website.

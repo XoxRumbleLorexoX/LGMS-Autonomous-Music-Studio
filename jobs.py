@@ -219,6 +219,7 @@ def enqueue_production(
         {
             "paths": paths,
             "whole_mix": "vocal" in paths,
+            "report_version": 1,
             "hashes": {k: digest(Path(v)) for k, v in paths.items()},
             "target": float(target),
             "preferences": prefs,
@@ -467,6 +468,24 @@ def verify_output(row, details=None):
         ):
             raise ValueError("Incomplete production")
         production = json.loads(manifest.read_text())
+        if spec.get("report_version") or "report_sha256" in production:
+            page = parent / "Report.html"
+            if (
+                page.is_symlink()
+                or not page.is_file()
+                or digest(page) != production.get("report_sha256")
+                or digest(path) != production.get("review_sha256")
+            ):
+                raise ValueError("Production report changed")
+            if details is not None:
+                details["report"] = str(page)
+                details["history"] = production["history"]
+                details["retained"] = production["retained"]
+            if "vocal" not in spec["hashes"] and (
+                production["retained"] != production["selected"]
+                or production["technical_status"] != report["technical_status"]
+            ):
+                raise ValueError("Invalid master retention")
         hashes = spec["hashes"]
         names = {"Mono.wav", "Quiet.wav", "SmallSpeaker.wav"}
         if "vocal" in hashes:

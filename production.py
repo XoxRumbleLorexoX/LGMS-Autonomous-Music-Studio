@@ -4,6 +4,7 @@ import itertools
 import json
 import tempfile
 import wave
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +13,7 @@ from scipy.io import wavfile
 
 from bounce import digest, inspect_audio, standard_pcm
 from critic import compare_sections
+from delivery import write_report
 from diagnosis import diagnose
 from dynamics import deess
 from engineering import db, pcm
@@ -19,7 +21,7 @@ from jobs import studio_preferences
 from listening import freeze_policy
 from projects import media
 from release import release_check
-from review import _audition, audition, matched_previews
+from review import _audition, matched_previews
 from vendor.svedki.analysis.gbanalyze import rhythm, tonality
 
 
@@ -245,6 +247,16 @@ def _produce(
     checkpoint=lambda stage: None,
     preferences=None,
 ):
+    history = []
+    hook = checkpoint
+
+    def record(stage):
+        hook(stage)
+        history.append(
+            {"stage": stage, "at": datetime.now(UTC).isoformat(timespec="milliseconds")}
+        )
+
+    checkpoint = record
     prefs = studio_preferences() if preferences is None else preferences
     target = target_lufs if target_lufs is not None else prefs.get("target_lufs", -16)
     if not -30 <= target <= -10:
@@ -341,7 +353,7 @@ def _produce(
         stem_mix = paths[0]
     del mix
     if destination is None:
-        result = existing or audition(str(stem_mix), target)
+        result = existing or _audition(str(stem_mix), target, None, checkpoint)
     else:
         result = _audition(str(stem_mix), target, folder / "Review", checkpoint)
     checkpoint("playback")
@@ -382,10 +394,20 @@ def _produce(
         checks={p.name: digest(p) for p in folder.glob("*.wav")},
     )
     checkpoint("production_manifest")
+    review_path = Path(result["folder"]) / "Review.json"
+    report["history"] = history
+    review_hash = digest(review_path)
+    report["report_sha256"] = write_report(
+        folder, report, json.loads(review_path.read_text())
+    )
+    if digest(review_path) != review_hash:
+        raise ValueError("Review changed during delivery")
+    report["review_sha256"] = review_hash
     with (folder / "Production.json").open("x") as stream:
         json.dump(report, stream, indent=2, allow_nan=False)
     return {
         "folder": str(folder),
+        "report": str(folder / "Report.html"),
         "selected": str(selected),
         "technical_status": status,
         "retained": str(retained),

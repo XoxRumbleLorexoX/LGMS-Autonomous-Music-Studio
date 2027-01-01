@@ -107,6 +107,18 @@ class Production(unittest.TestCase):
         )
         self.assertFalse(data["release_approved"])
         self.assertEqual(data["diagnosis"], result["diagnosis"])
+        import re
+        from urllib.parse import unquote
+
+        page = Path(result["report"]).read_text()
+        self.assertNotIn(str(self.root), page)
+        self.assertNotIn("<script", page)
+        self.assertEqual(page.count("<audio"), 2)
+        self.assertIn("Matched listening comparison", page)
+        for uri in re.findall(r'(?:href|src)="([^"]+)"', page):
+            self.assertTrue((folder / unquote(uri)).is_file(), uri)
+        self.assertEqual(data["history"][0]["stage"], "analysis")
+        self.assertEqual(data["history"][-1]["stage"], "production_manifest")
         self.assertTrue(Path(result["selected"]).is_file())
         dry = wavfile.read(folder / "OriginalComparison" / "Dry.wav")[1] / 2**31
         np.testing.assert_allclose(dry, self.x + self.y, atol=7e-5)
@@ -153,6 +165,14 @@ class Production(unittest.TestCase):
         self.assertEqual(result["vocal_chain"], "dry")
         self.assertEqual(listening.vocal_preferences("acoustic")["counts"]["dry"], 1)
         self.assertEqual(listening.vocal_preferences()["counts"]["dry"], 0)
+        details = jobs.review_result(job)
+        report = Path(details["report"])
+        self.assertEqual(details["history"], manifest["history"])
+        saved_page = report.read_bytes()
+        report.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "report changed"):
+            jobs.review_result(job)
+        report.write_bytes(saved_page)
         preview = root / "OriginalComparison" / "B.wav"
         saved = preview.read_bytes()
         preview.write_bytes(b"edited")

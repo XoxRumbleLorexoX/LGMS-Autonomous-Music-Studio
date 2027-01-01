@@ -1,0 +1,179 @@
+"""Local production report, with no scripts, remote assets or user paths."""
+
+import os
+from html import escape
+from pathlib import Path
+from urllib.parse import quote
+
+from bounce import digest
+
+HEADER = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; media-src 'self' file:; base-uri 'none'">
+<title>LGMS · Production review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101421;color:#eef1fa;font:16px/1.55 system-ui,sans-serif}
+main{margin:auto;max-width:960px;padding:4vw}h1{font-size:clamp(28px,5vw,48px);letter-spacing:-.04em;margin:10px 0}
+h2{font-size:21px;margin:32px 0 12px}a,summary{color:#86ead3}summary{cursor:pointer}
+header,article,details{background:#1a2134;border-radius:15px;padding:20px;margin:12px 0}
+header{border-top:4px solid #73e6cf}small{color:#bfb4fc;letter-spacing:.1em;font-weight:bold}
+p{color:#c2ccdf;margin:8px 0}strong{color:white}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid #35405b;text-align:right;padding:9px 4px}th{color:#c2ccdf}
+th:first-child,td:first-child{text-align:left}.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+audio{display:block;margin-top:14px;width:100%}code{overflow-wrap:anywhere}li{margin-bottom:8px}
+@media(max-width:520px){table{font-size:12px}article,header,details{padding:13px}}
+</style></head><body><main>"""
+
+
+def write_report(folder, production, review):
+    review_dir = Path(production["review"]["folder"])
+    selected = Path(production["selected"])
+    retained = Path(production["retained"])
+    whole = production.get("whole_mix")
+    comparison = folder / "OriginalComparison" if whole else review_dir
+    previews = (whole or review)["previews"]
+    if (
+        selected != review_dir / review["selected_file"]
+        or digest(selected) != review["selected_sha256"]
+    ):
+        raise ValueError("Selected audio changed before delivery")
+    if retained != selected and (
+        not whole
+        or retained != comparison / "Dry.wav"
+        or digest(retained) != whole["source_sha256"]
+    ):
+        raise ValueError("Unverified fallback")
+
+    def uri(path):
+        return quote(os.path.relpath(path, folder), safe="/")
+
+    def link(path, text):
+        return f'<a href="{uri(path)}">{escape(text)}</a>'
+
+    status = production["technical_status"]
+    lines = [
+        HEADER,
+        "<header><small>LGMS &nbsp; / &nbsp; PRODUCTION REVIEW</small>",
+        f"<h1>Technical result · {escape(status)}</h1>",
+        f"<p>Retained for listening &nbsp; {link(retained, retained.name)}</p>",
+        "<p>Listen before release. No listener approval or publication is implied.</p>",
+    ]
+    if retained != selected:
+        lines.append(
+            "<p>The full mix needs review. The original stem balance is retained while the processed version remains available for comparison.</p>"
+        )
+    elif selected.name == "Premaster.wav":
+        lines.append("<p>The mastering trial did not replace the premaster.</p>")
+    lines.append("</header><h2>Matched listening comparison</h2>")
+    gap = abs(previews["A"]["lufs"] - previews["B"]["lufs"])
+    if not gap <= 0.2:
+        raise ValueError("Unmatched report previews")
+    lines.append(
+        f'<p>Difference {gap:.2f} LU. Keep playback volume fixed. These labels are visible.</p><div class="pair">'
+    )
+    labels = (
+        ("Original stem balance", "Selected render")
+        if whole
+        else ("Premaster", "Mastering trial")
+    )
+    for label, title in zip(("A", "B"), labels):
+        path = comparison / (label + ".wav")
+        if digest(path) != previews[label]["sha256"]:
+            raise ValueError("Listening preview changed before delivery")
+        lines.append(
+            f'<article><small>{label} &nbsp; {previews[label]["lufs"]:.2f} LUFS</small><p>{link(path, title)}</p><audio controls preload="none" src="{uri(path)}"></audio></article>'
+        )
+    lines.append("</div><h2>Delivery measurements</h2>")
+    lines.append(
+        f"<p>Requested target {review['target_lufs']:.1f} LUFS · ceiling {review['ceiling_dbtp']:.1f} dBTP</p>"
+    )
+    lines.append(
+        "<table><tr><th>Version</th><th>LUFS</th><th>dBTP</th><th>LRA (LU)</th></tr>"
+    )
+    versions = []
+    if whole:
+        versions.append((comparison / "Dry.wav", whole["source"]))
+    versions.extend(
+        [
+            (review_dir / "Premaster.wav", review["source"]),
+            (review_dir / "Candidate.wav", review["candidate"]),
+        ]
+    )
+    for path, stats in versions:
+        lines.append(
+            f"<tr><td>{link(path, path.name)}</td><td>{stats['lufs']:.2f}</td><td>{stats['dbtp']:.2f}</td><td>{stats['lra']:.1f}</td></tr>"
+        )
+    lines.append("</table><h2>Production decisions</h2>")
+    if whole:
+        vocal = production["vocal"]
+        cut = production["deess"].get("applied_peak_cut_db", 0)
+        lines.append(
+            f"<p>Maximum de-essing cut {cut:.2f} dB · maximum backing reduction {vocal['maximum_backing_reduction_db']:.2f} dB · common stem gain {vocal['bus_gain_db']:.2f} dB.</p>"
+        )
+        lines.append(
+            "<p>Sum the two stems at unity to reconstruct the processed mix before mastering.</p>"
+        )
+        lines.append(
+            " · ".join(
+                link(folder / name, name)
+                for name in ("Lead.wav", "Backing.wav", "VocalMix.wav")
+            )
+        )
+        for reason in whole["failures"] + whole["review"]:
+            lines.append(f"<p>Full mix · {escape(reason)}</p>")
+    for i, trial in enumerate(review["trials"], 1):
+        decision = (
+            "selected for mastering comparison" if trial["promote"] else "held back"
+        )
+        gain = trial.get("gain_db")
+        adjustment = f" ({gain:+.2f} dB)" if gain is not None else ""
+        lines.append(
+            f"<article><strong>Trial {i} · {escape(trial['method'])}{adjustment} · {decision}</strong>"
+        )
+        for reason in trial["reasons"]:
+            lines.append(f"<p>{escape(reason)}</p>")
+        lines.append("</article>")
+    cues = production["diagnosis"]
+    lines.append(f"<h2>Where to listen · {cues['event_count']} input findings</h2>")
+    lines.append(
+        "<p>Times are seconds from the start of the input. Up to 60 findings are shown. These are listening cues, not confirmed defects.</p>"
+    )
+    for item in cues["findings"]:
+        lines.append(
+            f"<details><summary>{item['start_s']:.2f}–{item['end_s']:.2f} s · {escape(item['track'])} · {escape(item['issue'].replace('_', ' '))}</summary>"
+        )
+        lines.append(
+            f"<p>Priority {escape(item['severity'])} · confidence {escape(item['confidence'])}</p><p>{escape(item['possible_cause'])}</p><strong>{escape(item['suggested_check'])}</strong></details>"
+        )
+    lines.append(
+        "<h2>Playback simulations</h2><p>These checks use the mastering selection, even if the dry mix was retained. Real device listening is still required.</p>"
+    )
+    lines.append(
+        " · ".join(
+            link(folder / name, name)
+            for name in ("Mono.wav", "SmallSpeaker.wav", "Quiet.wav")
+        )
+    )
+    lines.append(
+        "<h2>Return to the previous version</h2><p>Keep the original inputs unchanged. To undo processing, return to those inputs. For mastering alone, use Premaster.wav. For a GarageBand session, close the edit copy and use restore_copy on that working path to create a fresh duplicate from the verified backup.</p>"
+    )
+    lines.append("<details><summary>Processing history · UTC</summary><ol>")
+    for entry in production["history"]:
+        lines.append(
+            f"<li>{escape(entry['at'])} · {escape(entry['stage'].replace('_', ' '))}</li>"
+        )
+    lines.append("</ol></details>")
+    lines.append(
+        link(folder / "Production.json", "Production evidence")
+        + " · "
+        + link(review_dir / "Review.json", "Mastering evidence")
+    )
+    lines.append("</main></body></html>")
+    path = folder / "Report.html"
+    raw = "\n".join(lines).encode()
+    with path.open("xb") as stream:
+        stream.write(raw)
+    if path.read_bytes() != raw:
+        raise ValueError("Incomplete production report")
+    return digest(path)
