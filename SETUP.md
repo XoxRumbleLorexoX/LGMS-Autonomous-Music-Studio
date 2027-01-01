@@ -24,9 +24,24 @@ bash install-macos.sh --reviewed --edit-copies --svedki
 
 The verifier checks 206 bundled source files against Git blob IDs (205 upstream files and one documented local patch to visualfart's export polling). No cloning of example music is needed. Omit --svedki to skip Swift compilation for that provider. Omit --edit-copies to restrict the generated GarageBand controls to inspection and launch. Running without any flags installs the Python studio and bridge only. Existing provider entries and their approvals are preserved. If an existing provider needs rebuilding, back up providers.local.json and remove only that entry before reinstalling. A failed optional build can be diagnosed separately by running .venv/bin/python desktop.py. The base Python dependencies are version pinned. Transitive Python dependencies, optional analysis dependencies, OS and toolchain are not fully locked.
 
+## Repair a rejected ZIP
+
+For “command must be a bare executable name or a contained ./ path”, regenerate the ZIP from version 0.2.1 or later. In the original installation folder on feature/mcp-federation, run the following. Stop if Git reports a conflict or a different branch. Preserve local changes.
+
+```bash
+test "$(git branch --show-current)" = feature/mcp-federation &&
+git pull --ff-only &&
+source ./mac-env.sh &&
+.venv/bin/python desktop.py --require-visualfart &&
+unzip -p lgms-studio.zip lgms-studio/mcp.json | grep '"command"' &&
+open -R "$PWD/lgms-studio.zip"
+```
+
+Expect "command" to be "python3". Import the highlighted file. If discovery fails, do not import the old archive. For an intentionally Python-only setup, omit --require-visualfart. Rebuilding the ZIP alone does not update compiled GarageBand providers.
+
 ## ChatGPT Desktop
 
-1. The full installer verifies visualfart discovery and checks six expected routes before replacing the ZIP. A prior ZIP can remain after failure. Import only after a successful run. The installer builds lgms-studio.zip with plugin.json and mcp.json only. Inspect both with unzip -p if desired. It contains the absolute paths to this Mac's interpreter and server. Keep it private. Do not upload any project, WAV or provider settings.
+1. The full installer verifies visualfart discovery and checks six expected routes before replacing the ZIP. A prior ZIP can remain after failure. Import only after a successful run. The installer builds lgms-studio.zip with plugin.json and mcp.json only. Inspect both with unzip -p if desired. The command is python3. PATH starts with the installation's interpreter directory, and the server script is an absolute argument. Keep it private. Do not upload any project, WAV or provider settings.
 2. In ChatGPT Plugins, use Add ZIP file if available for your account and import the generated plugin. If the import flow offers only an HTTPS URL, leave it blank. This package requires a client supporting local stdio. See [OpenAI plugin documentation](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt). Account support and Desktop launch need local verification.
 3. Open ChatGPT Desktop on this Mac, enable the plugin in a new conversation and ask “Call studio_health with check_permissions true. Report missing and disabled tools and the permission check result. Make no changes.” Without check_permissions the health check runs discovery only. With it enabled, the provider checks System Events and application status. A successful query cannot prove that a particular GarageBand operation works. An allowed route means it is configured, not tested. Verify this prompt separately in Desktop.
 4. In System Settings → Privacy & Security, allow Accessibility for the trusted host that actually runs the server. Approve Automation for GarageBand and System Events when macOS asks. Relaunch the host after permission changes. Screenshot, microphone recording and network sample retrieval are excluded from the default approvals.

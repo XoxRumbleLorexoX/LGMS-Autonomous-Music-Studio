@@ -99,7 +99,15 @@ class Integration(unittest.IsolatedAsyncioTestCase):
             archive, server = desktop.package(Path(folder))
             with zipfile.ZipFile(archive) as z:
                 self.assertEqual(len(z.namelist()), 2)
-            self.assertIn("validate_score_spec", (await desktop.probe(server))["groups"])
+                config = json.loads(z.read("lgms-studio/mcp.json"))["mcpServers"]["lgms-studio"]
+            self.assertEqual(config, server)
+            self.assertEqual(config["command"], "python3")
+            self.assertNotIn("cwd", config)
+            self.assertEqual(config["env"]["PATH"].split(os.pathsep)[0],
+                             str(Path(desktop.sys.executable).parent))
+            from contextlib import chdir
+            with chdir(folder):
+                self.assertIn("validate_score_spec", (await desktop.probe(config))["groups"])
 
     async def test_wrong_document(self):
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, LGMS_AUDIO_ROOT=folder):

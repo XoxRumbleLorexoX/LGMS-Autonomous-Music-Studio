@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import json
+import os
 import sys
 import shutil
 import zipfile
@@ -15,16 +16,17 @@ ROOT = Path(__file__).resolve().parent
 
 def package(folder):
     name = "lgms-studio"
-    server = {"type": "stdio", "command": sys.executable,
-              "args": [str(ROOT / "studio.py")], "cwd": str(ROOT)}
+    server = {"type": "stdio", "command": "python3",
+              "args": [str(ROOT / "studio.py")]}
     manifest = {"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-                "name": name, "version": "0.2.0", "author": {"name": "LGMS"},
+                "name": name, "version": "0.2.1", "author": {"name": "LGMS"},
                 "description": "Inspect GarageBand and edit verified working copies locally."}
-    import os
-    server["env"] = {"PATH": os.pathsep.join(dict.fromkeys([str(Path(sys.executable).parent),
-                     "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]))}
-    paths = [str(Path(shutil.which(exe)).parent) for exe in ("node","ffmpeg") if shutil.which(exe)]
-    server["env"]["PATH"] = os.pathsep.join(paths+[server["env"]["PATH"]])
+    paths = [str(Path(sys.executable).parent)]
+    for exe in ("node", "ffmpeg"):
+        if location := shutil.which(exe):
+            paths.append(str(Path(location).parent))
+    paths.extend(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
+    server["env"] = {"PATH": os.pathsep.join(dict.fromkeys(paths))}
     if os.environ.get("LGMS_AUDIO_ROOT"):
         server["env"]["LGMS_AUDIO_ROOT"] = str(Path(os.environ["LGMS_AUDIO_ROOT"]).expanduser().resolve(strict=True))
     archive = folder / (name + ".zip")
@@ -73,7 +75,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
         staged, server = package(Path(tmp))
-        asyncio.run(probe(server, args.require_visualfart))
+        with zipfile.ZipFile(staged) as z:
+            packaged = json.loads(z.read("lgms-studio/mcp.json"))["mcpServers"]["lgms-studio"]
+        asyncio.run(probe(packaged, args.require_visualfart))
         archive = ROOT / staged.name
         if archive.is_symlink():
             raise ValueError("Refusing plugin symlink")
