@@ -14,7 +14,7 @@ from bounce import digest
 from engineering import db, pcm
 from jobs import studio_preferences
 from projects import media
-from review import audition
+from review import _audition, audition
 from vendor.svedki.analysis.gbanalyze import rhythm, tonality
 
 
@@ -133,8 +133,18 @@ def production_pass(
     return _produce(source, reference, vocal, target_lufs, None)
 
 
-def _produce(source, reference, vocal, target_lufs, existing):
-    prefs = studio_preferences()
+def _produce(
+    source,
+    reference,
+    vocal,
+    target_lufs,
+    existing,
+    *,
+    destination=None,
+    checkpoint=lambda stage: None,
+    preferences=None,
+):
+    prefs = studio_preferences() if preferences is None else preferences
     target = target_lufs if target_lufs is not None else prefs.get("target_lufs", -16)
     if not -30 <= target <= -10:
         raise ValueError("Invalid loudness target")
@@ -144,6 +154,7 @@ def _produce(source, reference, vocal, target_lufs, existing):
     ):
         raise ValueError("Provide distinct sources")
     hashes = [digest(p) for p in paths]
+    checkpoint("analysis")
     rate, mix = _load(paths[0])
     report = {
         "input_sha256": hashes,
@@ -152,6 +163,7 @@ def _produce(source, reference, vocal, target_lufs, existing):
         "priorities": [],
     }
     if vocal:
+        checkpoint("vocal_balance")
         vr, voice = _load(paths[-1])
         if vr != rate or len(voice) != len(mix):
             raise ValueError(
@@ -182,6 +194,7 @@ def _produce(source, reference, vocal, target_lufs, existing):
             for d, t in sorted(changes, reverse=True)[:3]
         ]
     if reference:
+        checkpoint("reference")
         rr, ref = _load(paths[1])
         bands = _levels(ref, rr)["band_fraction"]
         del ref
@@ -195,14 +208,23 @@ def _produce(source, reference, vocal, target_lufs, existing):
                 report["priorities"].append(
                     {"audition_band": key, "relative_to_reference_db": value}
                 )
-    folder = Path(tempfile.mkdtemp(prefix="LGMS-Pass-", dir=paths[0].parent))
+    checkpoint("mix")
+    if destination is None:
+        folder = Path(tempfile.mkdtemp(prefix="LGMS-Pass-", dir=paths[0].parent))
+    else:
+        folder = destination
+        folder.mkdir(mode=0o700)
     if vocal:
         stem_mix = folder / "VocalMix.wav"
         _write(stem_mix, rate, mix)
     else:
         stem_mix = paths[0]
     del mix
-    result = existing or audition(str(stem_mix), target)
+    if destination is None:
+        result = existing or audition(str(stem_mix), target)
+    else:
+        result = _audition(str(stem_mix), target, folder / "Review", checkpoint)
+    checkpoint("playback")
     if existing:
         manifest = json.loads((Path(existing["folder"]) / "Review.json").read_text())
         if manifest["source_sha256"] != hashes[0] or manifest[
@@ -226,6 +248,7 @@ def _produce(source, reference, vocal, target_lufs, existing):
         selected_sha256=digest(selected),
         checks={p.name: digest(p) for p in folder.glob("*.wav")},
     )
+    checkpoint("production_manifest")
     with (folder / "Production.json").open("x") as stream:
         json.dump(report, stream, indent=2, allow_nan=False)
     return {

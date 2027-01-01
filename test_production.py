@@ -69,3 +69,41 @@ class Production(unittest.TestCase):
         self.assertTrue(Path(result["selected"]).is_file())
         self.assertIn("presence", data["reference_delta_db"])
         self.assertEqual(initial, {p: p.read_bytes() for p in initial})
+
+    @unittest.skipUnless(
+        shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required"
+    )
+    def test_worker(self):
+        import jobs
+
+        jobs.save_preference("style", "acoustic")
+        inputs = {"source": "back.wav", "reference": "ref.wav", "vocal": "voice.wav"}
+        job = jobs.enqueue_production(**inputs)["job"]
+        self.assertTrue(jobs.enqueue_production(**inputs)["existing"])
+        jobs.save_preference("style", "live")
+        self.assertTrue(jobs.worker())
+        status = jobs.review_status(job)
+        self.assertEqual(status["state"], "complete", status)
+        self.assertEqual(status["kind"], "production")
+        self.assertIn("vocal_balance", [s["stage"] for s in status["history"]])
+        self.assertFalse(jobs.review_result(job)["release_approved"])
+        root = Path(status["folder"])
+        manifest = json.loads((root / "Production.json").read_text())
+        self.assertEqual(manifest["preferences"]["style"], "acoustic")
+        (root / "Mono.wav").write_bytes(b"edited")
+        with self.assertRaisesRegex(ValueError, "Playback"):
+            jobs.review_result(job)
+        with jobs.database() as db:
+            jobs.mark(db, job, "running", "production_manifest")
+        self.assertFalse(jobs.worker())
+        self.assertEqual(jobs.review_status(job)["state"], "interrupted")
+
+    @unittest.skipUnless(shutil.which("ffprobe"), "FFprobe required")
+    def test_changed_vocal(self):
+        import jobs
+
+        job = jobs.enqueue_production("back.wav", vocal="voice.wav")["job"]
+        (self.root / "voice.wav").write_bytes(b"edited")
+        self.assertTrue(jobs.worker())
+        self.assertEqual(jobs.review_status(job)["state"], "failed")
+        self.assertFalse(list(self.root.glob("LGMS-Pass-*")))

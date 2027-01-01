@@ -173,3 +173,29 @@ The pass estimates tempo and key over the first minute, reports changes between 
 Call blind_compare with first and second set to two aligned local PCM WAV or AIFF paths. Use identical sample rate, channel count and frame count. The tool checks those fields but cannot align content. It creates two new 24-bit listening files at matched integrated loudness in a private LGMS-Listen folder under the audio root. The original exports stay unchanged. Open the returned Listen.html locally or play A.wav and B.wav directly. Do not change device volume between versions.
 
 Tell LGMS your choice and optionally a short reason. Call blind_choice once with trial, choice (A, B, tie or neither) and reason. The tool verifies the files and reveals which input you preferred. listening_history retrieves the last decisions. Pending history omits labels and levels. The mapping remains on the local machine in SQLite. This is single-blind listening, not tamper-proof research. Decisions do not grant release permission. The player does not upload media or save decisions.
+
+## Queue a full audio production pass
+
+Finish current work and stop the previous worker before upgrading. Restart from the updated checkout after checking --status and clearing a deliberate stop locally with --reset-stop. Use the same audio root in Terminal and Desktop.
+
+Call enqueue_production with source, an optional reference WAV, an optional isolated vocal WAV and optional target_lufs. Source must be backing only if vocal is supplied. Use the same format and alignment constraints as production_pass. Live GarageBand windows and microphone recording are excluded. For an export from project_audition, use the Premaster.wav inside its review folder. The queued job freezes the input hashes, preferences and target. Each changed source or setting creates a distinct request. If replacing a queued input, cancel the old job explicitly.
+
+Use review_status to see the job ID, stage and local output folder. The owner-started worker checks the inputs between stages. The stop, pause, resume and cancellation controls apply to these jobs too. An LGMS-Pass folder holds Production.json, the playback WAVs and an optional VocalMix.wav. Its Review subfolder holds the premaster, candidate, matched previews and Review.json. Use review_result to recheck the inputs, playback files and selection before relying on a complete result. Completion indicates verification of the files. Consult technical_status and listen before accepting a candidate.
+
+To roll back, keep the input files and use the last verified version. Never copy results over originals. For a GarageBand session, close the working copy and use restore_copy with the working path to create another verified copy of the backup. Preserve incomplete directories for inspection. The worker never automatically repeats a live edit.
+
+## Evidence for real listening and project sessions
+
+Use acceptance_status for the local counts. It re-reads files and may take time on a large set. The ledger is empty until the owner explicitly registers eligible sessions in Terminal. The agent cannot register a session through the studio MCP. Use a predeclared cohort and log failed attempts separately. Never enrol synthetic, simulated or repeated material.
+
+1. On the Mac, use the verified-copy workflow. Export an aligned baseline inside the session. Make a real change on the copy, save, close, reopen and export through the studio. The action log must show the ordered open, save, close, reopen and export sequence without unresolved calls. Confirm the actual musical changes and original integrity.
+2. Run enqueue_production on the updated session WAV, and require verified technical status pass. Run blind_compare with the session baseline first and the selected production WAV second. Record the independent human listener's actual answer using blind_choice. Ties and neither count as non-wins.
+3. Only the owner should run this command, replacing the example values. Use an anonymous listener code. Count routine prompts during the production run, excluding the initial instruction and collecting the later listening vote.
+
+```bash
+.venv/bin/python acceptance.py --working "$WORKING" --job "$JOB" --trial "$TRIAL" \
+  --listener "$LISTENER_CODE" --prompts "$PROMPT_COUNT" --device "$PLAYBACK_DEVICE" \
+  --attest-real-independent-listening
+```
+
+Each registration requires a distinct original path, original package hash, editing session, selected output digest, trial and listener code. Revalidation removes invalid evidence from the live counts without deleting its record. The numeric checks do not independently establish listener identity, blind conditions, project provenance, artistic merit, a complete failure denominator or the absence of all corruption. Monitor these separately. This ledger does not grant release approval.

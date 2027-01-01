@@ -1,0 +1,182 @@
+"""Opt-in acceptance tracking. A synthetic test run cannot automatically enrol itself."""
+
+import argparse
+import json
+import platform
+import time
+from pathlib import Path
+
+from bounce import digest
+from jobs import database, folder, get, review_dir, verify_output
+from listening import _summary
+from projects import fingerprint, local, media, verify_session
+
+
+def schema(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS acceptance(
+      original TEXT PRIMARY KEY, session TEXT UNIQUE, candidate TEXT UNIQUE, trial TEXT UNIQUE,
+      project_hash TEXT UNIQUE, listener TEXT UNIQUE, recorded REAL, prompts INTEGER,
+      status TEXT, notes TEXT)""")
+
+
+def inspect_actions(work):
+    """An export alone is not evidence of an editable production round trip."""
+    log = work.parent / "actions.jsonl"
+    if log.is_symlink() or not log.is_file():
+        raise ValueError("Missing studio log")
+    sequence = [
+        "gb_open_project",
+        "gb_save_project",
+        "gb_close_project",
+        "gb_open_project",
+        "gb_export_song",
+    ]
+    pending = None
+    for _, provider, tool, status in map(json.loads, log.read_text().splitlines()):
+        if status == "started" and pending is None:
+            pending = (provider, tool)
+        elif status == "returned" and pending == (provider, tool):
+            pending = None
+            if sequence and provider == "visualfart" and tool == sequence[0]:
+                sequence.pop(0)
+        else:
+            raise ValueError("Unresolved or failed action in session")
+    if sequence or pending:
+        raise ValueError("Missing save, reopen and export evidence")
+
+
+def proof(working, job, trial):
+    work = local(working)
+    if not verify_session(str(work))["changed"]:
+        raise ValueError("No saved change")
+    inspect_actions(work)
+    record = json.loads((work.parent / "snapshot.json").read_text())
+    with database() as db:
+        row = get(db, job)
+        vote = db.execute("SELECT * FROM listening WHERE id=?", (trial,)).fetchone()
+    if (
+        row["state"] != "complete"
+        or not row["sha"].startswith("pass:")
+        or verify_output(row) != "pass"
+    ):
+        raise ValueError("A verified passing production job is required")
+    if not vote or vote["choice"] is None:
+        raise ValueError("No listening decision")
+    report = json.loads((folder(row) / "Production.json").read_text())
+    selected = media(report["selected"])
+    if selected.parent != review_dir(row) or not selected.is_relative_to(work.parent):
+        raise ValueError("Expected production files in this session")
+    evidence = json.loads(vote["evidence"])
+    first, second = map(media, evidence["sources"])
+    if (
+        not first.is_relative_to(work.parent)
+        or second != selected
+        or [digest(first), digest(second)] != evidence["sha"]
+    ):
+        raise ValueError(
+            "Use the session baseline first and the verified output second"
+        )
+    for label in ("A", "B"):
+        if (
+            digest(media(Path(evidence["folder"]) / (label + ".wav")))
+            != evidence["levels"][label]["sha256"]
+        ):
+            raise ValueError("Preview changed")
+    return (
+        record["source"],
+        str(work),
+        report["selected_sha256"],
+        trial,
+        record["sha256"],
+        _summary(vote)["preferred"],
+        fingerprint(work),
+    )
+
+
+def record(working, job, trial, listener, prompts, device):
+    if platform.system() != "Darwin":
+        raise ValueError("Live registration is limited to the local Mac")
+    if not listener.strip() or prompts < 0 or not device.strip():
+        raise ValueError(
+            "Provide an anonymous listener code, prompt count and real playback device"
+        )
+    source, work, output, trial, sha, outcome, edited = proof(working, job, trial)
+    notes = json.dumps({"job": job, "device": device, "edited": edited})
+    with database() as db:
+        schema(db)
+        if db.execute("SELECT count(*) FROM acceptance").fetchone()[0] >= 100:
+            raise ValueError("Cohort full")
+        db.execute(
+            "INSERT INTO acceptance VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (
+                source,
+                work,
+                output,
+                trial,
+                sha,
+                listener.strip().casefold(),
+                time.time(),
+                prompts,
+                outcome,
+                notes,
+            ),
+        )
+
+
+def acceptance_status() -> dict:
+    """Recheck enrolled evidence. Human attestations are not independently authenticated."""
+    with database() as db:
+        schema(db)
+        rows = db.execute("SELECT * FROM acceptance").fetchall()
+    counts = {"first": 0, "second": 0, "tie": 0, "neither": 0}
+    invalid = unattended = 0
+    for row in rows:
+        try:
+            notes = json.loads(row["notes"])
+            expected = (
+                row["original"],
+                row["session"],
+                row["candidate"],
+                row["trial"],
+                row["project_hash"],
+                row["status"],
+                notes["edited"],
+            )
+            if proof(row["session"], notes["job"], row["trial"]) != expected:
+                raise ValueError("Changed session")
+            counts[row["status"]] += 1
+            unattended += int(row["prompts"] == 0)
+        except (ValueError, KeyError, IndexError, TypeError, OSError):
+            invalid += 1
+    return {
+        "registered": len(rows),
+        "valid_sessions": sum(counts.values()),
+        "unverified": invalid,
+        "candidate_preferences": counts["second"],
+        "baseline_preferences": counts["first"],
+        "ties": counts["tie"],
+        "neither": counts["neither"],
+        "missing": 100 - len(rows),
+        "zero_prompt_sessions": unattended,
+        "numeric_targets_met": unattended == 100 and counts["second"] >= 90,
+        "independence": "owner attestation only",
+        "release_approved": False,
+    }
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(
+        description="Owner-only registration of a real production session"
+    )
+    p.add_argument("--working", required=True)
+    p.add_argument("--job", required=True)
+    p.add_argument("--trial", required=True)
+    p.add_argument("--listener", required=True, help="Anonymous unique listener code")
+    p.add_argument("--prompts", required=True, type=int)
+    p.add_argument("--device", required=True)
+    p.add_argument(
+        "--attest-real-independent-listening", action="store_true", required=True
+    )
+    args = p.parse_args()
+    record(args.working, args.job, args.trial, args.listener, args.prompts, args.device)
+    print(json.dumps(acceptance_status(), indent=2))

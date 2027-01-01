@@ -49,6 +49,8 @@ def database():
             db.execute("""CREATE TABLE IF NOT EXISTS listening(
                 id TEXT PRIMARY KEY, evidence TEXT NOT NULL, created REAL,
                 choice TEXT, reason TEXT, decided REAL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS productions(
+                job TEXT PRIMARY KEY REFERENCES jobs(id), spec TEXT NOT NULL)""")
             db.execute("BEGIN IMMEDIATE")
             yield db
     finally:
@@ -80,7 +82,31 @@ def mark(db, job, state, stage, detail=""):
 
 
 def folder(row):
-    return Path(row["source"]).parent / ("LGMS-Review-" + row["id"])
+    prefix = "LGMS-Pass-" if row["sha"].startswith("pass:") else "LGMS-Review-"
+    return Path(row["source"]).parent / (prefix + row["id"])
+
+
+def production_spec(row):
+    if not row["sha"].startswith("pass:"):
+        return None
+    with database() as db:
+        stored = db.execute(
+            "SELECT spec FROM productions WHERE job=?", (row["id"],)
+        ).fetchone()
+    if (
+        stored is None
+        or "pass:" + hashlib.sha256(stored[0].encode()).hexdigest() != row["sha"]
+    ):
+        raise ValueError("Missing or changed production instructions")
+    spec = json.loads(stored[0])
+    if spec["paths"]["source"] != row["source"] or spec["target"] != row["target"]:
+        raise ValueError("Changed job")
+    return spec
+
+
+def review_dir(row):
+    root = folder(row)
+    return root / "Review" if row["sha"].startswith("pass:") else root
 
 
 def studio_preferences() -> dict:
@@ -142,7 +168,52 @@ def enqueue_review(source: str, target_lufs: float | None = None) -> dict:
     if not -30 <= target_lufs <= -10:
         raise ValueError("Invalid target")
     inspect_audio(path)
-    sha = digest(path)
+    return _enqueue(path, digest(path), target_lufs)
+
+
+def enqueue_production(
+    source: str, reference: str = "", vocal: str = "", target_lufs: float | None = None
+) -> dict:
+    """Queue a local WAV production pass, freezing the inputs and preferences. Use an isolated vocal only with backing."""
+    prefs = studio_preferences()
+    target = target_lufs if target_lufs is not None else prefs.get("target_lufs", -16)
+    if not source or not -30 <= target <= -10:
+        raise ValueError("Supply a WAV source and valid loudness target")
+    paths = {
+        k: str(media(v))
+        for k, v in (("source", source), ("reference", reference), ("vocal", vocal))
+        if v
+    }
+    files = [Path(v) for v in paths.values()]
+    if len({(p.stat().st_dev, p.stat().st_ino) for p in files}) != len(files):
+        raise ValueError("Choose distinct sources")
+    specs = {key: inspect_audio(Path(path)) for key, path in paths.items()}
+    if any(
+        s["format"] != "wav"
+        or s["rate"] < 16000
+        or s["channels"] * s["frames"] > 32_000_000
+        for s in specs.values()
+    ):
+        raise ValueError("Use compatible WAV files up to 32 million channel samples")
+    if vocal and any(
+        specs["source"][k] != specs["vocal"][k] for k in ("frames", "rate")
+    ):
+        raise ValueError("Align backing and vocal before submission")
+    data = json.dumps(
+        {
+            "paths": paths,
+            "hashes": {k: digest(Path(v)) for k, v in paths.items()},
+            "target": float(target),
+            "preferences": prefs,
+        },
+        sort_keys=True,
+    )
+    return _enqueue(
+        files[0], "pass:" + hashlib.sha256(data.encode()).hexdigest(), target, data
+    )
+
+
+def _enqueue(path, sha, target_lufs, spec=None):
     with database() as db:
         if stopped(db):
             raise ValueError("Worker stopped locally")
@@ -158,6 +229,8 @@ def enqueue_review(source: str, target_lufs: float | None = None) -> dict:
             "INSERT INTO jobs(id,source,sha,target) VALUES(?,?,?,?)",
             (job, str(path), sha, target_lufs),
         )
+        if spec is not None:
+            db.execute("INSERT INTO productions VALUES(?,?)", (job, spec))
         mark(db, job, "queued", "pending")
         return {"job": job, "existing": False}
 
@@ -181,7 +254,7 @@ def review_status(job: str = "") -> dict:
                 "jobs": [
                     dict(r)
                     for r in db.execute(
-                        "SELECT id,state,stage,attempts FROM jobs ORDER BY rowid DESC LIMIT 25"
+                        "SELECT id,state,stage,attempts,CASE WHEN sha LIKE 'pass:%' THEN 'production' ELSE 'review' END AS kind FROM jobs ORDER BY rowid DESC LIMIT 25"
                     )
                 ],
             }
@@ -189,6 +262,7 @@ def review_status(job: str = "") -> dict:
         result = {
             k: row[k] for k in ("id", "state", "stage", "target", "attempts", "detail")
         }
+        result["kind"] = "production" if row["sha"].startswith("pass:") else "review"
         result["history"] = [
             dict(r)
             for r in db.execute(
@@ -231,6 +305,13 @@ def stop_reviews() -> dict:
 
 
 def check_source(row):
+    spec = production_spec(row)
+    if spec:
+        for role, source in spec["paths"].items():
+            src = media(source)
+            if str(src) != source or digest(src) != spec["hashes"][role]:
+                raise ValueError("Production input changed")
+        return
     src = media(row["source"])
     if str(src) != row["source"] or digest(src) != row["sha"]:
         raise ValueError("Input changed")
@@ -238,15 +319,51 @@ def check_source(row):
 
 def verify_output(row):
     check_source(row)
-    root = folder(row)
+    root = review_dir(row)
     if root.resolve() != root or not root.is_dir():
         raise ValueError("Missing output")
     path = root / "Review.json"
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 2_000_000:
         raise ValueError("Missing manifest")
     report = json.loads(path.read_text())
+    spec = production_spec(row)
+    expected_input = row["sha"]
+    if spec:
+        parent = folder(row)
+        manifest = parent / "Production.json"
+        if (
+            manifest.is_symlink()
+            or not manifest.is_file()
+            or manifest.stat().st_size > 2000000
+        ):
+            raise ValueError("Incomplete production")
+        production = json.loads(manifest.read_text())
+        hashes = spec["hashes"]
+        names = {"Mono.wav", "Quiet.wav", "SmallSpeaker.wav"}
+        if "vocal" in hashes:
+            names.add("VocalMix.wav")
+        if (
+            production["input_sha256"]
+            != [hashes[k] for k in ("source", "reference", "vocal") if k in hashes]
+            or production["preferences"] != spec["preferences"]
+            or production["target_lufs"] != row["target"]
+            or production["selected_sha256"] != report["selected_sha256"]
+            or production["selected"] != str(root / report["selected_file"])
+            or set(production["checks"]) != names
+            or production["release_approved"] is not False
+        ):
+            raise ValueError("Mismatched production")
+        for name in names:
+            asset = parent / name
+            if (
+                asset.is_symlink()
+                or not asset.is_file()
+                or digest(asset) != production["checks"][name]
+            ):
+                raise ValueError("Playback or mix changed")
+        expected_input = production["checks"].get("VocalMix.wav", hashes["source"])
     if (
-        report["input_sha256"] != row["sha"]
+        report["input_sha256"] != expected_input
         or report["target_lufs"] != row["target"]
         or report["technical_status"] not in ("pass", "review", "fail")
     ):
@@ -282,7 +399,7 @@ def review_result(job: str) -> dict:
         row = get(db, job)
     if row["state"] != "complete":
         raise ValueError("Review is not complete")
-    path = folder(row) / "Review.json"
+    path = review_dir(row) / "Review.json"
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 2_000_000:
         raise ValueError("Missing report")
     data = path.read_bytes()
@@ -339,7 +456,23 @@ def child(job, parent):
     with database() as db:
         row = get(db, job)
     checkpoint("decode")
-    _audition(row["source"], row["target"], folder(row), checkpoint)
+    spec = production_spec(row)
+    if spec:
+        from production import _produce
+
+        paths = spec["paths"]
+        _produce(
+            paths["source"],
+            paths.get("reference", ""),
+            paths.get("vocal", ""),
+            row["target"],
+            None,
+            destination=folder(row),
+            checkpoint=checkpoint,
+            preferences=spec["preferences"],
+        )
+    else:
+        _audition(row["source"], row["target"], folder(row), checkpoint)
 
 
 def finish(job, recovery=False):

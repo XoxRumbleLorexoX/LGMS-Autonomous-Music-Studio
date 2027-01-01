@@ -15,9 +15,10 @@ from bounce import master_bounce
 from loops import export_loop
 from release import release_check
 from review import audition
+from acceptance import acceptance_status
 from production import production_pass, _produce
 from listening import blind_compare, blind_choice, listening_history
-from jobs import (enqueue_review, review_status, control_review, stop_reviews,
+from jobs import (enqueue_review, enqueue_production, review_status, control_review, stop_reviews,
                   studio_preferences, save_preference, review_decision, review_result)
 from mix_check import checked_mix, checked_track
 from connectivity import permission_status, window_probe
@@ -40,11 +41,12 @@ mcp.tool()(master_bounce)
 mcp.tool()(export_loop)
 mcp.tool()(release_check)
 mcp.tool()(audition)
+mcp.tool()(acceptance_status)
 mcp.tool()(production_pass)
 mcp.tool()(blind_compare)
 mcp.tool()(blind_choice)
 mcp.tool()(listening_history)
-for action in (enqueue_review, review_status, control_review, stop_reviews,
+for action in (enqueue_review, enqueue_production, review_status, control_review, stop_reviews,
                studio_preferences, save_preference, review_decision, review_result):
     mcp.tool()(action)
 mcp.tool()(save_version)
