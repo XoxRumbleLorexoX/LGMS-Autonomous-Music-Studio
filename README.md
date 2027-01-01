@@ -63,7 +63,7 @@ The [capability ledger](FEATURES.md) lists the evidence for each item. A technic
 
 - Keep recordings, projects, credentials and the generated plugin ZIP private. Tool responses may include paths and track names.
 - Route GarageBand operations through `studio.py` so the working-copy checks apply. Keep the original project closed.
-- The [background worker](SETUP.md#unattended-local-audio-reviews) starts on request. Its emergency stop covers the local queue only.
+- The [background worker](SETUP.md#unattended-local-audio-reviews) starts on request or by [explicit login opt-in](SETUP.md#optional-start-at-login). Its emergency stop covers the local queue only.
 - The local engine requires no paid model API or public server. Bundled projects retain their [upstream licences](vendor/README.md).
 
 [Diagnostics](SETUP.md#diagnostics) · [Repair a rejected ZIP](SETUP.md#repair-a-rejected-zip) · [Release checks](PRODUCTION_GOAL.md) · [Acceptance evidence](SETUP.md#evidence-for-real-listening-and-project-sessions)

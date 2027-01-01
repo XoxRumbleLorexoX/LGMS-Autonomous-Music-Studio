@@ -178,7 +178,7 @@ source ./mac-env.sh &&
 .venv/bin/python jobs.py --background
 ```
 
-The worker polls for authorised WAV and AIFF reviews. It runs separately from ChatGPT until stopped, logout or shutdown. It is not installed at login. After restarting the Mac, rerun the command. Use --watch instead to run in the foreground or --once for one queued job. Only one worker can hold a queue lock. The lock indicates a process owns the queue, not that a particular job succeeded.
+The worker polls for authorised WAV and AIFF reviews. It runs separately from ChatGPT until stopped, logout or shutdown. By default, rerun the command after restarting the Mac. See [optional start at login](#optional-start-at-login) for a per-user alternative. Use --watch instead to run in the foreground or --once for one queued job. Only one worker can hold a queue lock. The lock indicates a process owns the queue, not that a particular job succeeded.
 
 1. In Desktop ask LGMS to call enqueue_review with the local exported audio path and optional target_lufs. The tool fingerprints the file. An identical active request returns its existing job ID. Queueing an export does not allow project edits, recording or publishing.
 2. Use review_status without arguments to see the last 25 jobs and worker lock. Pass job to inspect one job's history and output location. A queue state of complete means the manifest and output hashes verified. Inspect detail for pass, review or fail. No listening approval is implied.
@@ -191,6 +191,31 @@ The SQLite queue resides under ~/Library/Application Support/LGMS/Queues in a di
 Use save_preference for an explicitly stated style, instruments, avoid or target_lufs value. Empty clears that key. Only the loudness preference is automatically applied to new jobs without an explicit target. studio_preferences returns these values to the calling client. Use review_decision with a completed job, prefer_A, prefer_B or reject_both and a short reason. The choice remains in the local job history. It does not train a model or grant publication permission.
 
 Use review_result with a completed job ID to verify the audio hashes and read the technical recommendation. See [selection and stopping rules](PRODUCTION_GOAL.md#automatic-technical-selection). The recommended file can be Premaster.wav even when Candidate.wav exists. A separate listening decision is needed before artistic acceptance.
+
+## Optional start at login
+
+The local queue can start once when you log into your Mac. This is a development option awaiting a live Mac login test. The installer leaves it off. Only enable it from a trusted, permanent checkout. Future logins run the code in that checkout, including updates. No administrator privileges are needed. This option does not start ChatGPT, open GarageBand or change any tool permissions.
+
+1. Confirm a manual worker can process a disposable export. Finish active work. Use the same private audio root as Desktop. Keep the volume mounted at login.
+2. Inspect the proposed per-user LaunchAgent from the installation folder. Preview prints local paths. Keep these private.
+
+```bash
+source ./mac-env.sh &&
+.venv/bin/python startup.py preview
+```
+
+3. Only if you want existing and future authorised queue jobs to run on login, enable the configuration locally.
+
+```bash
+.venv/bin/python startup.py enable &&
+.venv/bin/python startup.py status
+```
+
+4. Check that the interpreter, script, FFmpeg search paths and audio root are correct. The file is `~/Library/LaunchAgents/studio.lgms.audio-queue.plist`. Status reports configuration only. macOS controls whether it may run. At your next normal login, run `.venv/bin/python jobs.py --status` from the same checkout with the same audio root. Look for `worker_locked` and use a disposable WAV to verify processing. A previously latched emergency stop prevents startup. The agent does not automatically relaunch after a stop or crash.
+
+5. To opt out, run `.venv/bin/python startup.py disable` before moving the checkout or changing audio roots. This archives the configuration under `~/Library/Application Support/LGMS/Disabled` for future reference. A running worker can finish its current session. To halt it now, use the [queue stop controls](#unattended-local-audio-reviews). Enabling or disabling never resets the emergency stop.
+
+If the queue did not start, check macOS background item permissions, confirm the root and executables are still present and review the stored configuration. Use the manual worker only when permitted and the queue is unlocked. The local script uses Apple's [per-user LaunchAgent mechanism](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html).
 
 ## One-pass production checks
 
