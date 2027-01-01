@@ -6,7 +6,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 |---|---|---|---|---|
 | 1 | Project | Launch | Mac untested | visualfart:gb_launch  |
 | 2 | Project | Status | Mac untested | yuta:garageband_status  |
-| 3 | Project | New project | pending | -  |
+| 3 | Project | New project | partial | new_from_template verified copy of a saved local template only |
 | 4 | Project | Open project | Mac untested | visualfart:gb_open_project  |
 | 5 | Project | Save | Mac untested | visualfart:gb_save_project  |
 | 6 | Project | Save as | tested | save_version saved package only |
@@ -105,12 +105,12 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 99 | Workflow | Approval gate | partial | invoke_tool local allowlist |
 | 100 | Workflow | Health check | partial | desktop.py stdio probe |
 | 101 | Advanced | Vocal generation | pending | -  |
-| 102 | Advanced | Harmony generation | partial | arrange_notes fixed intervals |
+| 102 | Advanced | Harmony generation | partial | region_harmony / arrange_notes major or natural minor layer from saved region, synthetic fixture, live import untested |
 | 103 | Advanced | Humanisation | tested | arrange_notes  |
 | 104 | Advanced | Quantisation | tested | arrange_notes  |
 | 105 | Advanced | Mastering | partial | master_bounce / export_master AIFF and WAV level mastering tested, live GarageBand export untested |
 | 106 | Advanced | Iterative refinement | partial | master_bounce measured loudness retries and final checks, no artistic judgement |
 | 107 | Advanced | Render queue | partial | render_queue synchronous queue |
-| 108 | Advanced | Project snapshots | tested | snapshot  |
+| 108 | Advanced | Project snapshots | tested | snapshot / compare_session verified copies and saved metadata changes on synthetic packages |
 | 109 | Advanced | Logic adapter | partial | inspect_project read-only Logic-compatible package metadata, synthetic fixture |
 | 110 | Advanced | REAPER adapter | partial | inspect_reaper read-only RPP track count, items and tempo, synthetic fixture |

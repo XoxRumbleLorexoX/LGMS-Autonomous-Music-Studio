@@ -13,6 +13,7 @@ from projects import inspect_reaper, save_version, local, media, snapshot, verif
 from scores import CONVERSIONS, convert, arrange_notes, plan_sections, arrange_score
 from bounce import master_bounce
 from inspection import inspect_project, sound_inventory
+from session_music import region_harmony, compare_session, new_from_template
 
 @asynccontextmanager
 async def lifespan(server):
@@ -23,6 +24,9 @@ async def lifespan(server):
 
 mcp = FastMCP("LGMS Autonomous Music Studio", lifespan=lifespan)
 mcp.tool()(snapshot)
+mcp.tool()(region_harmony)
+mcp.tool()(compare_session)
+mcp.tool()(new_from_template)
 mcp.tool()(master_bounce)
 mcp.tool()(save_version)
 mcp.tool()(inspect_reaper)

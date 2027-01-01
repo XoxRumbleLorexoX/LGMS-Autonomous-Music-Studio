@@ -81,3 +81,14 @@ Install both FFmpeg and FFprobe. Older installations need to rebuild visualfart 
 4. The studio retries the loudness pass up to twice. It checks decoded duration (10 ms tolerance), rate, channel count, final loudness (±0.5 LU), true peak (at most -1 dBTP) and the original file digest. It publishes a 24-bit PCM WAV only after these checks. A local volume supporting hard links is required. Compare by ear before accepting a master. The checks cannot establish creative quality or confirm the expected musical content.
 
 The Linux test harness replaces only the live GarageBand export and front-document check with test doubles. FFmpeg, FFprobe, copy verification, decoding, metering and final publication run locally. A separate Node test exercises the patched polling function with a simulated clock. Real GarageBand export and Desktop operation await a Mac.
+
+## Saved projects and local harmony layers
+
+For a new project based on a saved local template, close the source and use new_from_template. Choose an empty template if you want silence. All regions, sounds and other template contents are retained. For an existing song use snapshot. Both return a verified backup and Edit.band. Keep that working path for subsequent calls.
+
+1. Call inspect_project on the working copy. The regions array lists one-based MIDI region indexes in saved record order. These are independent of track numbers. Names are omitted by default.
+2. To audition an additional part, call region_harmony with the working path, a region index, the confirmed key and a signed scale distance. For instance, tonic 0, mode major and steps 2 place each note a diatonic third above the supplied C-major material. Minor means natural minor. The tool declines chromatic notes, percussion channel 10 and overlapping notes of the same pitch and channel. It uses the first tempo and converts 960 ticks per quarter to 480. Velocity is reduced to 80 percent.
+3. The tool creates a separate MIDI file alongside Edit.band after a local parser verifies the track and note counts. Timing starts at the region origin. Controllers, bends, project offsets, loops and tempo changes are excluded. Check alignment before using gb_import_midi on a verified copy. This step requires a Mac. The tool returns a filename and summary, keeping note data local.
+4. After saving and closing the copy, call compare_session. Each changed count, tempo or length is reported as [backup, working]. File content can change without these metrics changing. Compare the actual exports separately to assess the sound.
+
+These workflows were exercised on synthetic ProjectData. Compatibility with specific GarageBand saves needs local testing.

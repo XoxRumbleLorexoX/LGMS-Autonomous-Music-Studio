@@ -16,9 +16,9 @@
   {
     "group": "Project",
     "name": "New project",
-    "status": "pending",
-    "route": "-",
-    "scope": ""
+    "status": "partial",
+    "route": "new_from_template",
+    "scope": "verified copy of a saved local template only"
   },
   {
     "group": "Project",
@@ -710,8 +710,8 @@
     "group": "Advanced",
     "name": "Harmony generation",
     "status": "partial",
-    "route": "arrange_notes",
-    "scope": "fixed intervals"
+    "route": "region_harmony / arrange_notes",
+    "scope": "major or natural minor layer from saved region, synthetic fixture, live import untested"
   },
   {
     "group": "Advanced",
@@ -752,8 +752,8 @@
     "group": "Advanced",
     "name": "Project snapshots",
     "status": "tested",
-    "route": "snapshot",
-    "scope": ""
+    "route": "snapshot / compare_session",
+    "scope": "verified copies and saved metadata changes on synthetic packages"
   },
   {
     "group": "Advanced",
