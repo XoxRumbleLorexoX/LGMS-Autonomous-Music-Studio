@@ -13,6 +13,7 @@ from projects import inspect_reaper, save_version, local, media, snapshot, verif
 from scores import CONVERSIONS, convert, arrange_notes, plan_sections, arrange_score
 from bounce import master_bounce
 from loops import export_loop
+from dynamics import dynamic_eq
 from release import release_check
 from review import audition
 from acceptance import acceptance_status
@@ -39,6 +40,7 @@ mcp.tool()(compare_session)
 mcp.tool()(new_from_template)
 mcp.tool()(master_bounce)
 mcp.tool()(export_loop)
+mcp.tool()(dynamic_eq)
 mcp.tool()(release_check)
 mcp.tool()(audition)
 mcp.tool()(acceptance_status)

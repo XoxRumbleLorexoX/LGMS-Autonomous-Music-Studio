@@ -63,11 +63,24 @@ class Production(unittest.TestCase):
         data = json.loads((folder / "Production.json").read_text())
         self.assertEqual(
             set(data["checks"]),
-            {"Quiet.wav", "Mono.wav", "SmallSpeaker.wav", "VocalMix.wav"},
+            {
+                "Quiet.wav",
+                "Mono.wav",
+                "SmallSpeaker.wav",
+                "VocalMix.wav",
+                "Lead.wav",
+                "Backing.wav",
+            },
         )
         self.assertFalse(data["release_approved"])
         self.assertTrue(Path(result["selected"]).is_file())
         self.assertIn("presence", data["reference_delta_db"])
+        lead, bed, mix = [
+            wavfile.read(folder / (name + ".wav"))[1].astype(float) / 2147483648
+            for name in ("Lead", "Backing", "VocalMix")
+        ]
+        np.testing.assert_allclose(lead + bed, mix, atol=2e-7)
+        self.assertAlmostEqual(data["deess"]["peak_cut_db"], 0, places=3)
         self.assertEqual(initial, {p: p.read_bytes() for p in initial})
 
     @unittest.skipUnless(

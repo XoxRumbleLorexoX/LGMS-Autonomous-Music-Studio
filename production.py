@@ -11,6 +11,7 @@ from scipy import signal
 from scipy.io import wavfile
 
 from bounce import digest
+from dynamics import deess
 from engineering import db, pcm
 from jobs import studio_preferences
 from projects import media
@@ -83,7 +84,7 @@ def _presence(x, rate):
     )
 
 
-def _vocal_mix(backing, voice, rate):
+def _vocal_mix(backing, voice, rate, stems=None):
     v, b = _presence(voice, rate), _presence(backing, rate)
     active = (v > max(-60, float(np.percentile(v, 95)) - 24)) & (b > -60)
     if not active.any():
@@ -105,7 +106,13 @@ def _vocal_mix(backing, voice, rate):
     peak = float(np.max(np.abs(out)))
     if peak < 1e-6:
         raise ValueError("Stem cancellation")
+    if stems is not None:
+        lead = np.broadcast_to(voice, out.shape).copy()
+        bed = out - lead
+        peak = max(peak, float(np.max(abs(lead))), float(np.max(abs(bed))))
     gain = min(1.0, 0.85 / peak)
+    if stems is not None:
+        stems.update(Lead=lead * gain, Backing=bed * gain)
     out *= gain
     return out, {
         "active_seconds": float(active.sum()) * (rate // 4) / rate,
@@ -121,6 +128,28 @@ def _write(path, rate, x):
     data = np.rint(x * (0.98 / max(0.98, peak)) * 2147483647).astype(np.int32)
     with path.open("xb") as stream:
         wavfile.write(stream, rate, data)
+
+
+def _check_stems(folder, rate):
+    files = [
+        wavfile.read(folder / (name + ".wav"), mmap=True)
+        for name in ("Lead", "Backing", "VocalMix")
+    ]
+    shape = files[-1][1].shape
+    if any(
+        sr != rate or samples.shape != shape or samples.dtype != np.int32
+        for sr, samples in files
+    ):
+        raise ValueError("Stem format mismatch")
+    residual = 0.0
+    for offset in range(0, shape[0], rate):
+        lead, bed, mix = (
+            samples[offset : offset + rate].astype(np.int64) for _, samples in files
+        )
+        residual = max(residual, float(np.max(abs(lead + bed - mix))) / 2**31)
+    if residual > 2e-7:
+        raise ValueError("Lead and backing do not reconstruct the mix")
+    return residual
 
 
 def production_pass(
@@ -169,7 +198,14 @@ def _produce(
             raise ValueError(
                 "Use time-aligned vocal and backing at the same rate and length"
             )
-        mix, report["vocal"] = _vocal_mix(mix, voice, rate)
+        checkpoint("deess")
+        voice, report["deess"] = deess(voice, rate)
+        if report["deess"].get("bypass_reason"):
+            report["priorities"].append(
+                "Review sustained upper-band energy. Automatic de-essing bypassed"
+            )
+        stems = {}
+        mix, report["vocal"] = _vocal_mix(mix, voice, rate, stems)
         del voice
         report["priorities"].append(
             "Audition lead definition against the backing during overlapping phrases"
@@ -217,6 +253,11 @@ def _produce(
     if vocal:
         stem_mix = folder / "VocalMix.wav"
         _write(stem_mix, rate, mix)
+        for name, samples in stems.items():
+            _write(folder / (name + ".wav"), rate, samples)
+        del samples, stems
+        report["stem_files"] = ["Backing.wav", "Lead.wav"]
+        report["stem_sum_max_error"] = _check_stems(folder, rate)
     else:
         stem_mix = paths[0]
     del mix

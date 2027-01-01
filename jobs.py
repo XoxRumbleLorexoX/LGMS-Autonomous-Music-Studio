@@ -342,6 +342,10 @@ def verify_output(row):
         names = {"Mono.wav", "Quiet.wav", "SmallSpeaker.wav"}
         if "vocal" in hashes:
             names.add("VocalMix.wav")
+            if "stem_files" in production:
+                if production["stem_files"] != ["Backing.wav", "Lead.wav"]:
+                    raise ValueError("Invalid stem manifest")
+                names.update(production["stem_files"])
         if (
             production["input_sha256"]
             != [hashes[k] for k in ("source", "reference", "vocal") if k in hashes]

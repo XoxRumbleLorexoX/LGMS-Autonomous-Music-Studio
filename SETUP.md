@@ -199,3 +199,26 @@ Use acceptance_status for the local counts. It re-reads files and may take time 
 ```
 
 Each registration requires a distinct original path, original package hash, editing session, selected output digest, trial and listener code. Revalidation removes invalid evidence from the live counts without deleting its record. The numeric checks do not independently establish listener identity, blind conditions, project provenance, artistic merit, a complete failure denominator or the absence of all corruption. Monitor these separately. This ledger does not grant release approval.
+
+## Stem delivery and dynamic EQ
+
+For an instrumental backing and a separate aligned vocal, both production_pass and enqueue_production now produce Lead.wav and Backing.wav alongside VocalMix.wav. They are processed, bus-trimmed, 32-bit integer PCM stems. Sum them at unity with no additional panning or effects to reconstruct VocalMix.wav. The workflow reads them back and checks maximum absolute reconstruction error against 0.0000002 on a full-scale range of ±1. This is before loudness mastering. A stereo mix alone does not yield these stems.
+
+The vocal path detects bursts of high-frequency energy relative to the 1–4 kHz band on the isolated vocal. Reduction is limited to 3 dB in the 5–10.5 kHz band, with the upper edge capped at 46% of sample rate. It bypasses the whole treatment when reduction above 0.5 dB would occupy over 35% of the file or last over 800 ms continuously. These are conservative heuristics. Check breath sounds and consonants by ear. Production.json contains the proposed and applied peak reductions, activity times and stem_sum_max_error. After updating an existing worker, restart it to load the new checks.
+
+For direct control, call dynamic_eq on an integer mono or stereo WAV under the audio root. Use a fresh WAV output. This example attenuates only when the selected bands exceed their thresholds.
+
+```json
+{
+  "source": "Mix.wav",
+  "destination": "Mix-EQ.wav",
+  "attack_ms": 8,
+  "release_ms": 100,
+  "bands": [
+    {"low_hz": 180, "high_hz": 340, "threshold_db": -24, "ratio": 2, "max_cut_db": 2},
+    {"low_hz": 5100, "high_hz": 9000, "threshold_db": -28, "ratio": 2.5, "max_cut_db": 3}
+  ]
+}
+```
+
+Allow 1–5 ascending non-overlapping bands below half the sample rate. The detector uses linked stereo power in five-millisecond blocks, with separate gain envelopes per band. Filtering is offline and zero-phase. Listen for ringing around transients. The output is a separate 32-bit PCM WAV with a sample peak guard at 0.98. This does not verify inter-sample peaks. Run a release check on the final master. The tool reports per-band activity, gain reduction, any global trim and the output digest.

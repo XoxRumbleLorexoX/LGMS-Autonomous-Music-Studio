@@ -444,15 +444,15 @@
     "group": "Mix",
     "name": "EQ",
     "status": "tested",
-    "route": "render_audio",
-    "scope": ""
+    "route": "render_audio / dynamic_eq",
+    "scope": "static shelves and linked downward dynamic bands on PCM"
   },
   {
     "group": "Mix",
     "name": "Compression",
     "status": "tested",
-    "route": "render_audio",
-    "scope": ""
+    "route": "render_audio / dynamic_eq",
+    "scope": "broadband and up to five dynamic bands, synthetic input"
   },
   {
     "group": "Mix",
@@ -486,8 +486,8 @@
     "group": "Mix",
     "name": "Automation",
     "status": "partial",
-    "route": "render_audio",
-    "scope": "fade in only"
+    "route": "render_audio / production_pass",
+    "scope": "fade-in, vocal ducking and de-essing envelopes, no live DAW lanes"
   },
   {
     "group": "Analysis",

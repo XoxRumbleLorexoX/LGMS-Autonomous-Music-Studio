@@ -67,13 +67,13 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 61 | Mix | Volume | Mac untested | visualfart:gb_set_track_volume also yuta:set_mix with simulated slider readback tested |
 | 62 | Mix | Pan | Mac untested | visualfart:gb_set_track_pan also yuta:set_mix with simulated slider readback tested |
 | 63 | Mix | Master volume | Mac untested | visualfart:gb_set_master_volume  |
-| 64 | Mix | EQ | tested | render_audio  |
-| 65 | Mix | Compression | tested | render_audio  |
+| 64 | Mix | EQ | tested | render_audio / dynamic_eq static shelves and linked downward dynamic bands on PCM |
+| 65 | Mix | Compression | tested | render_audio / dynamic_eq broadband and up to five dynamic bands, synthetic input |
 | 66 | Mix | Reverb | partial | render_audio short echo network |
 | 67 | Mix | Delay | tested | render_audio  |
 | 68 | Mix | Saturation | tested | render_audio  |
 | 69 | Mix | Sidechain | tested | duck_track  |
-| 70 | Mix | Automation | partial | render_audio fade in only |
+| 70 | Mix | Automation | partial | render_audio / production_pass fade-in, vocal ducking and de-essing envelopes, no live DAW lanes |
 | 71 | Analysis | Peak | tested | analyze_wav  |
 | 72 | Analysis | RMS | tested | analyze_wav  |
 | 73 | Analysis | Clipping | tested | analyze_wav  |
