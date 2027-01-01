@@ -112,3 +112,71 @@ class Integration(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(ValueError):
                     await studio.invoke_tool("visualfart","gb_save_project",{},work)
                 call.assert_not_called()
+
+    async def test_conversions(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, LGMS_AUDIO_ROOT=folder):
+            score = {"parts":[{"name":"Test","notes":[{"pitch":60,"start":0,"duration":1}]}]}
+            tab = "\n".join(n + ("|--0--|" if n == "e" else "|-----|") for n in "eBGDAE")
+            xml = """<score-partwise><part-list><score-part id="P1"><part-name>Test</part-name>
+            </score-part></part-list><part id="P1"><measure number="1">
+            <attributes><divisions>1</divisions></attributes>
+            <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>
+            </measure></part></score-partwise>"""
+            media("input.xml").write_text(xml)
+            for tool, args in [("score_spec_to_midi", {"score_spec": score}),
+                               ("score_to_midi", {"score_path": "input.xml"}),
+                               ("tab_to_midi", {"tab_text": tab}),
+                               ("arrange_tab_to_midi", {"tab_text": tab})]:
+                with self.subTest(tool=tool):
+                    args["output_path"] = tool+".mid"
+                    route = "extao15:garageband_"+tool
+                    self.assertTrue((await studio.run_route(route, args))["verified"])
+                    with self.assertRaises(ValueError):
+                        await studio.run_route(route, args)
+
+    def test_layer(self):
+        notes = [dict(pitch=60, start=119, duration=60, velocity=127, channel=0)]
+        out = studio.arrange_notes(notes,[0,7],grid=120)
+        self.assertEqual([(n["pitch"], n["start"]) for n in out], [(60,120),(67,120)])
+        self.assertEqual(studio.arrange_notes(notes,[0],jitter=10, seed=7),
+                         studio.arrange_notes(notes,[0],jitter=10, seed=7))
+
+
+class AudioExtras(unittest.TestCase):
+    def test_split_pitch_and_duck(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, LGMS_AUDIO_ROOT=tmp):
+            rate = 16000
+            x = (8000*np.sin(2*np.pi*440*np.arange(rate)/rate)).astype("int16")
+            wavfile.write(media("x.wav"),rate,x)
+            trace = studio.pitch_trace("x.wav")
+            self.assertEqual(trace["pitches"][0]["midi"],69)
+            parts = studio.separate_components("x.wav")
+            combined = sum(wavfile.read(path)[1].astype(float) for path in parts.values())
+            self.assertLessEqual(np.max(abs(combined-x)),1)
+            result = studio.duck_track("x.wav","x.wav","duck.wav")
+            self.assertAlmostEqual(result["max_reduction_db"],6)
+
+    def test_metrics(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, LGMS_AUDIO_ROOT=tmp):
+            rate = 16000
+            x = np.zeros(rate*8, dtype="int16")
+            for i in range(0, len(x), rate//2):
+                x[i:i+1600] = 8000*np.sin(2*np.pi*440*np.arange(1600)/rate)
+            wavfile.write(media("x.wav"),rate,x)
+            result = studio.profile("x.wav")
+            json.dumps(result,allow_nan=False)
+            self.assertAlmostEqual(result["estimated_bpm"],120,delta=2)
+            self.assertIsNotNone(result["first_minute"]["lufs"])
+
+
+class Inventory(unittest.TestCase):
+    def test_inventory(self):
+        import fetch_upstreams
+        fetch_upstreams.main()
+        rows = json.loads((studio.ROOT/"features.json").read_text())
+        self.assertEqual(len(rows),110)
+        self.assertEqual(len({(r["group"],r["name"]) for r in rows}),110)
+        for row in rows:
+            if row["route"].startswith("visualfart:"):
+                from install_upstreams import INSPECT, EDITS
+                self.assertIn(row["route"].split(":")[1], (INSPECT+" "+EDITS).split())

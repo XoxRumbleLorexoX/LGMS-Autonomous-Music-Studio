@@ -1,7 +1,7 @@
 # LGMS Autonomous Music Studio
 
-Local-first music production MCP federation for GarageBand on macOS. Upstream projects remain independently licensed. No recordings, credentials or private project files belong in this public repository.
+Use one local stdio MCP server to inspect GarageBand, work on verified project copies and process standalone WAVs. The Mac host still needs testing. See [installation and recovery](SETUP.md), [110-feature evidence](FEATURES.md) and [source licences](vendor/README.md).
 
-Initial goal: expose independently installed MCP servers through a single namespaced interface, with explicit local configuration and no automatic execution of downloaded code.
+The bundled Python bridge starts on demand. The optional macOS installer builds visualfart and yuta, plus svedki when requested. The rafaqat alias points to the same revision as svedki. No public listener or paid model is required.
 
-See upstreams.json for the verified repository inventory. Live GarageBand testing requires a Mac and Accessibility permission.
+The working copy guard applies to commands routed through studio.py. Do not expose the underlying servers separately or give them private recordings. Tool results can include metadata such as file paths and track names. Keep the generated ZIP private.

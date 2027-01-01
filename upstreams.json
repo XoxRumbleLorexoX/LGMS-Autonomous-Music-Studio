@@ -3,42 +3,43 @@
     "id": "visualfart",
     "repo": "visualfart/garageband-mcp",
     "license": "MIT",
-    "enabled": false
+    "bundled": true
   },
   {
     "id": "svedki",
     "repo": "svedki/gb-mcp",
     "license": "MIT",
-    "enabled": false
+    "bundled": true
   },
   {
     "id": "extao15",
     "repo": "extao15/garageband-llm-bridge",
     "license": "MIT",
-    "enabled": false
+    "bundled": true
   },
   {
     "id": "rafaqat",
     "repo": "rafaqat/gb-in-Claude",
     "license": "MIT",
-    "enabled": false
+    "bundled": true,
+    "alias_of": "svedki"
   },
   {
     "id": "yuta",
     "repo": "yuta-ron/garageband-mcp",
     "license": "MIT",
-    "enabled": false
+    "bundled": true
   },
   {
     "id": "native",
     "repo": "garageband-mcp/garageband-mcp",
     "license": "unverified",
-    "enabled": false
+    "bundled": false
   },
   {
     "id": "phantom",
     "repo": "fadelabs/phantom",
-    "license": "review required",
-    "enabled": false
+    "license": "AGPL-3.0 (not bundled)",
+    "bundled": false
   }
 ]

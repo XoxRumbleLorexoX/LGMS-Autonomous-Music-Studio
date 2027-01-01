@@ -17,6 +17,8 @@ def local(path="."):
 
 
 def media(path):
+    if (local() / Path(path).expanduser()).is_symlink():
+        raise ValueError("Refusing media symlink")
     target = local(path)
     if any(p.lower().endswith(".band") for p in target.parts):
         raise ValueError("Use a standalone export outside project packages")
@@ -79,8 +81,10 @@ def front():
     script = '''tell application "GarageBand"
         if (count documents) is 0 then return ""
         if (count documents) is not 1 then error "Close other projects"
-        return POSIX path of (path of document 1 as POSIX file)
+        return path of document 1 as text
     end tell'''
     path = subprocess.check_output(["/usr/bin/osascript", "-e", script],
                                    text=True, timeout=15).strip()
+    if path and not Path(path).is_absolute():
+        raise ValueError("Cannot verify active POSIX project path")
     return Path(path).resolve() if path else None

@@ -1,135 +1,116 @@
-# 110-feature target
+# Capability evidence
 
-All entries are planned unless verified in the implementation. Upstream tool availability depends on installed providers.
+Numbers follow features.json. Tested means a synthetic Linux exercise of the indicated scope. Mac routes await live testing. Partial indicates narrower functionality. No entry certifies live control.
 
-## Project
-- [ ] Launch
-- [ ] Status
-- [ ] New project
-- [ ] Open project
-- [ ] Save
-- [ ] Save as
-- [ ] Close
-- [ ] List projects
-- [ ] Backup
-- [ ] Restore
-
-## Transport
-- [ ] Play
-- [ ] Stop
-- [ ] Record
-- [ ] Rewind
-- [ ] Seek
-- [ ] Cycle
-- [ ] Metronome
-- [ ] Count in
-- [ ] Undo
-- [ ] Redo
-
-## Tracks
-- [ ] List tracks
-- [ ] Select track
-- [ ] Add instrument
-- [ ] Add audio
-- [ ] Add drummer
-- [ ] Delete track
-- [ ] Mute
-- [ ] Solo
-- [ ] Rename
-- [ ] Duplicate
-
-## Composition
-- [ ] Generate MIDI
-- [ ] Import MIDI
-- [ ] Play note
-- [ ] Play chord
-- [ ] Play sequence
-- [ ] Record sequence
-- [ ] Pitch bend
-- [ ] Control change
-- [ ] All notes off
-- [ ] Chord progression
-
-## Arrangement
-- [ ] MusicXML import
-- [ ] Tab import
-- [ ] Score validation
-- [ ] Score conversion
-- [ ] Backing track
-- [ ] Tempo
-- [ ] Key
-- [ ] Time signature
-- [ ] Section planning
-- [ ] Variation generation
-
-## Sound
-- [ ] List instruments
-- [ ] Set instrument
-- [ ] Search loops
-- [ ] Loop categories
-- [ ] Export loops
-- [ ] AudioUnit discovery
-- [ ] Preset discovery
-- [ ] Sound library
-- [ ] Drum pattern
-- [ ] Layer instruments
-
-## Mix
-- [ ] Volume
-- [ ] Pan
-- [ ] Master volume
-- [ ] EQ
-- [ ] Compression
-- [ ] Reverb
-- [ ] Delay
-- [ ] Saturation
-- [ ] Sidechain
-- [ ] Automation
-
-## Analysis
-- [ ] Peak
-- [ ] RMS
-- [ ] Clipping
-- [ ] DC offset
-- [ ] Duration
-- [ ] Sample rate
-- [ ] Channels
-- [ ] Stereo correlation
-- [ ] Loudness
-- [ ] Spectrum
-
-## Engineering
-- [ ] Dynamics
-- [ ] Phase
-- [ ] Masking
-- [ ] Reference comparison
-- [ ] Stem separation
-- [ ] Noise detection
-- [ ] True peak
-- [ ] Tempo detection
-- [ ] Key detection
-- [ ] Pitch transcription
-
-## Workflow
-- [ ] Export WAV
-- [ ] Export MP3
-- [ ] Export AIFF
-- [ ] Export M4A
-- [ ] Compare versions
-- [ ] Audit log
-- [ ] Provider discovery
-- [ ] Namespaced tools
-- [ ] Approval gate
-- [ ] Health check
-
-## Advanced
-- [ ] Vocal generation
-- [ ] Harmony generation
-- [ ] Humanisation
-- [ ] Quantisation
-- [ ] Mastering
-- [ ] Iterative refinement
-- [ ] Render queue
-- [ ] Project snapshots
-- [ ] Logic adapter
-- [ ] REAPER adapter
+| # | Area | Capability | Status | Implementation |
+|---|---|---|---|---|
+| 1 | Project | Launch | Mac untested | visualfart:gb_launch  |
+| 2 | Project | Status | Mac untested | yuta:garageband_status  |
+| 3 | Project | New project | pending | -  |
+| 4 | Project | Open project | Mac untested | visualfart:gb_open_project  |
+| 5 | Project | Save | Mac untested | visualfart:gb_save_project  |
+| 6 | Project | Save as | pending | -  |
+| 7 | Project | Close | pending | -  |
+| 8 | Project | List projects | implemented | list_projects  |
+| 9 | Project | Backup | tested | snapshot  |
+| 10 | Project | Restore | tested | restore_copy  |
+| 11 | Transport | Play | Mac untested | visualfart:gb_play  |
+| 12 | Transport | Stop | Mac untested | visualfart:gb_stop  |
+| 13 | Transport | Record | pending | -  |
+| 14 | Transport | Rewind | Mac untested | visualfart:gb_go_to_beginning  |
+| 15 | Transport | Seek | Mac untested | visualfart:gb_set_playhead  |
+| 16 | Transport | Cycle | Mac untested | visualfart:gb_toggle_cycle  |
+| 17 | Transport | Metronome | Mac untested | visualfart:gb_toggle_metronome  |
+| 18 | Transport | Count in | Mac untested | visualfart:gb_toggle_count_in  |
+| 19 | Transport | Undo | Mac untested | visualfart:gb_undo  |
+| 20 | Transport | Redo | Mac untested | visualfart:gb_redo  |
+| 21 | Tracks | List tracks | Mac untested | visualfart:gb_list_tracks  |
+| 22 | Tracks | Select track | Mac untested | visualfart:gb_select_track  |
+| 23 | Tracks | Add instrument | Mac untested | visualfart:gb_add_track  |
+| 24 | Tracks | Add audio | Mac untested | visualfart:gb_add_track  |
+| 25 | Tracks | Add drummer | Mac untested | visualfart:gb_add_track  |
+| 26 | Tracks | Delete track | pending | -  |
+| 27 | Tracks | Mute | Mac untested | visualfart:gb_mute_selected_track  |
+| 28 | Tracks | Solo | Mac untested | visualfart:gb_solo_selected_track  |
+| 29 | Tracks | Rename | pending | -  |
+| 30 | Tracks | Duplicate | pending | -  |
+| 31 | Composition | Generate MIDI | tested | generate_midi  |
+| 32 | Composition | Import MIDI | Mac untested | visualfart:gb_import_midi  |
+| 33 | Composition | Play note | Mac untested | visualfart:gb_play_note  |
+| 34 | Composition | Play chord | Mac untested | visualfart:gb_play_chord  |
+| 35 | Composition | Play sequence | Mac untested | visualfart:gb_play_sequence  |
+| 36 | Composition | Record sequence | Mac untested | visualfart:gb_record_sequence  |
+| 37 | Composition | Pitch bend | Mac untested | visualfart:gb_pitch_bend  |
+| 38 | Composition | Control change | Mac untested | visualfart:gb_send_cc  |
+| 39 | Composition | All notes off | Mac untested | visualfart:gb_all_notes_off  |
+| 40 | Composition | Chord progression | partial | arrange_notes fixed interval layers |
+| 41 | Arrangement | MusicXML import | tested | extao15:garageband_score_to_midi  |
+| 42 | Arrangement | Tab import | tested | extao15:garageband_tab_to_midi  |
+| 43 | Arrangement | Score validation | tested | extao15:garageband_validate_score_spec  |
+| 44 | Arrangement | Score conversion | tested | extao15:garageband_score_spec_to_midi  |
+| 45 | Arrangement | Backing track | partial | extao15:garageband_arrange_tab_to_midi tab accompaniment |
+| 46 | Arrangement | Tempo | Mac untested | visualfart:gb_set_tempo  |
+| 47 | Arrangement | Key | pending | -  |
+| 48 | Arrangement | Time signature | pending | -  |
+| 49 | Arrangement | Section planning | pending | -  |
+| 50 | Arrangement | Variation generation | partial | arrange_notes seeded timing and velocity |
+| 51 | Sound | List instruments | Mac untested | yuta:list_sounds  |
+| 52 | Sound | Set instrument | Mac untested | yuta:set_sound  |
+| 53 | Sound | Search loops | Mac untested | yuta:search_loops  |
+| 54 | Sound | Loop categories | Mac untested | yuta:list_loop_categories  |
+| 55 | Sound | Export loops | pending | -  |
+| 56 | Sound | AudioUnit discovery | pending | -  |
+| 57 | Sound | Preset discovery | pending | -  |
+| 58 | Sound | Sound library | Mac untested | yuta:list_sounds  |
+| 59 | Sound | Drum pattern | partial | generate_midi supplied drum notes only |
+| 60 | Sound | Layer instruments | partial | extao15:garageband_score_spec_to_midi multitrack score |
+| 61 | Mix | Volume | Mac untested | visualfart:gb_set_track_volume  |
+| 62 | Mix | Pan | Mac untested | visualfart:gb_set_track_pan  |
+| 63 | Mix | Master volume | Mac untested | visualfart:gb_set_master_volume  |
+| 64 | Mix | EQ | tested | render_audio  |
+| 65 | Mix | Compression | tested | render_audio  |
+| 66 | Mix | Reverb | partial | render_audio short echo network |
+| 67 | Mix | Delay | tested | render_audio  |
+| 68 | Mix | Saturation | tested | render_audio  |
+| 69 | Mix | Sidechain | tested | duck_track  |
+| 70 | Mix | Automation | partial | render_audio fade in only |
+| 71 | Analysis | Peak | tested | analyze_wav  |
+| 72 | Analysis | RMS | tested | analyze_wav  |
+| 73 | Analysis | Clipping | tested | analyze_wav  |
+| 74 | Analysis | DC offset | tested | analyze_wav  |
+| 75 | Analysis | Duration | tested | analyze_wav  |
+| 76 | Analysis | Sample rate | tested | analyze_wav  |
+| 77 | Analysis | Channels | tested | analyze_wav  |
+| 78 | Analysis | Stereo correlation | tested | profile  |
+| 79 | Analysis | Loudness | tested | loudness  |
+| 80 | Analysis | Spectrum | tested | profile  |
+| 81 | Engineering | Dynamics | tested | profile  |
+| 82 | Engineering | Phase | partial | profile correlation only |
+| 83 | Engineering | Masking | partial | compare_versions band overlap proxy |
+| 84 | Engineering | Reference comparison | tested | compare_versions  |
+| 85 | Engineering | Stem separation | partial | separate_components harmonic and percussive only |
+| 86 | Engineering | Noise detection | partial | pitch_trace quiet decile estimate |
+| 87 | Engineering | True peak | tested | loudness  |
+| 88 | Engineering | Tempo detection | tested | profile  |
+| 89 | Engineering | Key detection | partial | profile key estimate, accuracy unvalidated |
+| 90 | Engineering | Pitch transcription | partial | pitch_trace monophonic only |
+| 91 | Workflow | Export WAV | tested | render_audio  |
+| 92 | Workflow | Export MP3 | tested | render_audio  |
+| 93 | Workflow | Export AIFF | tested | render_audio  |
+| 94 | Workflow | Export M4A | tested | render_audio  |
+| 95 | Workflow | Compare versions | tested | compare_versions  |
+| 96 | Workflow | Audit log | partial | invoke_tool action attempts only |
+| 97 | Workflow | Provider discovery | tested | studio_catalogue  |
+| 98 | Workflow | Namespaced tools | tested | run_route  |
+| 99 | Workflow | Approval gate | partial | invoke_tool local allowlist |
+| 100 | Workflow | Health check | partial | desktop.py stdio probe |
+| 101 | Advanced | Vocal generation | pending | -  |
+| 102 | Advanced | Harmony generation | partial | arrange_notes fixed intervals |
+| 103 | Advanced | Humanisation | tested | arrange_notes  |
+| 104 | Advanced | Quantisation | tested | arrange_notes  |
+| 105 | Advanced | Mastering | partial | render_audio loudness and effects |
+| 106 | Advanced | Iterative refinement | partial | render_audio loudness retry only |
+| 107 | Advanced | Render queue | partial | render_queue synchronous queue |
+| 108 | Advanced | Project snapshots | tested | snapshot  |
+| 109 | Advanced | Logic adapter | pending | -  |
+| 110 | Advanced | REAPER adapter | pending | -  |

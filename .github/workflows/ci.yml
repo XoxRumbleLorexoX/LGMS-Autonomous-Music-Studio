@@ -1,16 +1,38 @@
 name: Tests
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install -r requirements.txt
-      - run: python -m unittest discover -v
-      - run: python -c "import studio"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        if: runner.os == 'Linux'
+      - run: python -m pip install -r requirements.txt
+      - run: bash -n install-macos.sh && python -m unittest discover -v
+      - uses: actions/setup-node@v4
+        if: runner.os == 'macOS'
+        with:
+          node-version: '22'
+      - name: Build bundled macOS servers and check tool discovery only
+        if: runner.os == 'macOS'
+        run: |
+          python -m pip install -r vendor/svedki/analysis/requirements.txt
+          python - <<'PY'
+          import json, shutil
+          from install_upstreams import build, ROOT
+          config = {n: build(n, shutil.which("node"), shutil.which("npm"), False) for n in ("visualfart","yuta","svedki")}
+          (ROOT / "providers.local.json").write_text(json.dumps(config))
+          PY
+          python desktop.py

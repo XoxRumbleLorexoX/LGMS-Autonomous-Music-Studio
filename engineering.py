@@ -1,7 +1,6 @@
 """Local PCM analysis and mastering. No media URLs or arbitrary filter strings."""
 import json
 import math
-import re
 import shutil
 import subprocess
 import tempfile
@@ -13,6 +12,7 @@ from scipy import signal
 from scipy.io import wavfile
 
 from projects import media
+from vendor.svedki.analysis.gbanalyze import loudness as meters, tonality, rhythm, percussive
 
 
 def pcm(path):
@@ -48,19 +48,15 @@ def profile(path: str) -> dict:
     edges = [20, 80, 250, 1000, 4000, 10000, 20000]
     bands = {f"{a}-{b}": float(power[(f >= a) & (f < b)].sum()/max(power.sum(), 1e-20))
              for a, b in zip(edges, edges[1:]) if a < rate/2}
-    step = rate // 100
-    blocks = y[:len(y)//step*step].reshape(-1, step)
-    tempo = None
-    if len(blocks) >= 400:
-        onset = np.maximum(0, np.diff(np.sqrt(np.mean(blocks**2, axis=1))))
-        onset -= onset.mean()
-        corr = signal.correlate(onset, onset, method="fft")[len(onset)-1:]
-        lag = 30 + int(np.argmax(corr[30:101]))
-        if corr[0] > 0 and corr[lag] > 0.2*corr[0]:
-            tempo = round(60*rate/step/lag, 1)
+    sample = x[:rate*60]
+    timing = rhythm.tempo(sample, rate)
     return {"peak_dbfs": db(peak), "rms_dbfs": db(rms), "crest_db": db(peak)-db(rms),
             "correlation": correlation, "phase_warning": correlation is not None and correlation < 0,
-            "band_power_fractions": bands, "estimated_bpm": tempo}
+            "band_power_fractions": bands, "estimated_bpm": timing["bpm"],
+            "first_minute": {"tempo": timing, "tonality": tonality.estimate_key(sample, rate),
+                             "levels": meters.levels(sample, rate),
+                             "lufs": meters.integrated_lufs(sample, rate),
+                             "percussion": percussive.drum_balance(sample, rate)}}
 
 
 def compare_versions(first: str, second: str) -> dict:
@@ -166,3 +162,74 @@ def render_queue(jobs: list[dict]) -> list:
         except Exception as exc:
             results.append({"error": type(exc).__name__, "detail": str(exc)[:240]})
     return results
+
+
+def pitch_trace(path: str, offset: float = 0, seconds: float = 15) -> dict:
+    """Estimate dominant monophonic pitches and quiet-frame floor for up to 30 seconds."""
+    if offset < 0 or not 0.1 <= seconds <= 30:
+        raise ValueError("Invalid selection")
+    rate, x = pcm(media(path))
+    segment = x[round(offset*rate):round((offset+seconds)*rate)]
+    if len(segment) < rate//10:
+        raise ValueError("Selection too short")
+    y = segment[:, np.argmax(np.mean(segment**2, axis=0))]
+    y = signal.resample_poly(y, 8000, rate)
+    frames, levels = [], []
+    for i in range(0, len(y)-639, 320):
+        frame = y[i:i+640].astype(float)
+        frame -= frame.mean()
+        levels.append(db(np.sqrt(np.mean(frame**2))))
+        if levels[-1] < -55:
+            continue
+        ac = signal.correlate(frame, frame, method="fft")[639:]
+        peaks = signal.find_peaks(ac[:135], height=0.6*ac[0])[0]
+        peaks = peaks[peaks >= 7]
+        if not len(peaks):
+            continue
+        lag = int(peaks[0])
+        a, b, c = ac[lag-1:lag+2]
+        hz = 8000/(lag + 0.5*(a-c)/(a-2*b+c))
+        frames.append({"seconds": round(offset+i/8000, 3), "hz": round(float(hz), 2),
+                       "midi": round(69+12*math.log2(hz/440))})
+    return {"pitches": frames, "quiet_decile_dbfs": float(np.percentile(levels,10))}
+
+
+def separate_components(source: str) -> dict:
+    """Split up to 60 seconds into harmonic and percussive WAVs, not instrument stems."""
+    from scipy.ndimage import median_filter
+    rate, x = pcm(media(source))
+    if not 2048 <= len(x) <= min(60*rate, 3000000):
+        raise ValueError("Select a shorter clip (2048 to 3M frames, max 60 s)")
+    harmonic = np.zeros_like(x)
+    for ch in range(x.shape[1]):
+        _, _, z = signal.stft(x[:, ch], rate, nperseg=2048, noverlap=1536)
+        h = median_filter(abs(z), size=(1,17))**2
+        p = median_filter(abs(z), size=(17,1))**2
+        _, y = signal.istft(z*h/(h+p+1e-20), rate, nperseg=2048, noverlap=1536)
+        harmonic[:, ch] = y[:len(x)]
+    folder = Path(tempfile.mkdtemp(prefix="Split-", dir=media(source).parent))
+    result = {}
+    for name, data in (("harmonic", harmonic), ("percussive", x-harmonic)):
+        output = folder/(name+".wav")
+        wavfile.write(output, rate, np.clip(np.rint(data*32768),-32768,32767).astype("int16"))
+        result[name] = str(output)
+    return result
+
+
+def duck_track(source: str, trigger: str, destination: str, depth_db: float = 6,
+               threshold_db: float = -24, release_ms: int = 180) -> dict:
+    """Apply external sidechain ducking to aligned equal-rate WAV tracks."""
+    if not (0 <= depth_db <= 30 and -80 <= threshold_db < 0 and 5 <= release_ms <= 2000):
+        raise ValueError("Invalid ducking controls")
+    rate, x = pcm(media(source))
+    other, y = pcm(media(trigger))
+    out = media(destination)
+    if rate != other or len(x) != len(y) or out.suffix.lower() != ".wav":
+        raise ValueError("Use aligned tracks and a WAV destination")
+    active = np.max(abs(y),axis=1) > 10**(threshold_db/20)
+    last = np.maximum.accumulate(np.where(active, np.arange(len(y)), -1))
+    decay = np.where(last < 0, 0, np.exp(-(np.arange(len(y))-last)/(rate*release_ms/1000)))
+    gain = 10**(-depth_db*decay/20)
+    with out.open("xb") as stream:
+        wavfile.write(stream, rate, np.clip(np.rint(x*gain[:,None]*32768),-32768,32767).astype("int16"))
+    return {"output": str(out), "max_reduction_db": -db(np.min(gain))}

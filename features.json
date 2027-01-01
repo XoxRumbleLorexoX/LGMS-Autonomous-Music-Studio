@@ -2,551 +2,771 @@
   {
     "group": "Project",
     "name": "Launch",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_launch",
+    "scope": ""
   },
   {
     "group": "Project",
     "name": "Status",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "yuta:garageband_status",
+    "scope": ""
   },
   {
     "group": "Project",
     "name": "New project",
-    "status": "planned"
+    "status": "pending",
+    "route": "-",
+    "scope": ""
   },
   {
     "group": "Project",
     "name": "Open project",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_open_project",
+    "scope": ""
   },
   {
     "group": "Project",
     "name": "Save",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_save_project",
+    "scope": ""
   },
   {
     "group": "Project",
     "name": "Save as",
-    "status": "planned"
+    "status": "pending",
+    "route": "-",
+    "scope": ""
   },
   {
     "group": "Project",
     "name": "Close",
-    "status": "planned"
+    "status": "pending",
+    "route": "-",
+    "scope": ""
   },
   {
     "group": "Project",
     "name": "List projects",
-    "status": "planned"
+    "status": "implemented",
+    "route": "list_projects",
+    "scope": ""
   },
   {
     "group": "Project",
     "name": "Backup",
-    "status": "planned"
+    "status": "tested",
+    "route": "snapshot",
+    "scope": ""
   },
   {
     "group": "Project",
     "name": "Restore",
-    "status": "planned"
+    "status": "tested",
+    "route": "restore_copy",
+    "scope": ""
   },
   {
     "group": "Transport",
     "name": "Play",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_play",
+    "scope": ""
   },
   {
     "group": "Transport",
     "name": "Stop",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_stop",
+    "scope": ""
   },
   {
     "group": "Transport",
     "name": "Record",
-    "status": "planned"
+    "status": "pending",
+    "route": "-",
+    "scope": ""
   },
   {
     "group": "Transport",
     "name": "Rewind",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_go_to_beginning",
+    "scope": ""
   },
   {
     "group": "Transport",
     "name": "Seek",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_set_playhead",
+    "scope": ""
   },
   {
     "group": "Transport",
     "name": "Cycle",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_toggle_cycle",
+    "scope": ""
   },
   {
     "group": "Transport",
     "name": "Metronome",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_toggle_metronome",
+    "scope": ""
   },
   {
     "group": "Transport",
     "name": "Count in",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_toggle_count_in",
+    "scope": ""
   },
   {
     "group": "Transport",
     "name": "Undo",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_undo",
+    "scope": ""
   },
   {
     "group": "Transport",
     "name": "Redo",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_redo",
+    "scope": ""
   },
   {
     "group": "Tracks",
     "name": "List tracks",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_list_tracks",
+    "scope": ""
   },
   {
     "group": "Tracks",
     "name": "Select track",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_select_track",
+    "scope": ""
   },
   {
     "group": "Tracks",
     "name": "Add instrument",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_add_track",
+    "scope": ""
   },
   {
     "group": "Tracks",
     "name": "Add audio",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_add_track",
+    "scope": ""
   },
   {
     "group": "Tracks",
     "name": "Add drummer",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_add_track",
+    "scope": ""
   },
   {
     "group": "Tracks",
     "name": "Delete track",
-    "status": "planned"
+    "status": "pending",
+    "route": "-",
+    "scope": ""
   },
   {
     "group": "Tracks",
     "name": "Mute",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_mute_selected_track",
+    "scope": ""
   },
   {
     "group": "Tracks",
     "name": "Solo",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_solo_selected_track",
+    "scope": ""
   },
   {
     "group": "Tracks",
     "name": "Rename",
-    "status": "planned"
+    "status": "pending",
+    "route": "-",
+    "scope": ""
   },
   {
     "group": "Tracks",
     "name": "Duplicate",
-    "status": "planned"
+    "status": "pending",
+    "route": "-",
+    "scope": ""
   },
   {
     "group": "Composition",
     "name": "Generate MIDI",
-    "status": "planned"
+    "status": "tested",
+    "route": "generate_midi",
+    "scope": ""
   },
   {
     "group": "Composition",
     "name": "Import MIDI",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_import_midi",
+    "scope": ""
   },
   {
     "group": "Composition",
     "name": "Play note",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_play_note",
+    "scope": ""
   },
   {
     "group": "Composition",
     "name": "Play chord",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_play_chord",
+    "scope": ""
   },
   {
     "group": "Composition",
     "name": "Play sequence",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_play_sequence",
+    "scope": ""
   },
   {
     "group": "Composition",
     "name": "Record sequence",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_record_sequence",
+    "scope": ""
   },
   {
     "group": "Composition",
     "name": "Pitch bend",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_pitch_bend",
+    "scope": ""
   },
   {
     "group": "Composition",
     "name": "Control change",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_send_cc",
+    "scope": ""
   },
   {
     "group": "Composition",
     "name": "All notes off",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_all_notes_off",
+    "scope": ""
   },
   {
     "group": "Composition",
     "name": "Chord progression",
-    "status": "planned"
+    "status": "partial",
+    "route": "arrange_notes",
+    "scope": "fixed interval layers"
   },
   {
     "group": "Arrangement",
     "name": "MusicXML import",
-    "status": "planned"
+    "status": "tested",
+    "route": "extao15:garageband_score_to_midi",
+    "scope": ""
   },
   {
     "group": "Arrangement",
     "name": "Tab import",
-    "status": "planned"
+    "status": "tested",
+    "route": "extao15:garageband_tab_to_midi",
+    "scope": ""
   },
   {
     "group": "Arrangement",
     "name": "Score validation",
-    "status": "planned"
+    "status": "tested",
+    "route": "extao15:garageband_validate_score_spec",
+    "scope": ""
   },
   {
     "group": "Arrangement",
     "name": "Score conversion",
-    "status": "planned"
+    "status": "tested",
+    "route": "extao15:garageband_score_spec_to_midi",
+    "scope": ""
   },
   {
     "group": "Arrangement",
     "name": "Backing track",
-    "status": "planned"
+    "status": "partial",
+    "route": "extao15:garageband_arrange_tab_to_midi",
+    "scope": "tab accompaniment"
   },
   {
     "group": "Arrangement",
     "name": "Tempo",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_set_tempo",
+    "scope": ""
   },
   {
     "group": "Arrangement",
     "name": "Key",
-    "status": "planned"
+    "status": "pending",
+    "route": "-",
+    "scope": ""
   },
   {
     "group": "Arrangement",
     "name": "Time signature",
-    "status": "planned"
+    "status": "pending",
+    "route": "-",
+    "scope": ""
   },
   {
     "group": "Arrangement",
     "name": "Section planning",
-    "status": "planned"
+    "status": "pending",
+    "route": "-",
+    "scope": ""
   },
   {
     "group": "Arrangement",
     "name": "Variation generation",
-    "status": "planned"
+    "status": "partial",
+    "route": "arrange_notes",
+    "scope": "seeded timing and velocity"
   },
   {
     "group": "Sound",
     "name": "List instruments",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "yuta:list_sounds",
+    "scope": ""
   },
   {
     "group": "Sound",
     "name": "Set instrument",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "yuta:set_sound",
+    "scope": ""
   },
   {
     "group": "Sound",
     "name": "Search loops",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "yuta:search_loops",
+    "scope": ""
   },
   {
     "group": "Sound",
     "name": "Loop categories",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "yuta:list_loop_categories",
+    "scope": ""
   },
   {
     "group": "Sound",
     "name": "Export loops",
-    "status": "planned"
+    "status": "pending",
+    "route": "-",
+    "scope": ""
   },
   {
     "group": "Sound",
     "name": "AudioUnit discovery",
-    "status": "planned"
+    "status": "pending",
+    "route": "-",
+    "scope": ""
   },
   {
     "group": "Sound",
     "name": "Preset discovery",
-    "status": "planned"
+    "status": "pending",
+    "route": "-",
+    "scope": ""
   },
   {
     "group": "Sound",
     "name": "Sound library",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "yuta:list_sounds",
+    "scope": ""
   },
   {
     "group": "Sound",
     "name": "Drum pattern",
-    "status": "planned"
+    "status": "partial",
+    "route": "generate_midi",
+    "scope": "supplied drum notes only"
   },
   {
     "group": "Sound",
     "name": "Layer instruments",
-    "status": "planned"
+    "status": "partial",
+    "route": "extao15:garageband_score_spec_to_midi",
+    "scope": "multitrack score"
   },
   {
     "group": "Mix",
     "name": "Volume",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_set_track_volume",
+    "scope": ""
   },
   {
     "group": "Mix",
     "name": "Pan",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_set_track_pan",
+    "scope": ""
   },
   {
     "group": "Mix",
     "name": "Master volume",
-    "status": "planned"
+    "status": "Mac untested",
+    "route": "visualfart:gb_set_master_volume",
+    "scope": ""
   },
   {
     "group": "Mix",
     "name": "EQ",
-    "status": "planned"
+    "status": "tested",
+    "route": "render_audio",
+    "scope": ""
   },
   {
     "group": "Mix",
     "name": "Compression",
-    "status": "planned"
+    "status": "tested",
+    "route": "render_audio",
+    "scope": ""
   },
   {
     "group": "Mix",
     "name": "Reverb",
-    "status": "planned"
+    "status": "partial",
+    "route": "render_audio",
+    "scope": "short echo network"
   },
   {
     "group": "Mix",
     "name": "Delay",
-    "status": "planned"
+    "status": "tested",
+    "route": "render_audio",
+    "scope": ""
   },
   {
     "group": "Mix",
     "name": "Saturation",
-    "status": "planned"
+    "status": "tested",
+    "route": "render_audio",
+    "scope": ""
   },
   {
     "group": "Mix",
     "name": "Sidechain",
-    "status": "planned"
+    "status": "tested",
+    "route": "duck_track",
+    "scope": ""
   },
   {
     "group": "Mix",
     "name": "Automation",
-    "status": "planned"
+    "status": "partial",
+    "route": "render_audio",
+    "scope": "fade in only"
   },
   {
     "group": "Analysis",
     "name": "Peak",
-    "status": "planned"
+    "status": "tested",
+    "route": "analyze_wav",
+    "scope": ""
   },
   {
     "group": "Analysis",
     "name": "RMS",
-    "status": "planned"
+    "status": "tested",
+    "route": "analyze_wav",
+    "scope": ""
   },
   {
     "group": "Analysis",
     "name": "Clipping",
-    "status": "planned"
+    "status": "tested",
+    "route": "analyze_wav",
+    "scope": ""
   },
   {
     "group": "Analysis",
     "name": "DC offset",
-    "status": "planned"
+    "status": "tested",
+    "route": "analyze_wav",
+    "scope": ""
   },
   {
     "group": "Analysis",
     "name": "Duration",
-    "status": "planned"
+    "status": "tested",
+    "route": "analyze_wav",
+    "scope": ""
   },
   {
     "group": "Analysis",
     "name": "Sample rate",
-    "status": "planned"
+    "status": "tested",
+    "route": "analyze_wav",
+    "scope": ""
   },
   {
     "group": "Analysis",
     "name": "Channels",
-    "status": "planned"
+    "status": "tested",
+    "route": "analyze_wav",
+    "scope": ""
   },
   {
     "group": "Analysis",
     "name": "Stereo correlation",
-    "status": "planned"
+    "status": "tested",
+    "route": "profile",
+    "scope": ""
   },
   {
     "group": "Analysis",
     "name": "Loudness",
-    "status": "planned"
+    "status": "tested",
+    "route": "loudness",
+    "scope": ""
   },
   {
     "group": "Analysis",
     "name": "Spectrum",
-    "status": "planned"
+    "status": "tested",
+    "route": "profile",
+    "scope": ""
   },
   {
     "group": "Engineering",
     "name": "Dynamics",
-    "status": "planned"
+    "status": "tested",
+    "route": "profile",
+    "scope": ""
   },
   {
     "group": "Engineering",
     "name": "Phase",
-    "status": "planned"
+    "status": "partial",
+    "route": "profile",
+    "scope": "correlation only"
   },
   {
     "group": "Engineering",
     "name": "Masking",
-    "status": "planned"
+    "status": "partial",
+    "route": "compare_versions",
+    "scope": "band overlap proxy"
   },
   {
     "group": "Engineering",
     "name": "Reference comparison",
-    "status": "planned"
+    "status": "tested",
+    "route": "compare_versions",
+    "scope": ""
   },
   {
     "group": "Engineering",
     "name": "Stem separation",
-    "status": "planned"
+    "status": "partial",
+    "route": "separate_components",
+    "scope": "harmonic and percussive only"
   },
   {
     "group": "Engineering",
     "name": "Noise detection",
-    "status": "planned"
+    "status": "partial",
+    "route": "pitch_trace",
+    "scope": "quiet decile estimate"
   },
   {
     "group": "Engineering",
     "name": "True peak",
-    "status": "planned"
+    "status": "tested",
+    "route": "loudness",
+    "scope": ""
   },
   {
     "group": "Engineering",
     "name": "Tempo detection",
-    "status": "planned"
+    "status": "tested",
+    "route": "profile",
+    "scope": ""
   },
   {
     "group": "Engineering",
     "name": "Key detection",
-    "status": "planned"
+    "status": "partial",
+    "route": "profile",
+    "scope": "key estimate, accuracy unvalidated"
   },
   {
     "group": "Engineering",
     "name": "Pitch transcription",
-    "status": "planned"
+    "status": "partial",
+    "route": "pitch_trace",
+    "scope": "monophonic only"
   },
   {
     "group": "Workflow",
     "name": "Export WAV",
-    "status": "planned"
+    "status": "tested",
+    "route": "render_audio",
+    "scope": ""
   },
   {
     "group": "Workflow",
     "name": "Export MP3",
-    "status": "planned"
+    "status": "tested",
+    "route": "render_audio",
+    "scope": ""
   },
   {
     "group": "Workflow",
     "name": "Export AIFF",
-    "status": "planned"
+    "status": "tested",
+    "route": "render_audio",
+    "scope": ""
   },
   {
     "group": "Workflow",
     "name": "Export M4A",
-    "status": "planned"
+    "status": "tested",
+    "route": "render_audio",
+    "scope": ""
   },
   {
     "group": "Workflow",
     "name": "Compare versions",
-    "status": "planned"
+    "status": "tested",
+    "route": "compare_versions",
+    "scope": ""
   },
   {
     "group": "Workflow",
     "name": "Audit log",
-    "status": "planned"
+    "status": "partial",
+    "route": "invoke_tool",
+    "scope": "action attempts only"
   },
   {
     "group": "Workflow",
     "name": "Provider discovery",
-    "status": "planned"
+    "status": "tested",
+    "route": "studio_catalogue",
+    "scope": ""
   },
   {
     "group": "Workflow",
     "name": "Namespaced tools",
-    "status": "planned"
+    "status": "tested",
+    "route": "run_route",
+    "scope": ""
   },
   {
     "group": "Workflow",
     "name": "Approval gate",
-    "status": "planned"
+    "status": "partial",
+    "route": "invoke_tool",
+    "scope": "local allowlist"
   },
   {
     "group": "Workflow",
     "name": "Health check",
-    "status": "planned"
+    "status": "partial",
+    "route": "desktop.py",
+    "scope": "stdio probe"
   },
   {
     "group": "Advanced",
     "name": "Vocal generation",
-    "status": "planned"
+    "status": "pending",
+    "route": "-",
+    "scope": ""
   },
   {
     "group": "Advanced",
     "name": "Harmony generation",
-    "status": "planned"
+    "status": "partial",
+    "route": "arrange_notes",
+    "scope": "fixed intervals"
   },
   {
     "group": "Advanced",
     "name": "Humanisation",
-    "status": "planned"
+    "status": "tested",
+    "route": "arrange_notes",
+    "scope": ""
   },
   {
     "group": "Advanced",
     "name": "Quantisation",
-    "status": "planned"
+    "status": "tested",
+    "route": "arrange_notes",
+    "scope": ""
   },
   {
     "group": "Advanced",
     "name": "Mastering",
-    "status": "planned"
+    "status": "partial",
+    "route": "render_audio",
+    "scope": "loudness and effects"
   },
   {
     "group": "Advanced",
     "name": "Iterative refinement",
-    "status": "planned"
+    "status": "partial",
+    "route": "render_audio",
+    "scope": "loudness retry only"
   },
   {
     "group": "Advanced",
     "name": "Render queue",
-    "status": "planned"
+    "status": "partial",
+    "route": "render_queue",
+    "scope": "synchronous queue"
   },
   {
     "group": "Advanced",
     "name": "Project snapshots",
-    "status": "planned"
+    "status": "tested",
+    "route": "snapshot",
+    "scope": ""
   },
   {
     "group": "Advanced",
     "name": "Logic adapter",
-    "status": "planned"
+    "status": "pending",
+    "route": "-",
+    "scope": ""
   },
   {
     "group": "Advanced",
     "name": "REAPER adapter",
-    "status": "planned"
+    "status": "pending",
+    "route": "-",
+    "scope": ""
   }
 ]

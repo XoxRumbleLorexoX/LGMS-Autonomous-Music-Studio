@@ -18,7 +18,10 @@ def providers():
     path = ROOT / "providers.local.json"
     config = json.loads(path.read_text()) if path.exists() else {}
     config.setdefault("extao15", {"command": sys.executable, "args": [str(BRIDGE)],
-                                  "allowed_tools": ["garageband_validate_score_spec"]})
+                                  "allowed_tools": ["garageband_validate_score_spec", "garageband_midi_info",
+                                  "garageband_score_spec_to_midi", "garageband_score_to_midi",
+                                  "garageband_tab_to_midi", "garageband_arrange_tab_to_midi",
+                                  "garageband_list_tracks", "garageband_list_regions", "garageband_project_settings"]})
     return config
 
 
@@ -39,7 +42,7 @@ async def catalogue(session):
 
 async def worker(config, queue):
     params = StdioServerParameters(command=config["command"], args=config.get("args", []),
-                                   cwd=config.get("cwd"))
+                                   cwd=config.get("cwd"), env={"GB_MCP_PYTHON": sys.executable})
     async with stdio_client(params) as streams:
         async with ClientSession(*streams) as session:
             await session.initialize()

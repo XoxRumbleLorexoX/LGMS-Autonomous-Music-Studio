@@ -18,10 +18,15 @@ def package(folder):
     manifest = {"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
                 "name": name, "version": "0.2.0", "author": {"name": "LGMS"},
                 "description": "Inspect GarageBand and edit verified working copies locally."}
+    import os
+    server["env"] = {"PATH": os.pathsep.join(dict.fromkeys([str(Path(sys.executable).parent),
+                     "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]))}
     archive = folder / (name + ".zip")
+    if archive.is_symlink():
+        raise ValueError("Refusing plugin symlink")
     with zipfile.ZipFile(archive, "w") as z:
         z.writestr(name + "/plugin.json", json.dumps(manifest, indent=2))
-        z.writestr(name + "/mcp.json", json.dumps({"mcpServers": {name: server}}, indent=2))
+        z.writestr(name + "/mcp.json", json.dumps({"$schema":"https://agent-plugins.org/schemas/1.0.0/mcp.schema.json", "mcpServers": {name: server}}, indent=2))
     return archive, server
 
 

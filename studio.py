@@ -10,6 +10,7 @@ import asyncio
 import time
 from federation import ROOT, ALIAS, providers, request, shutdown
 from projects import local, media, snapshot, verify_session, front
+from scores import CONVERSIONS, convert, arrange_notes
 
 @asynccontextmanager
 async def lifespan(server):
@@ -20,6 +21,7 @@ async def lifespan(server):
 
 mcp = FastMCP("LGMS Autonomous Music Studio", lifespan=lifespan)
 mcp.tool()(snapshot)
+mcp.tool()(arrange_notes)
 mcp.tool()(verify_session)
 gate = asyncio.Lock()
 
@@ -75,7 +77,7 @@ async def studio_catalogue() -> dict:
 
 READ = {"visualfart": {"gb_check_permissions", "gb_list_tracks", "gb_get_tempo",
                        "gb_list_smart_controls", "gb_launch"},
-        "yuta": {"garageband_status"},
+        "yuta": {"garageband_status", "list_loop_categories", "search_loops"},
         "extao15": {"garageband_validate_score_spec", "garageband_list_tracks",
                     "garageband_list_regions", "garageband_project_settings"}}
 
@@ -87,6 +89,17 @@ async def invoke_tool(provider: str, tool: str, arguments: dict, working: str = 
     if tool not in providers().get(provider, {}).get("allowed_tools", []):
         raise ValueError("Tool is not locally allowlisted")
     async with gate:
+        if provider == "extao15" and tool in CONVERSIONS:
+            return await convert(tool, arguments)
+        if provider == "extao15" and tool == "garageband_midi_info":
+            midi = media(arguments["path"])
+            if midi.suffix.lower() not in {".mid", ".midi"}:
+                raise ValueError("MIDI required")
+            return await request(provider, tool, {"path": str(midi)})
+        if provider == "svedki" and tool == "gb_system":
+            if arguments.get("command") not in ("doctor", "describe"):
+                raise ValueError("Only doctor and describe are enabled")
+            return await request(provider, tool, arguments)
         if tool in READ.get(provider, set()):
             return await request(provider, tool, arguments)
         work = local(working)
@@ -135,16 +148,20 @@ def analyze_wav(path: str) -> dict:
 def normalize_wav(source: str, destination: str, target_db: float = -1.0) -> dict:
     """Create a new peak-normalized 16-bit PCM WAV; never overwrite."""
     from audio_processing import normalize
+    if media(destination).suffix.lower() != ".wav":
+        raise ValueError("Choose a WAV output")
     return normalize(media(source), media(destination), target_db)
 
 @mcp.tool()
 def generate_midi(notes: list[dict], destination: str, bpm: float = 120) -> dict:
     """Render MIDI notes with integer start and duration in ticks (480 per quarter), pitch, velocity and channel."""
     from composition import render
+    if media(destination).suffix.lower() not in {".mid", ".midi"}:
+        raise ValueError("Choose a MIDI output")
     return render(notes, media(destination), bpm)
 
-from engineering import profile, compare_versions, loudness, render_audio, render_queue
-for function in (profile, compare_versions, loudness, render_audio, render_queue):
+from engineering import pitch_trace, separate_components, duck_track, profile, compare_versions, loudness, render_audio, render_queue
+for function in (pitch_trace, separate_components, duck_track, profile, compare_versions, loudness, render_audio, render_queue):
     mcp.tool()(function)
 
 if __name__ == "__main__":

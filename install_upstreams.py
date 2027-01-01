@@ -17,21 +17,15 @@ gb_set_master_volume gb_set_smart_control gb_export_song gb_search_loops gb_add_
 
 
 def build(name, node, npm, edits):
-    folder = ROOT / ("upstream-checkouts" if name == "svedki" else "vendor") / name
-    if name == "svedki":
-        lock = json.loads((ROOT / "upstream-lock.json").read_text())
-        pin = next(p for p in lock["providers"] if p["id"] == name)
-        if (subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=folder, text=True).strip() != pin["commit"]
-                or subprocess.check_output(["git", "status", "--porcelain"], cwd=folder)):
-            raise RuntimeError("Expected clean pinned svedki checkout")
+    folder = ROOT / "vendor" / name
     subprocess.run([npm, "ci", "--include=dev", "--no-audit", "--no-fund"], cwd=folder, check=True)
     target = "build:native" if name == "svedki" else "build"
     subprocess.run([npm, "run", target], cwd=folder, check=True)
     args = {"visualfart": ["dist/index.js"], "yuta": ["dist/src/index.js"],
             "svedki": ["node_modules/tsx/dist/cli.mjs", "src/index.ts"]}[name]
     allowed = {"visualfart": INSPECT.split() + (EDITS.split() if edits else []),
-               "yuta": ["garageband_status"] + (["list_sounds", "set_sound", "set_mix",
-                       "set_song", "add_track"] if edits else []), "svedki": []}
+               "yuta": ["garageband_status", "list_loop_categories", "search_loops"] + (["list_sounds", "set_sound", "set_mix",
+                       "set_song", "add_track"] if edits else []), "svedki": ["gb_system"]}
     return {"command": node, "cwd": str(folder),
             "args": [str((folder / arg).resolve(strict=True)) for arg in args],
             "allowed_tools": allowed[name]}
@@ -45,6 +39,8 @@ def main():
     opts = parser.parse_args()
     if platform.system() != "Darwin" or not opts.reviewed:
         raise SystemExit("Review provider sources and dependencies on macOS before --reviewed")
+    from fetch_upstreams import main as verify
+    verify()
     node, npm = shutil.which("node"), shutil.which("npm")
     if not node or not npm or tuple(map(int, subprocess.check_output(
             [node, "-v"], text=True).strip().lstrip("v").split("."))) < (22, 13, 0):
@@ -52,6 +48,10 @@ def main():
     dest = ROOT / "providers.local.json"
     existing = json.loads(dest.read_text()) if dest.exists() else {}
     names = ["visualfart", "yuta"] + (["svedki"] if opts.svedki else [])
+    if opts.svedki:
+        import sys
+        subprocess.run([sys.executable, "-m", "pip", "install", "-r",
+                        str(ROOT / "vendor/svedki/analysis/requirements.txt")], check=True)
     for name in names:
         if name in existing:
             print("Preserved existing settings for", name)
