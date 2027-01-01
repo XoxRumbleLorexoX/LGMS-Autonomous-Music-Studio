@@ -731,15 +731,15 @@
     "group": "Advanced",
     "name": "Mastering",
     "status": "partial",
-    "route": "render_audio",
-    "scope": "loudness and effects"
+    "route": "master_bounce / export_master",
+    "scope": "AIFF and WAV level mastering tested, live GarageBand export untested"
   },
   {
     "group": "Advanced",
     "name": "Iterative refinement",
     "status": "partial",
-    "route": "render_audio",
-    "scope": "loudness retry only"
+    "route": "master_bounce",
+    "scope": "measured loudness retries and final checks, no artistic judgement"
   },
   {
     "group": "Advanced",

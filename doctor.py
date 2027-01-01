@@ -39,6 +39,7 @@ def inspect_machine():
         "garageband": mac and Path("/Applications/GarageBand.app").is_dir(),
         "chatgpt_desktop": mac and any((root/"ChatGPT.app").is_dir() for root in
                                       (Path("/Applications"), Path.home()/"Applications")),
+        "ffprobe": bool(shutil.which("ffprobe")),
         "ffmpeg": bool(shutil.which("ffmpeg") and encoders),
         "mp3_encoder": "libmp3lame" in encoders,
         "aac_encoder": bool(re.search(r"\s+aac\s", encoders)),

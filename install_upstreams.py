@@ -36,6 +36,8 @@ def main():
     parser.add_argument("--reviewed", action="store_true")
     parser.add_argument("--edit-copies", action="store_true")
     parser.add_argument("--svedki", action="store_true")
+    parser.add_argument("--rebuild-visualfart", action="store_true",
+                        help="Refresh the bundled visualfart build, preserving configuration")
     opts = parser.parse_args()
     if platform.system() != "Darwin" or not opts.reviewed:
         raise SystemExit("Review provider sources and dependencies on macOS before --reviewed")
@@ -54,6 +56,10 @@ def main():
                         str(ROOT / "vendor/svedki/analysis/requirements.txt")], check=True)
     for name in names:
         if name in existing:
+            if name == "visualfart" and opts.rebuild_visualfart:
+                if existing[name].get("args") != [str(ROOT/"vendor/visualfart/dist/index.js")]:
+                    raise SystemExit("Existing visualfart entry points to a different installation")
+                build(name, node, npm, False)
             print("Preserved existing settings for", name)
             continue
         candidate = build(name, node, npm, opts.edit_copies)

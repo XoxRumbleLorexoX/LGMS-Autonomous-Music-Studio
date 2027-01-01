@@ -11,6 +11,7 @@ import time
 from federation import ROOT, ALIAS, providers, request, shutdown
 from projects import inspect_reaper, save_version, local, media, snapshot, verify_session, front
 from scores import CONVERSIONS, convert, arrange_notes, plan_sections, arrange_score
+from bounce import master_bounce
 from inspection import inspect_project, sound_inventory
 
 @asynccontextmanager
@@ -22,6 +23,7 @@ async def lifespan(server):
 
 mcp = FastMCP("LGMS Autonomous Music Studio", lifespan=lifespan)
 mcp.tool()(snapshot)
+mcp.tool()(master_bounce)
 mcp.tool()(save_version)
 mcp.tool()(inspect_reaper)
 mcp.tool()(inspect_project)
@@ -134,8 +136,15 @@ async def invoke_tool(provider: str, tool: str, arguments: dict, working: str = 
             if midi.suffix.lower() not in {".mid", ".midi"}:
                 raise ValueError("Local MIDI required")
             arguments = {"path": str(midi)}
+        candidates = []
         if provider == "visualfart" and tool == "gb_export_song":
-            arguments = {"filename": "Mix-" + str(time.time_ns()), "format": arguments["format"],
+            import uuid
+            stem = "Mix-" + uuid.uuid4().hex
+            extensions = {"aiff": [".aif", ".aiff"], "aac": [".m4a"], "mp3": [".mp3"]}
+            candidates = [work.parent/(stem+ext) for ext in extensions[arguments["format"]]]
+            if any(p.exists() or p.is_symlink() for p in candidates):
+                raise FileExistsError("Export name collision")
+            arguments = {"filename": stem, "format": arguments["format"],
                          "directory": str(work.parent)}
         with (work.parent / "actions.jsonl").open("a") as log:
             def audit(state):
@@ -148,8 +157,32 @@ async def invoke_tool(provider: str, tool: str, arguments: dict, working: str = 
                     audit("unverified")
                     raise RuntimeError("Cannot verify the active document after operation")
             await asyncio.to_thread(verify_session, str(work))
+            if candidates and not result.get("isError"):
+                found = [p for p in candidates if p.is_file() and not p.is_symlink() and p.stat().st_size]
+                if len(found) != 1:
+                    audit("unverified location")
+                    raise RuntimeError("Check GarageBand’s last-used export folder for " + stem)
+                result["confirmed_export"] = str(found[0])
             audit("error" if result.get("isError") else "returned")
             return result
+
+
+@mcp.tool()
+async def export_master(working: str, target_lufs: float = -16) -> dict:
+    """Export a verified open editing copy as AIFF, keep the bounce, and master a separate WAV."""
+    import shutil
+    if not -30 <= target_lufs <= -10:
+        raise ValueError("Choose -30 to -10 LUFS")
+    if not all(shutil.which(tool) for tool in ("ffprobe", "ffmpeg")):
+        raise RuntimeError("Both FFmpeg and FFprobe are needed before export")
+    work = local(working)
+    result = await invoke_tool("visualfart", "gb_export_song", {"format": "aiff"}, str(work))
+    if result.get("isError") or not result.get("confirmed_export"):
+        raise RuntimeError("No confirmed session AIFF. Check GarageBand before retrying.")
+    source = Path(result["confirmed_export"])
+    destination = source.with_name(source.stem+"-master.wav")
+    output = await asyncio.to_thread(master_bounce, str(source), str(destination), target_lufs)
+    return {"bounce": str(source), "master": output, "session": await asyncio.to_thread(verify_session, str(work))}
 
 
 @mcp.tool()

@@ -93,7 +93,7 @@ def render_audio(source: str, destination: str, gain_db: float = 0, bass_db: flo
                  pan: float = 0, fade_seconds: float = 0) -> dict:
     """Process WAV into a new WAV/AIFF/MP3/M4A. Optionally refine LUFS twice after encoding."""
     src, dst = media(source), media(destination)
-    codecs = {".wav": "pcm_s24le", ".aiff": "pcm_s24be", ".mp3": "libmp3lame", ".m4a": "aac"}
+    codecs = {".wav": "pcm_s24le", ".aiff": "pcm_s24be", ".aif": "pcm_s24be", ".mp3": "libmp3lame", ".m4a": "aac"}
     codec = codecs[dst.suffix.lower()]
     if dst.exists() or dst.is_symlink():
         raise FileExistsError(dst)

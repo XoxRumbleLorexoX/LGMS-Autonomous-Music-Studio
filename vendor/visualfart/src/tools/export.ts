@@ -22,15 +22,22 @@ async function fileSize(path: string): Promise<number | null> {
   }
 }
 
-/** Wait until the file exists and its size is stable across two polls. */
-async function waitForFile(path: string, timeoutMs: number): Promise<number | null> {
+/** LGMS: keep stability history across polls under a single overall deadline. */
+async function waitForExport(paths: string[], timeoutMs: number): Promise<{path: string; size: number} | null> {
   const deadline = Date.now() + timeoutMs;
-  let last: number | null = null;
+  const previous = new Map<string, number>();
   while (Date.now() < deadline) {
-    const size = await fileSize(path);
-    if (size !== null && size > 0 && size === last) return size;
-    last = size;
-    await sleep(1500);
+    for (const path of paths) {
+      const size = await fileSize(path);
+      if (size === null || size <= 0) {
+        previous.delete(path);
+      } else {
+        if (previous.get(path) === size) return {path, size};
+        previous.set(path, size);
+      }
+    }
+    const remaining = deadline - Date.now();
+    if (remaining > 0) await sleep(Math.min(1500, remaining));
   }
   return null;
 }
@@ -120,15 +127,12 @@ export function registerExportTools(server: McpServer): void {
           join(homedir(), "Desktop", filename + ext),
           join(homedir(), "Downloads", filename + ext),
         ];
-        const deadline = Date.now() + timeoutMs;
-        while (Date.now() < deadline) {
-          for (const path of candidates) {
-            const size = await waitForFile(path, 100);
-            if (size !== null) {
-              return ok(`Exported: ${path} (${(size / 1024 / 1024).toFixed(2)} MB)`);
-            }
-          }
-          await sleep(2000);
+        if (format === "aiff") {
+          candidates.push(...candidates.map((path) => path + "f"));
+        }
+        const ready = await waitForExport([...new Set(candidates)], timeoutMs);
+        if (ready) {
+          return ok(`Exported: ${ready.path} (${(ready.size / 1024 / 1024).toFixed(2)} MB)`);
         }
         throw new GBError(
           "EXPORT_TIMEOUT",

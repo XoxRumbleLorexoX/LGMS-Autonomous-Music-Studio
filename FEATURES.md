@@ -108,8 +108,8 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 102 | Advanced | Harmony generation | partial | arrange_notes fixed intervals |
 | 103 | Advanced | Humanisation | tested | arrange_notes  |
 | 104 | Advanced | Quantisation | tested | arrange_notes  |
-| 105 | Advanced | Mastering | partial | render_audio loudness and effects |
-| 106 | Advanced | Iterative refinement | partial | render_audio loudness retry only |
+| 105 | Advanced | Mastering | partial | master_bounce / export_master AIFF and WAV level mastering tested, live GarageBand export untested |
+| 106 | Advanced | Iterative refinement | partial | master_bounce measured loudness retries and final checks, no artistic judgement |
 | 107 | Advanced | Render queue | partial | render_queue synchronous queue |
 | 108 | Advanced | Project snapshots | tested | snapshot  |
 | 109 | Advanced | Logic adapter | partial | inspect_project read-only Logic-compatible package metadata, synthetic fixture |

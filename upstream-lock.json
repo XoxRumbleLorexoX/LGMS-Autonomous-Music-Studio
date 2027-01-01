@@ -32,6 +32,9 @@
         "src/ui.ts": "6da09cf63a394c6b94b0895474e612f60644b636",
         "tsconfig.json": "81bbd4b65c165f01b6032eb10d6e3217dc60c58a",
         "tsup.config.ts": "b4eab2d7981769995a7571f21a3b60bad4154ad7"
+      },
+      "local_overrides": {
+        "src/tools/export.ts": "a7a1c35d662d551c960867454755d4a745cba623"
       }
     },
     {
