@@ -1,4 +1,5 @@
 """Build a private Desktop plugin pointing to this local installation and probe stdio."""
+import argparse
 import asyncio
 import json
 import sys
@@ -35,7 +36,7 @@ def package(folder):
     return archive, server
 
 
-async def probe(server):
+async def probe(server, require_visualfart=False):
     async with stdio_client(StdioServerParameters(**server)) as streams:
         async with ClientSession(*streams) as client:
             await client.initialize()
@@ -52,10 +53,29 @@ async def probe(server):
                                     for rows in data["groups"].values() for row in rows))
             if data["errors"] or not data["groups"]:
                 raise RuntimeError(data["errors"] or "No upstream tools")
+            check = await client.call_tool("studio_health", {"check_permissions": False})
+            if check.isError:
+                raise RuntimeError("Studio health probe failed")
+            health = check.structuredContent or json.loads(check.content[0].text)
+            if require_visualfart:
+                absent = [name for name, status in health["visualfart"].items() if status == "missing"]
+                if absent:
+                    raise RuntimeError("Missing visualfart tools: " + ", ".join(absent))
+                if health["visualfart"]["gb_check_permissions"] != "allowed":
+                    raise RuntimeError("Permission probe is disabled in local configuration")
             return data
 
 
 if __name__ == "__main__":
-    archive, server = package(ROOT)
-    asyncio.run(probe(server))
+    import tempfile
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--require-visualfart", action="store_true")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        staged, server = package(Path(tmp))
+        asyncio.run(probe(server, args.require_visualfart))
+        archive = ROOT / staged.name
+        if archive.is_symlink():
+            raise ValueError("Refusing plugin symlink")
+        staged.replace(archive)
     print("Desktop plugin:", archive)

@@ -153,6 +153,38 @@ async def invoke_tool(provider: str, tool: str, arguments: dict, working: str = 
 
 
 @mcp.tool()
+async def studio_health(check_permissions: bool = False) -> dict:
+    """Check local stdio routes without opening a project. Optional Mac check may prompt for Automation."""
+    report = await studio_catalogue()
+    routes = {row["route"]: row["allowed"] for group in report["groups"].values() for row in group}
+    checks = ("gb_check_permissions", "gb_open_project", "gb_list_tracks", "gb_save_project",
+              "gb_record_sequence", "gb_export_song")
+    capabilities = {}
+    for name in checks:
+        key = "visualfart:" + name
+        capabilities[name] = "missing" if key not in routes else "allowed" if routes[key] else "disabled"
+    result = {"studio_connected": True, "provider_errors": report["errors"],
+              "visualfart": capabilities, "permission_probe": "not run",
+              "live_edits_verified": False}
+    if check_permissions and capabilities["gb_check_permissions"] == "allowed":
+        try:
+            reply = await invoke_tool("visualfart", "gb_check_permissions", {})
+            # Never forward raw diagnostic output from the host.
+            message = "\n".join(block.get("text", "") for block in reply.get("content", []))
+            if reply.get("isError"):
+                result["permission_probe"] = "failed"
+            elif "Accessibility permission: granted" in message:
+                result["permission_probe"] = "System Events query succeeded"
+                result["garageband_found"] = "GarageBand: installed" in message
+                result["garageband_running"] = "GarageBand: running" in message
+            else:
+                result["permission_probe"] = "unrecognised response"
+        except Exception:
+            result["permission_probe"] = "provider unavailable"
+    return result
+
+
+@mcp.tool()
 async def run_route(route: str, arguments: dict, working: str = "") -> dict:
     """Run a provider:tool route from studio_catalogue with the same approval checks."""
     provider, tool = route.split(":", 1)

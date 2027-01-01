@@ -2,6 +2,12 @@
 
 Use a fresh checkout of feature/mcp-federation in a permanent location. The installer generates absolute paths. If you already have local edits, use a separate folder. Confirm Python 3.11 or 3.12, Node 22.13 or later, npm, GarageBand and Apple Command Line Tools with Swift 6. Install FFmpeg with libmp3lame for audio rendering. With Homebrew available, missing dependencies can be installed with `brew install python@3.12 node@22 ffmpeg`. Put the installed Python and Node on PATH. Open GarageBand once, finish setup, save and close any open project.
 
+## Start with a read-only check
+
+In Terminal, from the checkout run `bash check-mac.sh --svedki`. Omit --svedki for just visualfart and yuta. This invokes version commands and checks installed apps, encoders and bundled files. It does not run npm dependency scripts, start any provider, open GarageBand or scan Music. macOS may prompt for developer tools. The check looks in standard application folders. A false app result can mean a nonstandard location. Missing encoders affect rendering, independently of the Node build.
+
+If the shell has multiple Python versions, set LGMS_PYTHON to the absolute path of a compatible executable. The scripts look for python3.12 or python3.11 and for Homebrew Node 22 on Apple Silicon and Intel. These PATH changes last only for the setup process.
+
 ## Installation
 
 Review the vendored source, package locks and build scripts first. npm runs dependency scripts. No administrator privileges are needed by the studio. Run the following from the checkout in Terminal.
@@ -20,9 +26,9 @@ The verifier checks 206 bundled source files against Git blob IDs. No cloning of
 
 ## ChatGPT Desktop
 
-1. The installer builds lgms-studio.zip with plugin.json and mcp.json only. Inspect both with unzip -p if desired. It contains the absolute paths to this Mac's interpreter and server. Keep it private. Do not upload any project, WAV or provider settings.
+1. The full installer verifies visualfart discovery and checks six expected routes before replacing the ZIP. A prior ZIP can remain after failure. Import only after a successful run. The installer builds lgms-studio.zip with plugin.json and mcp.json only. Inspect both with unzip -p if desired. It contains the absolute paths to this Mac's interpreter and server. Keep it private. Do not upload any project, WAV or provider settings.
 2. In ChatGPT Plugins, use Add ZIP file if available for your account and import the generated plugin. If the import flow offers only an HTTPS URL, leave it blank. This package requires a client supporting local stdio. See [OpenAI plugin documentation](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt). Account support and Desktop launch need local verification.
-3. Open ChatGPT Desktop on this Mac, enable the plugin in a new conversation and ask “Call studio_catalogue. Report failed providers and allowed routes. Run visualfart:gb_check_permissions with empty arguments. Make no changes.” The local probe tests protocol discovery only. Verify this prompt separately in Desktop.
+3. Open ChatGPT Desktop on this Mac, enable the plugin in a new conversation and ask “Call studio_health with check_permissions true. Report missing and disabled tools and the permission check result. Make no changes.” Without check_permissions the health check runs discovery only. With it enabled, the provider checks System Events and application status. A successful query cannot prove that a particular GarageBand operation works. An allowed route means it is configured, not tested. Verify this prompt separately in Desktop.
 4. In System Settings → Privacy & Security, allow Accessibility for the trusted host that actually runs the server. Approve Automation for GarageBand and System Events when macOS asks. Relaunch the host after permission changes. Screenshot, microphone recording and network sample retrieval are excluded from the default approvals.
 5. If local plugin import is unavailable, a separate local Codex client can test stdio using `codex mcp add lgms-studio -- "$PWD/.venv/bin/python" "$PWD/studio.py"`. This does not connect a browser chat to the Mac.
 
@@ -38,7 +44,7 @@ Use a disposable saved, closed project inside ~/Music. For a smaller scope set L
 
 ## Diagnostics
 
-Run `.venv/bin/python -m unittest discover -v` and `.venv/bin/python desktop.py`. An FFmpeg skip means render tests did not run. If npm ci fails, check Node version, npm registry access and native build tools. If the host cannot locate an executable, regenerate the ZIP after correcting paths. Reinstall it after moving the checkout. If a tool is denied, check the explicit allowlist. Do not give blanket access. Reload the server after changes. A warning about the FastMCP lifespan annotation has been observed with successful Linux probes.
+Run `.venv/bin/python -m unittest discover -v` and `.venv/bin/python desktop.py`. An FFmpeg skip means render tests did not run. If npm ci fails, check Node version, npm registry access and native build tools. If the full installer says visualfart tools are missing, check providers.local.json and the visualfart build, then run .venv/bin/python desktop.py --require-visualfart. If the host cannot locate an executable, regenerate the ZIP after correcting paths. Reinstall it after moving the checkout. If a tool is denied, check the explicit allowlist. Do not give blanket access. Reload the server after changes. A warning about the FastMCP lifespan annotation has been observed with successful Linux probes.
 
 The source trees omit optional model downloads and demo media. Phantom uses AGPL-3.0 and was held for separate review. No root licence was found for garageband-mcp/garageband-mcp. Neither is bundled.
 
