@@ -31,6 +31,7 @@ export const UI = {
   library: ["Library", "ライブラリ"],
   trackMenu: ["Track", "トラック"],
   newTrack: ["New Tracks…", "新規トラック…"],
+  duplicateSettings: ["New Track With Duplicate Settings", "New Track with Duplicate Settings"],
   deleteTrack: ["Delete Track", "トラックを削除"],
   softwareInstrument: ["Software Instrument", "ソフトウェア音源"],
   create: ["Create", "作成"],

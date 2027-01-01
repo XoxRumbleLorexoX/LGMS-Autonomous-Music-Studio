@@ -66,6 +66,9 @@ export const listSounds = (track: number, path: string[]) => call({ action: "lis
 
 export const setSound = (track: number, path: string[]) => call({ action: "setSound", track, path });
 
+export const duplicateSettings = (track: number, name: string) =>
+  call({ action: "duplicateSettings", track, name });
+
 export const deleteTrack = (track: number, name: string) => call({ action: "deleteTrack", track, name });
 
 export async function addTrack(sound?: string[], notes?: Note[]) {

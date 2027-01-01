@@ -29,11 +29,11 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 23 | Tracks | Add instrument | Mac untested | visualfart:gb_add_track  |
 | 24 | Tracks | Add audio | Mac untested | visualfart:gb_add_track  |
 | 25 | Tracks | Add drummer | Mac untested | visualfart:gb_add_track  |
-| 26 | Tracks | Delete track | pending | -  |
+| 26 | Tracks | Delete track | Mac untested | yuta:delete_track disabled by default, simulated saved-copy guards and mixer checks |
 | 27 | Tracks | Mute | Mac untested | visualfart:gb_mute_selected_track  |
 | 28 | Tracks | Solo | Mac untested | visualfart:gb_solo_selected_track  |
 | 29 | Tracks | Rename | Mac untested | extao15:garageband_set_track rename by index in copy-enabled profile |
-| 30 | Tracks | Duplicate | pending | -  |
+| 30 | Tracks | Duplicate | partial | yuta:duplicate_track_settings settings only, simulated readback, English Mac UI untested |
 | 31 | Composition | Generate MIDI | tested | generate_midi  |
 | 32 | Composition | Import MIDI | Mac untested | visualfart:gb_import_midi  |
 | 33 | Composition | Play note | Mac untested | visualfart:gb_play_note  |

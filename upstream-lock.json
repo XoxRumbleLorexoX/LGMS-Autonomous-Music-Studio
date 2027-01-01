@@ -235,6 +235,12 @@
         "src/transport.ts": "85bc1ea0d464fe8e20327151613cc27918e13b6c",
         "src/ui.ts": "aab2249485fc97259ecf7c9247c0f18a1f091cc0",
         "tsconfig.json": "4aa37df781c26de1981f407df328cb574b2adc2b"
+      },
+      "local_overrides": {
+        "native/helper.swift": "79f4a688e1d7a997ff585242e6e9f5be13c9e3fe",
+        "src/edit.ts": "c5afcdaacffa53c879e6e525dbb0defe5b498aed",
+        "src/index.ts": "66bb1856356e31ad741ae70a994d19c681cad4e6",
+        "src/ui.ts": "237863394dcfd745322117c7aa5eb685dfee71ab"
       }
     }
   ],

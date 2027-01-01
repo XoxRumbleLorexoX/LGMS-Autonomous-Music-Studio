@@ -5,7 +5,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import * as z from "zod/v4";
 import { BASS_STYLES, buildBgm, CHORD_STYLES, DRUM_PRESETS } from "./bgm.js";
-import { addTrack, deleteTrack, listSounds, setSong, setSound } from "./edit.js";
+import { addTrack, deleteTrack, duplicateSettings, listSounds, setSong, setSound } from "./edit.js";
 import { EXPORT_FORMATS, type ExportFormat, exportSong } from "./export.js";
 import { saveMidi } from "./files.js";
 import { getStatus, openMidi } from "./garageband.js";
@@ -248,6 +248,15 @@ function createServer(): McpServer {
       inputSchema: z.object({ sound: soundPath.optional(), notes: z.array(note).min(1).optional() }),
     },
     async ({ sound, notes }) => reply(JSON.stringify(await withLock(() => addTrack(sound, notes)))),
+  );
+
+  server.registerTool(
+    "duplicate_track_settings",
+    {
+      description: "Create a track with the named source track's settings. Does not copy regions. English UI.",
+      inputSchema: z.object({ track: trackNumber, name: z.string().min(1) }),
+    },
+    async ({ track, name }) => reply(JSON.stringify(await withLock(() => duplicateSettings(track, name)))),
   );
 
   server.registerTool(

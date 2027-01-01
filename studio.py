@@ -9,11 +9,11 @@ from audio_metrics import measure
 import asyncio
 import time
 from federation import ROOT, ALIAS, providers, request, shutdown
-from projects import inspect_reaper, save_version, local, media, snapshot, verify_session, front
+from projects import inspect_reaper, save_version, local, media, snapshot, verify_session, front, require_saved
 from scores import CONVERSIONS, convert, arrange_notes, plan_sections, arrange_score
 from bounce import master_bounce
 from loops import export_loop
-from mix_check import checked_mix
+from mix_check import checked_mix, checked_track
 from connectivity import permission_status, window_probe
 from inspection import inspect_project, sound_inventory
 from session_music import region_harmony, compare_session, new_from_template
@@ -158,13 +158,21 @@ async def invoke_tool(provider: str, tool: str, arguments: dict, working: str = 
             def audit(state):
                 print(json.dumps([time.time(), provider, tool, state]), file=log, flush=True)
             audit("started")
-            if (provider, tool) == ("yuta", "set_mix"):
+            if provider == "yuta" and tool in ("set_mix", "delete_track", "duplicate_track_settings"):
                 async def check_document():
                     await asyncio.to_thread(verify_session, str(work))
                     if await asyncio.to_thread(front) != work:
                         raise RuntimeError("Active document changed during mixer operation")
+                    if tool == "delete_track":
+                        await asyncio.to_thread(require_saved, work)
+                async def checkpoint():
+                    import uuid
+                    return await asyncio.to_thread(save_version, str(work), "BeforeTrack-" + uuid.uuid4().hex)
                 try:
-                    result = await checked_mix(arguments, request, check_document)
+                    if tool == "set_mix":
+                        result = await checked_mix(arguments, request, check_document)
+                    else:
+                        result = await checked_track(tool, arguments, request, check_document, checkpoint)
                 except Exception:
                     audit("mix unverified")
                     raise

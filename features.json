@@ -177,9 +177,9 @@
   {
     "group": "Tracks",
     "name": "Delete track",
-    "status": "pending",
-    "route": "-",
-    "scope": ""
+    "status": "Mac untested",
+    "route": "yuta:delete_track",
+    "scope": "disabled by default, simulated saved-copy guards and mixer checks"
   },
   {
     "group": "Tracks",
@@ -205,9 +205,9 @@
   {
     "group": "Tracks",
     "name": "Duplicate",
-    "status": "pending",
-    "route": "-",
-    "scope": ""
+    "status": "partial",
+    "route": "yuta:duplicate_track_settings",
+    "scope": "settings only, simulated readback, English Mac UI untested"
   },
   {
     "group": "Composition",

@@ -25,7 +25,7 @@ def build(name, node, npm, edits):
             "svedki": ["node_modules/tsx/dist/cli.mjs", "src/index.ts"]}[name]
     allowed = {"visualfart": INSPECT.split() + (EDITS.split() if edits else []),
                "yuta": ["garageband_status", "list_loop_categories", "search_loops"] + (["list_sounds", "set_sound", "set_mix",
-                       "set_song", "add_track"] if edits else []), "svedki": ["gb_system"]}
+                       "set_song", "add_track", "duplicate_track_settings"] if edits else []), "svedki": ["gb_system"]}
     return {"command": node, "cwd": str(folder),
             "args": [str((folder / arg).resolve(strict=True)) for arg in args],
             "allowed_tools": allowed[name]}
@@ -38,6 +38,8 @@ def main():
     parser.add_argument("--svedki", action="store_true")
     parser.add_argument("--rebuild-visualfart", action="store_true",
                         help="Refresh the bundled visualfart build, preserving configuration")
+    parser.add_argument("--rebuild-yuta", action="store_true",
+                        help="Recompile yuta without changing existing tool approvals")
     opts = parser.parse_args()
     if platform.system() != "Darwin" or not opts.reviewed:
         raise SystemExit("Review provider sources and dependencies on macOS before --reviewed")
@@ -56,6 +58,10 @@ def main():
                         str(ROOT / "vendor/svedki/analysis/requirements.txt")], check=True)
     for name in names:
         if name in existing:
+            if name == "yuta" and opts.rebuild_yuta:
+                if existing[name].get("args") != [str(ROOT/"vendor/yuta/dist/src/index.js")]:
+                    raise SystemExit("Existing yuta entry points to another installation")
+                build(name, node, npm, False)
             if name == "visualfart" and opts.rebuild_visualfart:
                 if existing[name].get("args") != [str(ROOT/"vendor/visualfart/dist/index.js")]:
                     raise SystemExit("Existing visualfart entry points to a different installation")

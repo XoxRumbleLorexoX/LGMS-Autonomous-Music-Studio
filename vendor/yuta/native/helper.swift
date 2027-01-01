@@ -392,6 +392,25 @@ func run() throws -> Any {
     }
     return ["added": added, "tracks": try trackList()]
 
+  case "duplicateSettings":
+    guard dialogs().isEmpty, let track = request.track, let name = request.name else {
+      throw Failure("Expected a track number and name with no dialog open.")
+    }
+    let before = try rows()
+    guard track >= 1, track <= before.count, trackName(before[track - 1]) == name else {
+      throw Failure("Source track no longer matches.")
+    }
+    let row = try select(track)
+    let item = try menuItem("trackMenu", "duplicateSettings")
+    guard dialogs().isEmpty, CFEqual(row, before[track - 1]), trackName(row) == name else {
+      throw Failure("Selection changed before duplication.")
+    }
+    try press(item)
+    _ = try until("a new track with duplicate settings") {
+      (try? rows().count) == before.count + 1 ? true : nil
+    }
+    return try trackList()
+
   case "deleteTrack":
     if !dialogs().isEmpty { throw Failure("GarageBand is showing a dialog. Close it first.") }
     let count = try rows().count

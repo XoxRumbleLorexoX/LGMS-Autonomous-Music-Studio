@@ -30,6 +30,7 @@ jobs:
       - name: Build bundled macOS servers and check tool discovery only
         if: runner.os == 'macOS'
         run: |
+          xcrun swiftc -typecheck vendor/yuta/native/helper.swift
           python -m pip install -r vendor/svedki/analysis/requirements.txt
           python - <<'PY'
           import json, shutil

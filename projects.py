@@ -145,3 +145,19 @@ def inspect_reaper(project: str) -> dict:
     if stack or roots != 1:
         raise ValueError("Incomplete project")
     return {"tracks": tracks, "items": items, "bpm": tempo}
+
+
+def require_saved(work):
+    """Fail closed if the open copy's modified flag or identity cannot be checked."""
+    script = '''tell application "GarageBand"
+        if (count documents) is not 1 then error "Expected one document"
+        if modified of document 1 is not false then error "Save the working copy first"
+        return path of document 1 as text
+    end tell'''
+    try:
+        path = subprocess.check_output(["/usr/bin/osascript", "-e", script],
+                                       text=True, timeout=15, stderr=subprocess.PIPE).strip()
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError("Cannot confirm saved copy. Save it and check Automation") from exc
+    if not Path(path).is_absolute() or Path(path).resolve() != work:
+        raise ValueError("Expected the saved working copy")
