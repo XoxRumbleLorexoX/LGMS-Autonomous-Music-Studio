@@ -5,3 +5,5 @@ Use one local stdio MCP server to inspect GarageBand, work on verified project c
 The bundled Python bridge starts on demand. The optional macOS installer builds visualfart and yuta, plus svedki when requested. The rafaqat alias points to the same revision as svedki. No public listener or paid model is required.
 
 The working copy guard applies to commands routed through studio.py. Do not expose the underlying servers separately or give them private recordings. Tool results can include metadata such as file paths and track names. Keep the generated ZIP private.
+
+See the [production agent goal and release checks](PRODUCTION_GOAL.md) for the target workflow, remaining gaps and the current release_check tool.

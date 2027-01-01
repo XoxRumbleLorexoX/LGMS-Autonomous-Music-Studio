@@ -13,6 +13,7 @@ from projects import inspect_reaper, save_version, local, media, snapshot, verif
 from scores import CONVERSIONS, convert, arrange_notes, plan_sections, arrange_score
 from bounce import master_bounce
 from loops import export_loop
+from release import release_check
 from mix_check import checked_mix, checked_track
 from connectivity import permission_status, window_probe
 from inspection import inspect_project, sound_inventory
@@ -32,6 +33,7 @@ mcp.tool()(compare_session)
 mcp.tool()(new_from_template)
 mcp.tool()(master_bounce)
 mcp.tool()(export_loop)
+mcp.tool()(release_check)
 mcp.tool()(save_version)
 mcp.tool()(inspect_reaper)
 mcp.tool()(inspect_project)
