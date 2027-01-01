@@ -58,14 +58,14 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 52 | Sound | Set instrument | Mac untested | yuta:set_sound  |
 | 53 | Sound | Search loops | Mac untested | yuta:search_loops  |
 | 54 | Sound | Loop categories | Mac untested | yuta:list_loop_categories  |
-| 55 | Sound | Export loops | pending | -  |
+| 55 | Sound | Export loops | partial | export_loop beat-aligned PCM WAV repeats tested, no Apple Loop metadata |
 | 56 | Sound | AudioUnit discovery | partial | sound_inventory component files, fixture only |
 | 57 | Sound | Preset discovery | partial | sound_inventory aupreset filenames, fixture only |
 | 58 | Sound | Sound library | Mac untested | yuta:list_sounds  |
 | 59 | Sound | Drum pattern | partial | generate_midi supplied drum notes only |
 | 60 | Sound | Layer instruments | tested | arrange_score multitrack MIDI |
-| 61 | Mix | Volume | Mac untested | visualfart:gb_set_track_volume  |
-| 62 | Mix | Pan | Mac untested | visualfart:gb_set_track_pan  |
+| 61 | Mix | Volume | Mac untested | visualfart:gb_set_track_volume also yuta:set_mix with simulated slider readback tested |
+| 62 | Mix | Pan | Mac untested | visualfart:gb_set_track_pan also yuta:set_mix with simulated slider readback tested |
 | 63 | Mix | Master volume | Mac untested | visualfart:gb_set_master_volume  |
 | 64 | Mix | EQ | tested | render_audio  |
 | 65 | Mix | Compression | tested | render_audio  |

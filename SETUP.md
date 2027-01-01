@@ -92,3 +92,13 @@ For a new project based on a saved local template, close the source and use new_
 4. After saving and closing the copy, call compare_session. Each changed count, tempo or length is reported as [backup, working]. File content can change without these metrics changing. Compare the actual exports separately to assess the sound.
 
 These workflows were exercised on synthetic ProjectData. Compatibility with specific GarageBand saves needs local testing.
+
+## Verify a mix change
+
+With a verified editing copy open and the yuta edit profile enabled, use run_route with route yuta:set_mix, the working path and arguments `{"tracks":[]}` to inspect current track names and controls. Names are returned to the client. Monitor the working copy and avoid interacting with GarageBand while it is changing. To set both sliders on track 1, example arguments are `{"tracks":[{"track":1,"volume":160,"pan":64}]}`. These are raw yuta values, volume 0–233 and pan 0–127, centre 64. Each track may occur once per request.
+
+LGMS reads all sliders before the edit, checks the active document and backup, sends the change once and independently reads all sliders again. A verified result means the requested values and all untouched values matched at that instant. It does not establish how the mix sounds or whether it has been saved. A mismatch can mean a partial edit. Stop, inspect the copy and compare before any further change. There is no automatic retry or rollback. The Linux tests simulate the provider and macOS document lookup. Live slider behaviour is untested.
+
+## Export a local loop
+
+Use export_loop with a standalone 16, 24 or 32-bit integer PCM WAV under the audio root and a new WAV destination. At 120 BPM, start_beat 4, beats 8 and repeats 3 extracts from two seconds in and produces twelve seconds of audio. Beats are zero-based quarter notes at a fixed tempo. Repeat boundaries round cumulatively to the nearest frame, so successive passes may differ by one source frame. Check the seam by ear. No fades, tempo detection, Apple Loop metadata or catalogue downloads are applied. Output is limited to 20 minutes. The input and destination must be outside .band packages.

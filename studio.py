@@ -12,6 +12,8 @@ from federation import ROOT, ALIAS, providers, request, shutdown
 from projects import inspect_reaper, save_version, local, media, snapshot, verify_session, front
 from scores import CONVERSIONS, convert, arrange_notes, plan_sections, arrange_score
 from bounce import master_bounce
+from loops import export_loop
+from mix_check import checked_mix
 from inspection import inspect_project, sound_inventory
 from session_music import region_harmony, compare_session, new_from_template
 
@@ -28,6 +30,7 @@ mcp.tool()(region_harmony)
 mcp.tool()(compare_session)
 mcp.tool()(new_from_template)
 mcp.tool()(master_bounce)
+mcp.tool()(export_loop)
 mcp.tool()(save_version)
 mcp.tool()(inspect_reaper)
 mcp.tool()(inspect_project)
@@ -154,7 +157,18 @@ async def invoke_tool(provider: str, tool: str, arguments: dict, working: str = 
             def audit(state):
                 print(json.dumps([time.time(), provider, tool, state]), file=log, flush=True)
             audit("started")
-            result = await request(provider, tool, arguments)
+            if (provider, tool) == ("yuta", "set_mix"):
+                async def check_document():
+                    await asyncio.to_thread(verify_session, str(work))
+                    if await asyncio.to_thread(front) != work:
+                        raise RuntimeError("Active document changed during mixer operation")
+                try:
+                    result = await checked_mix(arguments, request, check_document)
+                except Exception:
+                    audit("mix unverified")
+                    raise
+            else:
+                result = await request(provider, tool, arguments)
             if not result.get("isError"):
                 expected = None if closing else work
                 if await asyncio.to_thread(front) != expected:

@@ -380,9 +380,9 @@
   {
     "group": "Sound",
     "name": "Export loops",
-    "status": "pending",
-    "route": "-",
-    "scope": ""
+    "status": "partial",
+    "route": "export_loop",
+    "scope": "beat-aligned PCM WAV repeats tested, no Apple Loop metadata"
   },
   {
     "group": "Sound",
@@ -424,14 +424,14 @@
     "name": "Volume",
     "status": "Mac untested",
     "route": "visualfart:gb_set_track_volume",
-    "scope": ""
+    "scope": "also yuta:set_mix with simulated slider readback tested"
   },
   {
     "group": "Mix",
     "name": "Pan",
     "status": "Mac untested",
     "route": "visualfart:gb_set_track_pan",
-    "scope": ""
+    "scope": "also yuta:set_mix with simulated slider readback tested"
   },
   {
     "group": "Mix",
