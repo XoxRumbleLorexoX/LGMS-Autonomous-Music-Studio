@@ -24,6 +24,38 @@ bash install-macos.sh --reviewed --edit-copies --svedki
 
 The verifier checks 206 bundled source files against Git blob IDs (201 unchanged upstream files and five locally patched files in visualfart and yuta). No cloning of example music is needed. Omit --svedki to skip Swift compilation for that provider. Omit --edit-copies to restrict the generated GarageBand controls to inspection and launch. Running without any flags installs the Python studio and bridge only. Existing provider entries and their approvals are preserved. If an existing provider needs rebuilding, back up providers.local.json and remove only that entry before reinstalling. A failed optional build can be diagnosed separately by running .venv/bin/python desktop.py. The base Python dependencies are version pinned. Transitive Python dependencies, optional analysis dependencies, OS and toolchain are not fully locked.
 
+## Update an existing installation
+
+Use the folder that contains your existing `studio.py`, `.venv` and local configuration. In Terminal type `cd` followed by a space, drag the folder from Finder into the window and press Return. Keep your usual `LGMS_AUDIO_ROOT` set if you use one. Finish current renders and quit the Desktop client.
+
+```bash
+git status --short --branch
+git remote get-url origin
+if [ -f jobs.py ]; then .venv/bin/python jobs.py --status; fi
+```
+
+Confirm the branch is `feature/mcp-federation` and origin is this repository. If there are local edits, preserve them before updating. For an installation downloaded as a source ZIP without Git, use a separate [fresh checkout](README.md#get-running-on-macos) and keep the old folder intact. Never share private configuration or an authenticated remote URL.
+
+If `worker_locked` is true, wait for work to finish. To stop an idle worker, run `.venv/bin/python jobs.py --stop` and check `.venv/bin/python jobs.py --status` until the lock clears. Stop interrupts active processing and pauses queued work. Remember whether the stop was already in effect.
+
+For the Python and audio changes, run the block below. It preserves existing provider settings and skips optional Node and Swift rebuilds. If your ZIP contains manual customisations, keep a private copy before regenerating it.
+
+```bash
+test "$(git branch --show-current)" = feature/mcp-federation &&
+test -z "$(git status --porcelain)" &&
+git pull --ff-only origin feature/mcp-federation &&
+bash install-macos.sh &&
+source ./mac-env.sh &&
+.venv/bin/python desktop.py --diagnose --inventory &&
+open -R "$PWD/lgms-studio.zip"
+```
+
+If any step fails, stop and read the first error. Leave the old plugin in place. For older bundled providers needing a refresh, review their changes and use `bash install-macos.sh --reviewed --rebuild-visualfart --rebuild-yuta` in place of the base installer. This runs npm scripts and can install missing providers. Existing approvals are retained.
+
+An unchanged plugin configuration points to the same local Python files. Restart the client to reload them. If you changed the location, interpreter, audio root or plugin configuration, or had a rejected archive, [import the newly revealed ZIP](#chatgpt-desktop) where supported. Run the health prompt there. Test on a disposable WAV before opening a project.
+
+If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
+
 ## Repair a rejected ZIP
 
 For “command must be a bare executable name or a contained ./ path”, regenerate the ZIP from version 0.2.1 or later. In the original installation folder on feature/mcp-federation, run the following. Stop if Git reports a conflict or a different branch. Preserve local changes.
@@ -222,3 +254,9 @@ For direct control, call dynamic_eq on an integer mono or stereo WAV under the a
 ```
 
 Allow 1–5 ascending non-overlapping bands below half the sample rate. The detector uses linked stereo power in five-millisecond blocks, with separate gain envelopes per band. Filtering is offline and zero-phase. Listen for ringing around transients. The output is a separate 32-bit PCM WAV with a sample peak guard at 0.98. This does not verify inter-sample peaks. Run a release check on the final master. The tool reports per-band activity, gain reduction, any global trim and the output digest.
+
+## Hear the full vocal processing chain
+
+For a separate backing and vocal, start with OriginalComparison/A.wav and B.wav. A is a reconstruction made by adding the raw stems at unity with a common trim if necessary. The sum cannot reproduce unprovided GarageBand faders, panning or effects. B uses the selected render. Both previews are measured again after attenuation and must match within 0.2 LU. These labels are fixed. For a randomised trial, use blind_compare on Dry.wav and the selected render.
+
+Production.json records whole_mix measurements, review reasons and up to 100 timestamped events. When whole_mix flags a problem, retained points to Dry.wav for comparison and the overall status cannot pass. The selected path still identifies the mastering choice for audition. Review/A.wav and Review/B.wav in a queued job cover only the mastering stage. Earlier jobs lack the new full-chain check. Submit a new job to evaluate them.

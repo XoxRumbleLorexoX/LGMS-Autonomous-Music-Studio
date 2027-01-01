@@ -202,6 +202,7 @@ def enqueue_production(
     data = json.dumps(
         {
             "paths": paths,
+            "whole_mix": "vocal" in paths,
             "hashes": {k: digest(Path(v)) for k, v in paths.items()},
             "target": float(target),
             "preferences": prefs,
@@ -317,7 +318,45 @@ def check_source(row):
         raise ValueError("Input changed")
 
 
-def verify_output(row):
+def _verify_comparison(parent, production, status):
+    check = production.get("whole_mix")
+    root = parent / "OriginalComparison"
+    if (
+        not check
+        or root.is_symlink()
+        or check["candidate_sha256"] != production["selected_sha256"]
+    ):
+        raise ValueError("Missing or mismatched whole mix")
+    previews = check["previews"]
+    if not abs(previews["A"]["lufs"] - previews["B"]["lufs"]) <= 0.2:
+        raise ValueError("Whole mix preview levels differ")
+    for name, sha in (
+        ("Dry", check["source_sha256"]),
+        ("A", previews["A"]["sha256"]),
+        ("B", previews["B"]["sha256"]),
+    ):
+        path = root / (name + ".wav")
+        if path.is_symlink() or not path.is_file() or digest(path) != sha:
+            raise ValueError("Whole mix audio changed")
+    decision = (
+        "fail"
+        if check["failures"]
+        else "review"
+        if check["review"] or check["event_count"]
+        else "pass"
+    )
+    retained = production["selected"] if decision == "pass" else str(root / "Dry.wav")
+    overall = max((decision, status), key=("pass", "review", "fail").index)
+    if (
+        check["technical_status"],
+        production["technical_status"],
+        production["retained"],
+    ) != (decision, overall, retained):
+        raise ValueError("Whole mix decision changed")
+    return overall
+
+
+def verify_output(row, details=None):
     check_source(row)
     root = review_dir(row)
     if root.resolve() != root or not root.is_dir():
@@ -394,6 +433,13 @@ def verify_output(row):
             or (expected == "Candidate.wav" and report["technical_status"] != "pass")
         ):
             raise ValueError("Invalid selection")
+    if spec and (spec.get("whole_mix") or "whole_mix" in production):
+        status = _verify_comparison(parent, production, report["technical_status"])
+        if details is not None:
+            details.update(
+                whole_mix=production["whole_mix"], retained=production["retained"]
+            )
+        return status
     return report["technical_status"]
 
 
@@ -407,7 +453,8 @@ def review_result(job: str) -> dict:
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 2_000_000:
         raise ValueError("Missing report")
     data = path.read_bytes()
-    verify_output(row)
+    details = {}
+    status = verify_output(row, details)
     if path.read_bytes() != data:
         raise ValueError("Report changed")
     report = json.loads(data)
@@ -427,6 +474,8 @@ def review_result(job: str) -> dict:
         },
         "release_approved": False,
         "listening_required": True,
+        "technical_status": status,
+        **details,
     }
 
 

@@ -45,6 +45,39 @@ class Production(unittest.TestCase):
         phase = _levels(np.column_stack((self.x, -self.x)), self.rate)
         self.assertLess(phase["sections"][0]["mono_change_db"], -6)
 
+    def test_whole_mix_hold(self):
+        from bounce import digest
+        from jobs import _verify_comparison
+
+        root = self.root / "OriginalComparison"
+        root.mkdir()
+        for n in ("Dry", "A", "B"):
+            (root / (n + ".wav")).write_bytes(n.encode())
+        check = {
+            "source_sha256": digest(root / "Dry.wav"),
+            "candidate_sha256": "selected",
+            "failures": [],
+            "review": ["mono cancellation"],
+            "event_count": 1,
+            "technical_status": "review",
+            "previews": {
+                n: {"sha256": digest(root / (n + ".wav")), "lufs": -17} for n in "AB"
+            },
+        }
+        report = {
+            "whole_mix": check,
+            "selected_sha256": "selected",
+            "technical_status": "review",
+            "retained": str(root / "Dry.wav"),
+        }
+        self.assertEqual(_verify_comparison(self.root, report, "pass"), "review")
+        report["technical_status"] = "pass"
+        with self.assertRaisesRegex(ValueError, "decision"):
+            _verify_comparison(self.root, report, "pass")
+        report["technical_status"] = check["technical_status"] = "fail"
+        check["failures"] = ["new silent channel"]
+        self.assertEqual(_verify_comparison(self.root, report, "pass"), "fail")
+
     def test_alignment(self):
         wavfile.write(
             self.root / "short.wav", self.rate, (self.x[:-1] * 32767).astype("int16")
@@ -74,6 +107,10 @@ class Production(unittest.TestCase):
         )
         self.assertFalse(data["release_approved"])
         self.assertTrue(Path(result["selected"]).is_file())
+        dry = wavfile.read(folder / "OriginalComparison" / "Dry.wav")[1] / 2**31
+        np.testing.assert_allclose(dry, self.x + self.y, atol=7e-5)
+        previews = data["whole_mix"]["previews"]
+        self.assertLessEqual(abs(previews["A"]["lufs"] - previews["B"]["lufs"]), 0.2)
         self.assertIn("presence", data["reference_delta_db"])
         lead, bed, mix = [
             wavfile.read(folder / (name + ".wav"))[1].astype(float) / 2147483648
@@ -103,6 +140,13 @@ class Production(unittest.TestCase):
         root = Path(status["folder"])
         manifest = json.loads((root / "Production.json").read_text())
         self.assertEqual(manifest["preferences"]["style"], "acoustic")
+        self.assertIn("whole_mix", jobs.review_result(job))
+        preview = root / "OriginalComparison" / "B.wav"
+        saved = preview.read_bytes()
+        preview.write_bytes(b"edited")
+        with self.assertRaisesRegex(ValueError, "Whole mix"):
+            jobs.review_result(job)
+        preview.write_bytes(saved)
         (root / "Mono.wav").write_bytes(b"edited")
         with self.assertRaisesRegex(ValueError, "Playback"):
             jobs.review_result(job)

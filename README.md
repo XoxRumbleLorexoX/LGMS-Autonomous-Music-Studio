@@ -1,13 +1,69 @@
+![LGMS Autonomous Music Studio](docs/studio.svg)
+
+<div align="center">
+
+**[Install on Mac](SETUP.md#installation) · [Update LGMS](SETUP.md#update-an-existing-installation) · [Connect Desktop](SETUP.md#chatgpt-desktop) · [Explore all 110 capabilities](FEATURES.md)**
+
+</div>
+
 # LGMS Autonomous Music Studio
 
-Use one local stdio MCP server to inspect GarageBand, work on verified project copies and process standalone WAVs. The Mac host still needs testing. See [installation and recovery](SETUP.md), [110-feature evidence](FEATURES.md) and [source licences](vendor/README.md).
+Take a vocal and a backing track, make a new mix, then hear exactly what changed at the same listening level. LGMS runs the audio work on your computer and exposes it through one local MCP server.
 
-The bundled Python bridge starts on demand. The optional macOS installer builds visualfart and yuta, plus svedki when requested. The rafaqat alias points to the same revision as svedki. No public listener or paid model is required.
+> **Development preview** &nbsp; The audio workflow runs against synthetic test files. Live GarageBand control and the ChatGPT Desktop connection still need verification on a Mac. Start with disposable material.
 
-The working copy guard applies to commands routed through studio.py. Do not expose the underlying servers separately or give them private recordings. Tool results can include metadata such as file paths and track names. Keep the generated ZIP private.
+## Try a mix in one request
 
-See the [production agent goal and release checks](PRODUCTION_GOAL.md) for the target workflow, remaining gaps and the current release_check tool.
+With the [local plugin enabled](SETUP.md#chatgpt-desktop), put two aligned PCM WAVs in your private audio folder. Use an instrumental with no lead vocal and an isolated vocal of the same length and sample rate.
 
-For owner-started background processing of WAV and AIFF exports, see [the local queue and stop controls](SETUP.md#unattended-local-audio-reviews).
+> Run `production_pass` on `Backing.wav` with `Lead.wav` as the vocal. Keep both inputs untouched. Show me where the balance changed, flag anything that needs listening and give me the matched previews.
 
-[One-pass production goal and acceptance benchmark](ONE_PASS_GOAL.md) · [Production and listening workflow](SETUP.md#one-pass-production-checks)
+| Open this | What to listen for |
+| --- | --- |
+| **OriginalComparison/A.wav** and **B.wav** | A sums the supplied stems at their original balance. B includes vocal processing, backing adjustments and the selected mastering result. Levels are matched within 0.2 LU. |
+| **Lead.wav** and **Backing.wav** in the output folder | Solo the processed parts or sum them at unity to rebuild **VocalMix.wav**. |
+| **Mono.wav**, **Quiet.wav**, **SmallSpeaker.wav** | Check for disappearing layers, buried vocals and weak midrange. These are simulations. |
+| **Production.json** | Inspect the technical decision, timestamps, input fingerprints and the version retained for comparison. |
+
+**Prefer a blind test?** Give `blind_compare` two aligned exports. Open the local player, switch between randomised versions and record A, B, tie or neither with `blind_choice`. [Listening guide →](SETUP.md#blind-listening)
+
+## Choose your starting point
+
+| You have | Start with | What LGMS can do |
+| --- | --- | --- |
+| A finished stereo bounce | [`audition`](SETUP.md#export-and-master-a-copy) | Measure loudness and true peak, render a candidate, check for regressions and keep the premaster available. |
+| An isolated vocal and backing | [`production_pass`](SETUP.md#one-pass-production-checks) | Reduce short sibilant bursts, gently lower competing backing parts and export separate stems. |
+| A saved GarageBand project | [`snapshot`](SETUP.md#first-trial) | Create and verify backup and edit copies. Test live controls on the edit copy only. |
+| A saved MIDI region | [`region_harmony`](SETUP.md#saved-projects-and-local-harmony-layers) | Explore complementary parts as separate MIDI files. Audition them before arranging. |
+| Several local exports | [`enqueue_production`](SETUP.md#queue-a-full-audio-production-pass) | Queue WAV jobs, follow their history, pause or cancel them and recheck output hashes. |
+
+## Get running on macOS
+
+**Already installed?** [Update the checkout you use today](SETUP.md#update-an-existing-installation). Its location matters because the plugin points to that folder.
+
+For a new installation, start with the [prerequisites](SETUP.md#mac-setup-and-recovery) and check your Mac before installing anything.
+
+```bash
+git clone --branch feature/mcp-federation https://github.com/XoxRumbleLorexoX/LGMS-Autonomous-Music-Studio.git
+cd LGMS-Autonomous-Music-Studio
+bash check-mac.sh
+```
+
+Run `bash install-macos.sh` for the Python studio. For GarageBand providers, follow the [reviewed build instructions](SETUP.md#installation). After a successful build, [connect the generated ZIP](SETUP.md#chatgpt-desktop) in a compatible local client.
+
+> Call `studio_health` with `check_permissions=true`. List available providers, disabled routes and missing permissions. Make no changes.
+
+## What has been verified?
+
+**42** tested in the documented Linux scope · **27** partial · **39** awaiting Mac tests · **2** pending
+
+The [capability ledger](FEATURES.md) lists the evidence for each item. A technical pass still needs a listener. The [acceptance benchmark](ONE_PASS_GOAL.md) requires real projects and independent votes. Fully autonomous creative production remains a development goal.
+
+## Privacy and control
+
+- Keep recordings, projects, credentials and the generated plugin ZIP private. Tool responses may include paths and track names.
+- Route GarageBand operations through `studio.py` so the working-copy checks apply. Keep the original project closed.
+- The [background worker](SETUP.md#unattended-local-audio-reviews) starts on request. Its emergency stop covers the local queue only.
+- The local engine requires no paid model API or public server. Bundled projects retain their [upstream licences](vendor/README.md).
+
+[Diagnostics](SETUP.md#diagnostics) · [Repair a rejected ZIP](SETUP.md#repair-a-rejected-zip) · [Release checks](PRODUCTION_GOAL.md) · [Acceptance evidence](SETUP.md#evidence-for-real-listening-and-project-sessions)

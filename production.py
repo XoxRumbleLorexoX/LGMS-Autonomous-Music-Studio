@@ -10,12 +10,14 @@ import numpy as np
 from scipy import signal
 from scipy.io import wavfile
 
-from bounce import digest
+from bounce import digest, inspect_audio, standard_pcm
+from critic import compare_sections
 from dynamics import deess
 from engineering import db, pcm
 from jobs import studio_preferences
 from projects import media
-from review import _audition, audition
+from release import release_check
+from review import _audition, audition, matched_previews
 from vendor.svedki.analysis.gbanalyze import rhythm, tonality
 
 
@@ -152,6 +154,46 @@ def _check_stems(folder, rate):
     return residual
 
 
+def _compare_mix(folder, paths, selected, checkpoint):
+    checkpoint("dry_sum")
+    root = folder / "OriginalComparison"
+    root.mkdir(mode=0o700)
+    dry = root / "Dry.wav"
+    rate, backing = _load(paths[0])
+    _, voice = _load(paths[-1])
+    samples = backing + voice
+    del backing, voice
+    peak = float(np.max(np.abs(samples)))
+    if peak < 1e-6:
+        raise ValueError("Dry sum cancels. Check vocal alignment and polarity")
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        raw = Path(tmp) / "sum.wav"
+        _write(raw, rate, samples)
+        del samples
+        standard_pcm(raw, dry, inspect_audio(raw))
+    checkpoint("whole_mix_check")
+    check = release_check(str(dry), str(selected))
+    a, b = check["source"], check["candidate"]
+    events = compare_sections(dry, selected, b["lufs"] - a["lufs"])
+    if events:
+        check["review"].append("Inspect local level or phase changes")
+    if b["lra"] < a["lra"] - 2:
+        check["review"].append("More than 2 LU of loudness range lost")
+    if check["review"] and not check["failures"]:
+        check["technical_status"] = "review"
+    previews = matched_previews(
+        root, dry, selected, (a, b), lambda stage: checkpoint("whole_" + stage)
+    )
+    return dict(
+        check,
+        previews=previews,
+        events=events[:100],
+        event_count=len(events),
+        dry_gain_db=db(min(1.0, 0.98 / peak)),
+        listening_required=True,
+    )
+
+
 def production_pass(
     source: str, reference: str = "", vocal: str = "", target_lufs: float | None = None
 ) -> dict:
@@ -273,6 +315,19 @@ def _produce(
         ] != digest(Path(existing["folder"]) / existing["selected_file"]):
             raise ValueError("Existing review files changed")
     selected = Path(result["folder"]) / result["selected_file"]
+    status = result["technical_status"]
+    retained = selected
+    if vocal:
+        check = _compare_mix(folder, paths, selected, checkpoint)
+        report["whole_mix"] = check
+        if check["technical_status"] != "pass":
+            retained = folder / "OriginalComparison" / "Dry.wav"
+            status = (
+                "fail" if "fail" in (status, check["technical_status"]) else "review"
+            )
+            report["priorities"].extend(check["failures"] + check["review"])
+    report["retained"] = str(retained)
+    report["technical_status"] = status
     rate, final = _load(selected)
     mono = final.mean(axis=1)
     _write(folder / "Mono.wav", rate, mono)
@@ -295,7 +350,8 @@ def _produce(
     return {
         "folder": str(folder),
         "selected": str(selected),
-        "technical_status": result["technical_status"],
+        "technical_status": status,
+        "retained": str(retained),
         "priorities": report["priorities"],
         "release_approved": False,
     }
