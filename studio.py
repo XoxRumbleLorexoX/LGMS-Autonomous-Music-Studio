@@ -14,6 +14,7 @@ from scores import CONVERSIONS, convert, arrange_notes, plan_sections, arrange_s
 from bounce import master_bounce
 from loops import export_loop
 from mix_check import checked_mix
+from connectivity import permission_status, window_probe
 from inspection import inspect_project, sound_inventory
 from session_music import region_harmony, compare_session, new_from_template
 
@@ -216,22 +217,23 @@ async def studio_health(check_permissions: bool = False) -> dict:
         capabilities[name] = "missing" if key not in routes else "allowed" if routes[key] else "disabled"
     result = {"studio_connected": True, "provider_errors": report["errors"],
               "visualfart": capabilities, "permission_probe": "not run",
-              "live_edits_verified": False}
-    if check_permissions and capabilities["gb_check_permissions"] == "allowed":
-        try:
-            reply = await invoke_tool("visualfart", "gb_check_permissions", {})
-            # Never forward raw diagnostic output from the host.
-            message = "\n".join(block.get("text", "") for block in reply.get("content", []))
-            if reply.get("isError"):
-                result["permission_probe"] = "failed"
-            elif "Accessibility permission: granted" in message:
-                result["permission_probe"] = "System Events query succeeded"
-                result["garageband_found"] = "GarageBand: installed" in message
-                result["garageband_running"] = "GarageBand: running" in message
-            else:
-                result["permission_probe"] = "unrecognised response"
-        except Exception:
-            result["permission_probe"] = "provider unavailable"
+              "window_probe": "not run", "live_edits_verified": False,
+              "route_counts": {}}
+    for route, allowed in routes.items():
+        counts = result["route_counts"].setdefault(route.split(":")[0], {"discovered": 0, "allowed": 0})
+        counts["discovered"] += 1
+        counts["allowed"] += int(allowed)
+    if check_permissions:
+        if capabilities["gb_check_permissions"] != "allowed":
+            result["permission_probe"] = capabilities["gb_check_permissions"]
+        else:
+            try:
+                reply = await invoke_tool("visualfart", "gb_check_permissions", {})
+                result.update(permission_status(reply))
+            except Exception:
+                result["permission_probe"] = "provider unavailable"
+            if result.get("garageband_running"):
+                result["window_probe"] = await asyncio.to_thread(window_probe)
     return result
 
 

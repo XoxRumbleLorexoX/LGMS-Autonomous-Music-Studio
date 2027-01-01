@@ -68,11 +68,45 @@ async def probe(server, require_visualfart=False):
             return data
 
 
+async def diagnose(server, permissions=False, inventory=False):
+    """Use local stdio. Include only counts and status by default."""
+    async with asyncio.timeout(180):
+        async with stdio_client(StdioServerParameters(**server)) as streams:
+            async with ClientSession(*streams) as client:
+                await client.initialize()
+                names = sorted(t.name for t in (await client.list_tools()).tools)
+                async def call(name, **args):
+                    response = await client.call_tool(name, args)
+                    if response.isError:
+                        raise RuntimeError(name + " failed")
+                    return response.structuredContent or json.loads(response.content[0].text)
+                report = await call("studio_health", check_permissions=permissions)
+                report["studio_tool_count"] = len(names)
+                report["client"] = "local stdio diagnostic"
+                if inventory:
+                    catalogue = await call("studio_catalogue")
+                    report["studio_tools"] = names
+                    report["routes"] = {row["route"]: "allowed" if row["allowed"] else "disabled"
+                                        for group in catalogue["groups"].values() for row in group}
+                return report
+
+
 if __name__ == "__main__":
     import tempfile
     parser = argparse.ArgumentParser()
     parser.add_argument("--require-visualfart", action="store_true")
+    parser.add_argument("--diagnose", action="store_true", help="Check stdio without replacing the ZIP")
+    parser.add_argument("--permissions", action="store_true", help="Check System Events and window access")
+    parser.add_argument("--inventory", action="store_true", help="Include discovered and allowed routes")
     args = parser.parse_args()
+    if args.diagnose or args.permissions or args.inventory:
+        if args.require_visualfart:
+            parser.error("--require-visualfart is for package builds only")
+        with tempfile.TemporaryDirectory() as tmp:
+            _, config = package(Path(tmp))
+            report = asyncio.run(diagnose(config, args.permissions, args.inventory))
+        print(json.dumps(report, indent=2))
+        raise SystemExit(0)
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
         staged, server = package(Path(tmp))
         with zipfile.ZipFile(staged) as z:

@@ -39,6 +39,31 @@ open -R "$PWD/lgms-studio.zip"
 
 Expect "command" to be "python3". Import the highlighted file. If discovery fails, do not import the old archive. For an intentionally Python-only setup, omit --require-visualfart. Rebuilding the ZIP alone does not update compiled GarageBand providers.
 
+## Separate Terminal checks from Desktop access
+
+Run from the installation folder. This checks a freshly generated configuration in a temporary directory. It leaves your ZIP and projects alone. No project needs to be open. To test window access, start GarageBand and leave its project chooser visible with no project loaded.
+
+```bash
+source ./mac-env.sh &&
+.venv/bin/python desktop.py --diagnose --permissions --inventory
+```
+
+Omit --permissions to avoid asking System Events and --inventory for a short report. Only share the summary if needed. This diagnostic prints JSON to stdout. Python and provider logs may contain local paths on stderr. A successful exit means a report was obtained. Inspect the individual fields.
+
+| Result | Interpretation and action |
+|---|---|
+| studio_connected true | The local client reached the Python server. Test ChatGPT Desktop separately. |
+| permission_probe missing | Check the visualfart provider entry, build and provider_errors. The Python-only setup lacks this provider. |
+| permission_probe disabled | Check the local gb_check_permissions approval. Keep other approvals unchanged. |
+| System Events query succeeded | The upstream process query succeeded or was cached. This alone cannot confirm window access. |
+| garageband_running false | Start GarageBand manually, leave the chooser visible and retry. |
+| window_probe no windows | The window query returned zero. Make a GarageBand window visible before testing live controls. |
+| window count readable | The current host could count at least one GarageBand window. No editing action was tried. |
+| check Automation for System Events or check Accessibility | Inspect Privacy & Security for the requesting host, then quit and reopen it. Terminal and Desktop may need separate grants. |
+| route_counts | Discovered means advertised by a provider. Allowed means enabled by local configuration. Session restrictions still apply. |
+
+Open ChatGPT Desktop on the same Mac and call studio_health with check_permissions true there. Local MCP plugins are unavailable in the browser and mobile clients. If Terminal succeeds and Desktop cannot find the tool, verify the plugin is enabled, rebuild after any installation move and import the new ZIP. See [OpenAI plugin documentation](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt).
+
 ## ChatGPT Desktop
 
 1. The full installer verifies visualfart discovery and checks six expected routes before replacing the ZIP. A prior ZIP can remain after failure. Import only after a successful run. The installer builds lgms-studio.zip with plugin.json and mcp.json only. Inspect both with unzip -p if desired. The command is python3. PATH starts with the installation's interpreter directory, and the server script is an absolute argument. Keep it private. Do not upload any project, WAV or provider settings.
