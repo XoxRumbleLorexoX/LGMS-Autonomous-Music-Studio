@@ -85,6 +85,16 @@ open -R "$PWD/lgms-studio.zip"
 
 Expect "command" to be "python3". Import the highlighted file. If discovery fails, do not import the old archive. For an intentionally Python-only setup, omit --require-visualfart. Rebuilding the ZIP alone does not update compiled GarageBand providers.
 
+## When ChatGPT offers only Allow once
+
+Allow once approves the current request. On ChatGPT web look in Settings → Plugins → the installed LGMS entry → Permission, or under Apps if that is what your account shows. OpenAI controls which options are available for each connection and action. See [Managing app permissions](https://help.openai.com/en/articles/20001495-managing-app-permissions-in-chatgpt). Rebuilding the ZIP cannot add a missing approval option. Keep macOS permissions and local provider approvals separate.
+
+For one diagnostic request after updating LGMS and restarting the local server, ask the Desktop client:
+
+> Call studio_health once with check_permissions=true and inventory=true. Summarise the worker state, available audio executables, provider errors, allowed and disabled routes and GarageBand permission checks. Do not open a project or execute any editing tools.
+
+This retrieves the inventory without executing every tool. A macOS prompt may still appear. For an authorised local WAV job, enqueue_production submits the specified inputs for processing by the running worker. Separate requests to check results or change a job can still require approval.
+
 ## Separate Terminal checks from Desktop access
 
 Run from the installation folder. This checks a freshly generated configuration in a temporary directory. It leaves your ZIP and projects alone. No project needs to be open. To test window access, start GarageBand and leave its project chooser visible with no project loaded.
@@ -106,6 +116,9 @@ Omit --permissions to avoid asking System Events and --inventory for a short rep
 | window_probe no windows | The window query returned zero. Make a GarageBand window visible before testing live controls. |
 | window count readable | The current host could count at least one GarageBand window. No editing action was tried. |
 | check Automation for System Events or check Accessibility | Inspect Privacy & Security for the requesting host, then quit and reopen it. Terminal and Desktop may need separate grants. |
+| worker | Shows the queue for this audio root, including counts, lock and emergency stop. An absent database may indicate a different root or a first run. |
+| worker.heartbeat | Recent means a lock was held and the worker reported within 20 seconds. Stale can indicate long input verification or interruption. Unknown can mean an older worker. Inactive means no lock was observed. Never use the heartbeat alone to infer that audio processing succeeded. |
+| audio_executables_found | FFmpeg and FFprobe discovery on the server PATH. Use a disposable render to test the codecs. |
 | route_counts | Discovered means advertised by a provider. Allowed means enabled by local configuration. Session restrictions still apply. |
 
 Open ChatGPT Desktop on the same Mac and call studio_health with check_permissions true there. Local MCP plugins are unavailable in the browser and mobile clients. If Terminal succeeds and Desktop cannot find the tool, verify the plugin is enabled, rebuild after any installation move and import the new ZIP. See [OpenAI plugin documentation](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt).

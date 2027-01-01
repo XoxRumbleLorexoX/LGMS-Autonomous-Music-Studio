@@ -85,14 +85,11 @@ async def diagnose(server, permissions=False, inventory=False):
                     if response.isError:
                         raise RuntimeError(name + " failed")
                     return response.structuredContent or json.loads(response.content[0].text)
-                report = await call("studio_health", check_permissions=permissions)
+                report = await call("studio_health", check_permissions=permissions, inventory=inventory)
                 report["studio_tool_count"] = len(names)
                 report["client"] = "local stdio diagnostic"
-                if inventory:
-                    catalogue = await call("studio_catalogue")
-                    report["studio_tools"] = names
-                    report["routes"] = {row["route"]: "allowed" if row["allowed"] else "disabled"
-                                        for group in catalogue["groups"].values() for row in group}
+                if inventory and report["studio_tools"] != names:
+                    raise RuntimeError("MCP discovery and studio inventory disagree")
                 return report
 
 

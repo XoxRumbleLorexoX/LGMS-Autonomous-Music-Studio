@@ -19,7 +19,7 @@ from review import audition
 from acceptance import acceptance_status
 from production import diagnose_audio, production_pass, _produce
 from listening import blind_compare, blind_choice, listening_history, vocal_comparison, vocal_preferences
-from jobs import (enqueue_review, enqueue_production, review_status, control_review, stop_reviews,
+from jobs import (queue_health, enqueue_review, enqueue_production, review_status, control_review, stop_reviews,
                   studio_preferences, save_preference, review_decision, review_result)
 from mix_check import checked_mix, checked_track
 from connectivity import permission_status, window_probe
@@ -286,9 +286,13 @@ async def export_master(working: str, target_lufs: float = -16) -> dict:
 
 
 @mcp.tool()
-async def studio_health(check_permissions: bool = False) -> dict:
-    """Check local stdio routes without opening a project. Optional Mac check may prompt for Automation."""
-    report = await studio_catalogue()
+async def studio_health(check_permissions: bool = False, inventory: bool = False) -> dict:
+    """Inspect worker, dependencies and routes in one call. Set inventory to list tool names. Optional Mac permission checks may prompt for Automation. Never opens projects or tests edits."""
+    import shutil
+    try:
+        report = await studio_catalogue()
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        report = {"groups": {}, "errors": {"configuration": type(exc).__name__}}
     routes = {row["route"]: row["allowed"] for group in report["groups"].values() for row in group}
     checks = ("gb_check_permissions", "gb_open_project", "gb_list_tracks", "gb_save_project",
               "gb_record_sequence", "gb_export_song")
@@ -300,6 +304,13 @@ async def studio_health(check_permissions: bool = False) -> dict:
               "visualfart": capabilities, "permission_probe": "not run",
               "window_probe": "not run", "live_edits_verified": False,
               "route_counts": {}}
+    result["worker"] = await asyncio.to_thread(queue_health)
+    result["audio_executables_found"] = {key: bool(shutil.which(key)) for key in ("ffmpeg", "ffprobe")}
+    tools = sorted(tool.name for tool in await mcp.list_tools())
+    result["studio_tool_count"] = len(tools)
+    if inventory:
+        result["studio_tools"] = tools
+        result["routes"] = {key: "allowed" if value else "disabled" for key, value in sorted(routes.items())}
     for route, allowed in routes.items():
         counts = result["route_counts"].setdefault(route.split(":")[0], {"discovered": 0, "allowed": 0})
         counts["discovered"] += 1

@@ -34,6 +34,12 @@ if __name__ == "__main__":
                 time.sleep(0.2)
             print(status["state"], status["detail"])
             assert status["state"] == "complete"
+            summary = jobs.queue_health()
+            assert summary["worker_locked"] and summary["heartbeat"] == "recent", (
+                summary
+            )
+            assert summary["counts"] == {"complete": 1}
+            print("Live queue summary verified")
         finally:
             jobs.stop_reviews()
             for _ in range(100):
@@ -41,4 +47,5 @@ if __name__ == "__main__":
                     break
                 time.sleep(0.1)
             assert not jobs.worker_locked()
+            assert jobs.queue_health()["emergency_stop"]
             print("Detached worker stopped")

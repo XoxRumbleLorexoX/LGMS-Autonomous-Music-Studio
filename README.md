@@ -59,7 +59,9 @@ bash check-mac.sh
 
 Run `bash install-macos.sh` for the Python studio. For GarageBand providers, follow the [reviewed build instructions](SETUP.md#installation). After a successful build, [connect the generated ZIP](SETUP.md#chatgpt-desktop) in a compatible local client.
 
-> Call `studio_health` with `check_permissions=true`. List available providers, disabled routes and missing permissions. Make no changes.
+> Call `studio_health` once with `check_permissions=true` and `inventory=true`. Report the queue, provider availability, disabled routes and missing permissions. Make no changes.
+
+[Only seeing Allow once?](SETUP.md#when-chatgpt-offers-only-allow-once)
 
 ## What has been verified?
 

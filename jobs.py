@@ -20,13 +20,14 @@ from bounce import digest, inspect_audio
 from projects import media
 
 
-def state_dir():
+def state_dir(*, create=True):
     audio_root = (
         Path(os.environ.get("LGMS_AUDIO_ROOT", "~/Music")).expanduser().resolve()
     )
     key = hashlib.sha256(os.fsencode(audio_root)).hexdigest()[:24]
     root = Path.home() / "Library/Application Support/LGMS/Queues" / key
-    root.mkdir(parents=True, mode=0o700, exist_ok=True)
+    if create:
+        root.mkdir(parents=True, mode=0o700, exist_ok=True)
     return root
 
 
@@ -249,6 +250,80 @@ def _enqueue(path, sha, target_lufs, spec=None):
             db.execute("INSERT INTO productions VALUES(?,?)", (job, spec))
         mark(db, job, "queued", "pending")
         return {"job": job, "existing": False}
+
+
+def queue_health():
+    """Inspect an existing queue without creating files or exposing job identifiers."""
+    from contextlib import closing
+
+    result = {
+        "database": "absent",
+        "worker_locked": False,
+        "emergency_stop": False,
+        "heartbeat": "inactive",
+        "counts": {},
+    }
+    try:
+        root = state_dir(create=False)
+        lock = root / "worker.lock"
+        path = root / "reviews.sqlite"
+        if root.is_symlink() or lock.is_symlink() or path.is_symlink():
+            raise ValueError("Linked queue files")
+        if lock.exists():
+            with lock.open("rb") as stream:
+                try:
+                    fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    result["worker_locked"] = True
+                    result["heartbeat"] = "unknown"
+        if path.exists():
+            with closing(
+                sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=1)
+            ) as db:
+                db.execute("BEGIN")
+                result["emergency_stop"] = stopped(db)
+                known = {
+                    "queued",
+                    "running",
+                    "complete",
+                    "paused",
+                    "pausing",
+                    "cancelling",
+                    "failed",
+                    "interrupted",
+                    "cancelled",
+                }
+                for state, count in db.execute(
+                    "SELECT state, COUNT(*) FROM jobs GROUP BY state"
+                ):
+                    label = state if state in known else "unknown"
+                    result["counts"][label] = result["counts"].get(label, 0) + count
+                beat = db.execute(
+                    "SELECT value FROM settings WHERE key='worker_heartbeat'"
+                ).fetchone()
+                if result["worker_locked"] and beat:
+                    age = time.time() - int(beat[0])
+                    result["heartbeat"] = "recent" if 0 <= age <= 20 else "stale"
+                result["database"] = "readable"
+    except (sqlite3.Error, OSError, ValueError, RuntimeError, TypeError, OverflowError):
+        return {
+            "database": "unavailable",
+            "worker_locked": None,
+            "heartbeat": "unknown",
+            "emergency_stop": None,
+            "counts": {},
+        }
+    return result
+
+
+def _heartbeat(db):
+    now = int(time.time())
+    db.execute(
+        """INSERT INTO settings(key,value) VALUES('worker_heartbeat',?)
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value
+        WHERE ABS(excluded.value-settings.value)>=5""",
+        (now,),
+    )
 
 
 def worker_locked():
@@ -585,6 +660,7 @@ def terminate(proc):
 
 def run_one(lock):
     with database() as db:
+        _heartbeat(db)
         row = db.execute(
             "SELECT * FROM jobs WHERE state='queued' ORDER BY rowid LIMIT 1"
         ).fetchone()
@@ -622,6 +698,7 @@ def run_one(lock):
         try:
             while proc.poll() is None:
                 with database() as db:
+                    _heartbeat(db)
                     cancel = stopped(db) or get(db, job)["state"] == "cancelling"
                 if cancel:
                     break
