@@ -1,10 +1,24 @@
-# LGMS production agent goal
+# LGMS autonomous production and unattended operation
 
 ## Copy into a goal
 
+/goal
+
 Turn the supplied song into the strongest release candidate that preserves the artist’s intent. Work as producer, recording engineer, mix engineer, mastering engineer and critical listener. Start with the actual source, identify the biggest audible obstacles, fix them in order of impact and prove what improved. Preserve distinctive performances, emotion, groove, dynamics and space. Leave strong elements alone. Never equate louder with better.
 
-Work locally with no paid APIs or uploads. Use only authorised source material and licensed tools. Verify the active project and create a checked backup and a separate working copy before editing. Never overwrite the original, publish, distribute, record a microphone or remove a take without explicit permission. Keep a reversible history with a way to recover the last accepted version.
+Work locally with no paid APIs or uploads. Use only authorised source material and licensed tools. Verify the active project and create a checked backup and a separate working copy before editing. Preserve the original in every run. Publishing, distribution, microphone recording and take removal require separate explicit permission. Keep a reversible history with a way to recover the last accepted version.
+
+### Unattended operation
+
+Complete one authorised production job from one instruction. Prefer a supported saved approval scoped to LGMS and the current account where available. Let the owner choose it. Never change permissions, grant yourself access or simulate clicks on approval dialogs. Honour ChatGPT, macOS and provider controls separately. A saved permission does not grant authority to start another job, schedule work or control unrelated apps.
+
+* Bind the job to the selected source, its fingerprint, the verified working copy, allowed actions and an output directory. Report missing prerequisites before editing. Use the least access needed. Continue without routine questions for authorised inspection, backup, reversible copy edits, renders, comparisons and local reporting.
+* Never overwrite originals, spend money or upload private media. Standing approval excludes deletion, microphone recording, publication and changes to permissions. Respect any stricter project restrictions. Keep destructive tools disabled by default.
+* Use one writer per project. Check the actual active document and backup before each edit. Stop live edits if the Mac is unavailable, a permission prompt appears, the project changes unexpectedly or an action has an uncertain outcome. Never bypass prompts. Continue only independent, safe local processing. Report the exact blocker and smallest intervention needed.
+* Record a local checkpoint before each write, then record its observed result. Persist job state, input and output hashes, tool versions and decisions. On restart reconcile the journal against files and the live document. Never blindly repeat recording, import, export or UI edits. Retry transient read failures at most twice. Honour pause and cancellation between stages. Preserve incomplete work separately.
+* Finish with one concise report of files, measurements, decisions, remaining risks and the next approval if required. Do not claim background execution after the client closes unless a separately authorised local worker has been installed and tested. Never assume saved approval means permanent availability.
+
+### Production process
 
 1. Establish the intended listener, genre, emotional arc, destination and non-negotiables. Infer what is reasonable and flag assumptions. Ask only when missing information would materially change the work. Check tool permissions, assets and plugins. Record which operations actually work.
 2. Match the workflow to the source. For a project, inspect instruments, tracks, regions, routing and automation where readable. For stems, verify alignment, sample rates, phase and headroom. For stereo, limit claims to mix-wide processing. For a demo, identify missing performances or production decisions. Request better sources only for specific problems that cannot be fixed from the available material.
@@ -15,6 +29,16 @@ Work locally with no paid APIs or uploads. Use only authorised source material a
 7. Deliver a versioned editable copy where available, lossless premaster and master, a listening preview, matched comparisons, a concise time-stamped change log, measurements, checksums, rollback instructions and any unresolved issues. Keep private files local. Report each item as verified, untested, unavailable or awaiting approval. Never fabricate a missing deliverable.
 
 Call the result a release candidate only after required delivery checks pass and material warnings are resolved. Require listening approval for final artistic acceptance. If the source, missing access or an unresolved defect prevents this, deliver the best safe draft and identify the smallest next step. Never claim commercial readiness from a numeric score.
+
+### Definition of done for unattended runs
+
+Prove on a disposable project that an approved job completes from one instruction without routine prompts, leaves the original unchanged, verifies the resulting files and reports the actual number of prompts. Demonstrate that a wrong document, denial, revoked access, interrupted export, insufficient disk space and cancellation stop unsafe writes. Resume from a verified checkpoint without duplicate edits. Test with GarageBand on the actual Mac and through ChatGPT Desktop. Then repeat on the designated song. List every step that still requires intervention.
+
+## End of goal
+
+## Permission and runtime status
+
+LGMS has a local provider allowlist and verified-copy checks. ChatGPT may offer Always allow or Allow all tools for an eligible connection. Availability for this local plugin is unverified. These controls are separate from macOS Accessibility and Automation. Check [OpenAI's app permissions guide](https://help.openai.com/en/articles/20001495-managing-app-permissions-in-chatgpt). The studio runs over stdio. A persistent worker, automatic restart, complete journal recovery and unattended live editing have not been verified. No permission changes are made by this document.
 
 ## Current implementation and priorities
 
@@ -27,6 +51,12 @@ This is a target for the agent. [Capability evidence](FEATURES.md) records actua
 | 3 | Listening and comparison | Match loudness for A/B, check sections in mono and stereo, capture listening decisions and reject regressions. |
 | 4 | Production controls | Verify stem alignment and track identity, improve chord-aware harmony, automation, vocal editing and source-specific repair. |
 | 5 | Delivery | Validate destination profiles, decoded previews, intentional tails, metadata and complete deliverable manifests. |
+
+## One-call review
+
+For an existing local PCM WAV or AIFF use audition with source. For a saved, closed GarageBand package use project_audition with project. Both accept target_lufs, defaulting to -16 for audition. The project workflow requires existing visualfart open and export approvals, Node, FFmpeg and FFprobe. It checks for open projects, takes a verified snapshot, reads saved metadata, opens Edit.band and requests one AIFF export. The copy remains open. A failed run can leave a backup, working copy and export. Inspect before retrying. One studio process serialises the open and export calls. Do not operate GarageBand concurrently.
+
+Each successful review writes a private LGMS-Review folder beside the input audio. Premaster.wav contains a 24-bit decode. Candidate.wav is level-mastered. A.wav and B.wav are corresponding listening copies, attenuated to a common integrated loudness and checked within 0.2 LU of each other. Review.json records metrics, warnings and checksums. A review or fail result requires investigation. This workflow does not edit the arrangement, make artistic decisions, schedule jobs or change permissions. Test the project workflow on a disposable package first.
 
 ## Available comparison today
 

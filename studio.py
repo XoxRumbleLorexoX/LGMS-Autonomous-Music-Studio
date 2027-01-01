@@ -14,6 +14,7 @@ from scores import CONVERSIONS, convert, arrange_notes, plan_sections, arrange_s
 from bounce import master_bounce
 from loops import export_loop
 from release import release_check
+from review import audition
 from mix_check import checked_mix, checked_track
 from connectivity import permission_status, window_probe
 from inspection import inspect_project, sound_inventory
@@ -34,6 +35,7 @@ mcp.tool()(new_from_template)
 mcp.tool()(master_bounce)
 mcp.tool()(export_loop)
 mcp.tool()(release_check)
+mcp.tool()(audition)
 mcp.tool()(save_version)
 mcp.tool()(inspect_reaper)
 mcp.tool()(inspect_project)
@@ -104,96 +106,131 @@ READ = {"visualfart": {"gb_check_permissions", "gb_list_tracks", "gb_get_tempo",
 @mcp.tool()
 async def invoke_tool(provider: str, tool: str, arguments: dict, working: str = "") -> dict:
     """Invoke a local allowlisted operation. For edits supply the snapshot working path."""
+    async with gate:
+        return await _dispatch(provider, tool, arguments, working)
+
+
+async def _dispatch(provider, tool, arguments, working):
+    """Caller holds gate for the entire interaction with GarageBand."""
     provider = ALIAS.get(provider, provider)
     if tool not in providers().get(provider, {}).get("allowed_tools", []):
         raise ValueError("Tool is not locally allowlisted")
-    async with gate:
-        if provider == "extao15" and tool in CONVERSIONS:
-            return await convert(tool, arguments)
-        if provider == "extao15" and tool == "garageband_midi_info":
-            midi = media(arguments["path"])
-            if midi.suffix.lower() not in {".mid", ".midi"}:
-                raise ValueError("MIDI required")
-            return await request(provider, tool, {"path": str(midi)})
-        if provider == "svedki" and tool == "gb_system":
-            if arguments.get("command") not in ("doctor", "describe"):
-                raise ValueError("Only doctor and describe are enabled")
-            return await request(provider, tool, arguments)
-        if tool in READ.get(provider, set()):
-            return await request(provider, tool, arguments)
-        work = local(working)
+    if provider == "extao15" and tool in CONVERSIONS:
+        return await convert(tool, arguments)
+    if provider == "extao15" and tool == "garageband_midi_info":
+        midi = media(arguments["path"])
+        if midi.suffix.lower() not in {".mid", ".midi"}:
+            raise ValueError("MIDI required")
+        return await request(provider, tool, {"path": str(midi)})
+    if provider == "svedki" and tool == "gb_system":
+        if arguments.get("command") not in ("doctor", "describe"):
+            raise ValueError("Only doctor and describe are enabled")
+        return await request(provider, tool, arguments)
+    if tool in READ.get(provider, set()):
+        return await request(provider, tool, arguments)
+    work = local(working)
+    await asyncio.to_thread(verify_session, str(work))
+    opening = (provider, tool) == ("visualfart", "gb_open_project")
+    current = await asyncio.to_thread(front)
+    if opening:
+        if current is not None:
+            raise ValueError("Close existing projects before opening a copy")
+        arguments = {"path": str(work)}
+    elif current != work:
+        raise ValueError("Active document does not match editing copy")
+    closing = (provider, tool) == ("visualfart", "gb_close_project")
+    if closing:
+        if arguments.get("discardChanges"):
+            raise ValueError("Discarding edits is disabled")
+        arguments = {"discardChanges": False}
+    if provider == "extao15" and tool == "garageband_set_track":
+        index, rename = arguments.get("index"), arguments.get("rename")
+        if type(index) is not int or index < 1 or not isinstance(rename, str) or not rename.strip():
+            raise ValueError("Rename requires a track index and a new name")
+        arguments = {"index": index, "rename": rename}
+    if provider == "visualfart" and tool == "gb_import_midi":
+        midi = media(arguments["path"])
+        if midi.suffix.lower() not in {".mid", ".midi"}:
+            raise ValueError("Local MIDI required")
+        arguments = {"path": str(midi)}
+    candidates = []
+    if provider == "visualfart" and tool == "gb_export_song":
+        import uuid
+        stem = "Mix-" + uuid.uuid4().hex
+        extensions = {"aiff": [".aif", ".aiff"], "aac": [".m4a"], "mp3": [".mp3"]}
+        candidates = [work.parent/(stem+ext) for ext in extensions[arguments["format"]]]
+        if any(p.exists() or p.is_symlink() for p in candidates):
+            raise FileExistsError("Export name collision")
+        arguments = {"filename": stem, "format": arguments["format"],
+                     "directory": str(work.parent)}
+    with (work.parent / "actions.jsonl").open("a") as log:
+        def audit(state):
+            print(json.dumps([time.time(), provider, tool, state]), file=log, flush=True)
+        audit("started")
+        if provider == "yuta" and tool in ("set_mix", "delete_track", "duplicate_track_settings"):
+            async def check_document():
+                await asyncio.to_thread(verify_session, str(work))
+                if await asyncio.to_thread(front) != work:
+                    raise RuntimeError("Active document changed during mixer operation")
+                if tool == "delete_track":
+                    await asyncio.to_thread(require_saved, work)
+            async def checkpoint():
+                import uuid
+                return await asyncio.to_thread(save_version, str(work), "BeforeTrack-" + uuid.uuid4().hex)
+            try:
+                if tool == "set_mix":
+                    result = await checked_mix(arguments, request, check_document)
+                else:
+                    result = await checked_track(tool, arguments, request, check_document, checkpoint)
+            except Exception:
+                audit("mix unverified")
+                raise
+        else:
+            result = await request(provider, tool, arguments)
+        if not result.get("isError"):
+            expected = None if closing else work
+            if await asyncio.to_thread(front) != expected:
+                audit("unverified")
+                raise RuntimeError("Cannot verify the active document after operation")
         await asyncio.to_thread(verify_session, str(work))
-        opening = (provider, tool) == ("visualfart", "gb_open_project")
-        current = await asyncio.to_thread(front)
-        if opening:
-            if current is not None:
-                raise ValueError("Close existing projects before opening a copy")
-            arguments = {"path": str(work)}
-        elif current != work:
-            raise ValueError("Active document does not match editing copy")
-        closing = (provider, tool) == ("visualfart", "gb_close_project")
-        if closing:
-            if arguments.get("discardChanges"):
-                raise ValueError("Discarding edits is disabled")
-            arguments = {"discardChanges": False}
-        if provider == "extao15" and tool == "garageband_set_track":
-            index, rename = arguments.get("index"), arguments.get("rename")
-            if type(index) is not int or index < 1 or not isinstance(rename, str) or not rename.strip():
-                raise ValueError("Rename requires a track index and a new name")
-            arguments = {"index": index, "rename": rename}
-        if provider == "visualfart" and tool == "gb_import_midi":
-            midi = media(arguments["path"])
-            if midi.suffix.lower() not in {".mid", ".midi"}:
-                raise ValueError("Local MIDI required")
-            arguments = {"path": str(midi)}
-        candidates = []
-        if provider == "visualfart" and tool == "gb_export_song":
-            import uuid
-            stem = "Mix-" + uuid.uuid4().hex
-            extensions = {"aiff": [".aif", ".aiff"], "aac": [".m4a"], "mp3": [".mp3"]}
-            candidates = [work.parent/(stem+ext) for ext in extensions[arguments["format"]]]
-            if any(p.exists() or p.is_symlink() for p in candidates):
-                raise FileExistsError("Export name collision")
-            arguments = {"filename": stem, "format": arguments["format"],
-                         "directory": str(work.parent)}
-        with (work.parent / "actions.jsonl").open("a") as log:
-            def audit(state):
-                print(json.dumps([time.time(), provider, tool, state]), file=log, flush=True)
-            audit("started")
-            if provider == "yuta" and tool in ("set_mix", "delete_track", "duplicate_track_settings"):
-                async def check_document():
-                    await asyncio.to_thread(verify_session, str(work))
-                    if await asyncio.to_thread(front) != work:
-                        raise RuntimeError("Active document changed during mixer operation")
-                    if tool == "delete_track":
-                        await asyncio.to_thread(require_saved, work)
-                async def checkpoint():
-                    import uuid
-                    return await asyncio.to_thread(save_version, str(work), "BeforeTrack-" + uuid.uuid4().hex)
-                try:
-                    if tool == "set_mix":
-                        result = await checked_mix(arguments, request, check_document)
-                    else:
-                        result = await checked_track(tool, arguments, request, check_document, checkpoint)
-                except Exception:
-                    audit("mix unverified")
-                    raise
-            else:
-                result = await request(provider, tool, arguments)
-            if not result.get("isError"):
-                expected = None if closing else work
-                if await asyncio.to_thread(front) != expected:
-                    audit("unverified")
-                    raise RuntimeError("Cannot verify the active document after operation")
-            await asyncio.to_thread(verify_session, str(work))
-            if candidates and not result.get("isError"):
-                found = [p for p in candidates if p.is_file() and not p.is_symlink() and p.stat().st_size]
-                if len(found) != 1:
-                    audit("unverified location")
-                    raise RuntimeError("Check GarageBand’s last-used export folder for " + stem)
-                result["confirmed_export"] = str(found[0])
-            audit("error" if result.get("isError") else "returned")
-            return result
+        if candidates and not result.get("isError"):
+            found = [p for p in candidates if p.is_file() and not p.is_symlink() and p.stat().st_size]
+            if len(found) != 1:
+                audit("unverified location")
+                raise RuntimeError("Check GarageBand’s last-used export folder for " + stem)
+            result["confirmed_export"] = str(found[0])
+        audit("error" if result.get("isError") else "returned")
+        return result
+
+
+@mcp.tool()
+async def project_audition(project: str, target_lufs: float = -16) -> dict:
+    """With projects closed, back up, open only the duplicate and export its AIFF for local A/B.
+    Leaves the editing copy open. No edits, publication, recording or automatic retries.
+    """
+    import shutil
+    if not -30 <= target_lufs <= -10:
+        raise ValueError("Choose -30 to -10 LUFS")
+    if not all(shutil.which(t) for t in ("ffmpeg","ffprobe","node")):
+        raise RuntimeError("Install FFmpeg, FFprobe and Node before starting")
+    async with gate:
+        allowed = providers().get("visualfart", {}).get("allowed_tools", [])
+        if not {"gb_open_project","gb_export_song"}.issubset(allowed):
+            raise ValueError("Open and export must already be enabled")
+        if await asyncio.to_thread(front) is not None:
+            raise ValueError("Save and close existing projects first")
+        session = await asyncio.to_thread(snapshot, project)
+        work = session["working"]
+        metadata = await asyncio.to_thread(inspect_project, work)
+        opened = await _dispatch("visualfart", "gb_open_project", {}, work)
+        if opened.get("isError"):
+            raise RuntimeError("Open unconfirmed. Inspect the session before retrying")
+        exported = await _dispatch("visualfart", "gb_export_song", {"format":"aiff"}, work)
+        if exported.get("isError") or not exported.get("confirmed_export"):
+            raise RuntimeError("Export unconfirmed. Inspect the session before retrying")
+    result = await asyncio.to_thread(audition, exported["confirmed_export"], target_lufs)
+    return {"working":work, "metadata":metadata, "audition":result,
+            "session":await asyncio.to_thread(verify_session, work)}
 
 
 @mcp.tool()
