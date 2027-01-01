@@ -56,6 +56,20 @@ An unchanged plugin configuration points to the same local Python files. Restart
 
 If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
 
+## Plugin name already exists
+
+Check the [OpenAI plugin guide](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt) for your workspace. If lgms-studio is visible, open its details and use **Upload new version** where available with the standard lgms-studio.zip. Uninstalling and deleting have different effects. An unchanged installed plugin pointing to the same checkout may need only a client restart after a code update.
+
+If the original entry is gone and Add ZIP still reports a duplicate, create a separate identity from your updated installation. Keep the same audio root. This command changes the ZIP folder, plugin manifest and MCP server key together. Renaming a ZIP in Finder leaves the manifest unchanged.
+
+```bash
+source ./mac-env.sh &&
+.venv/bin/python desktop.py --plugin-name lgms-studio-mac &&
+open -R "$PWD/lgms-studio-mac.zip"
+```
+
+In ChatGPT on the web, use **Plugins → Add ZIP file** where available and select the highlighted lgms-studio-mac.zip. Use the Desktop client on the Mac to run the local tools. Enable only one LGMS integration for a session. The alternate identity points to the same checkout and does not migrate approvals. Review any new prompts. If this name is already in use, check the workspace and existing plugin entries before trying another import. For future uploads to this entry use the same name.
+
 ## Repair a rejected ZIP
 
 For “command must be a bare executable name or a contained ./ path”, regenerate the ZIP from version 0.2.1 or later. In the original installation folder on feature/mcp-federation, run the following. Stop if Git reports a conflict or a different branch. Preserve local changes.

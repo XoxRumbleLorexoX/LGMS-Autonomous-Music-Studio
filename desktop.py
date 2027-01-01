@@ -3,6 +3,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import sys
 import shutil
 import zipfile
@@ -14,12 +15,16 @@ from mcp.client.stdio import stdio_client
 ROOT = Path(__file__).resolve().parent
 
 
-def package(folder):
-    name = "lgms-studio"
+DEFAULT_NAME = "lgms-studio"
+
+
+def package(folder, name=DEFAULT_NAME):
+    if not re.fullmatch(r"lgms-studio(?:-[a-z0-9]+)*", name) or len(name) > 40:
+        raise ValueError("Use lgms-studio or a short lowercase suffix such as lgms-studio-mac")
     server = {"type": "stdio", "command": "python3",
               "args": [str(ROOT / "studio.py")]}
     manifest = {"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-                "name": name, "version": "0.2.1", "author": {"name": "LGMS"},
+                "name": name, "version": "0.3.0", "author": {"name": "LGMS"},
                 "description": "Inspect GarageBand and edit verified working copies locally."}
     paths = [str(Path(sys.executable).parent)]
     for exe in ("node", "ffmpeg"):
@@ -94,26 +99,34 @@ async def diagnose(server, permissions=False, inventory=False):
 if __name__ == "__main__":
     import tempfile
     parser = argparse.ArgumentParser()
+    parser.add_argument("--plugin-name", default=DEFAULT_NAME,
+                        help="Build a distinct local plugin identity, for example lgms-studio-mac")
     parser.add_argument("--require-visualfart", action="store_true")
     parser.add_argument("--diagnose", action="store_true", help="Check stdio without replacing the ZIP")
     parser.add_argument("--permissions", action="store_true", help="Check System Events and window access")
     parser.add_argument("--inventory", action="store_true", help="Include discovered and allowed routes")
     args = parser.parse_args()
     if args.diagnose or args.permissions or args.inventory:
-        if args.require_visualfart:
-            parser.error("--require-visualfart is for package builds only")
+        if args.require_visualfart or args.plugin_name != DEFAULT_NAME:
+            parser.error("--require-visualfart and --plugin-name are for package builds only")
         with tempfile.TemporaryDirectory() as tmp:
             _, config = package(Path(tmp))
             report = asyncio.run(diagnose(config, args.permissions, args.inventory))
         print(json.dumps(report, indent=2))
         raise SystemExit(0)
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
-        staged, server = package(Path(tmp))
+        name = args.plugin_name
+        staged, server = package(Path(tmp), name)
         with zipfile.ZipFile(staged) as z:
-            packaged = json.loads(z.read("lgms-studio/mcp.json"))["mcpServers"]["lgms-studio"]
+            manifest = json.loads(z.read(f"{name}/plugin.json"))
+            servers = json.loads(z.read(f"{name}/mcp.json"))["mcpServers"]
+            if manifest["name"] != name or servers != {name: server}:
+                raise ValueError("Plugin name or server configuration mismatch")
+            packaged = servers[name]
         asyncio.run(probe(packaged, args.require_visualfart))
         archive = ROOT / staged.name
         if archive.is_symlink():
             raise ValueError("Refusing plugin symlink")
         staged.replace(archive)
+    print("Plugin name:", name)
     print("Desktop plugin:", archive)

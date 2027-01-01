@@ -109,6 +109,26 @@ class Integration(unittest.IsolatedAsyncioTestCase):
             with chdir(folder):
                 self.assertIn("validate_score_spec", (await desktop.probe(config))["groups"])
 
+    async def test_alternate_package(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            original, expected = desktop.package(root)
+            before = original.read_bytes()
+            name = "lgms-studio-mac"
+            archive, server = desktop.package(root, name)
+            self.assertEqual(original.read_bytes(), before)
+            self.assertEqual(archive.name, name + ".zip")
+            self.assertEqual(server, expected)
+            with zipfile.ZipFile(archive) as z:
+                self.assertEqual(set(z.namelist()), {name + "/plugin.json", name + "/mcp.json"})
+                self.assertEqual(json.loads(z.read(name + "/plugin.json"))["name"], name)
+                servers = json.loads(z.read(name + "/mcp.json"))["mcpServers"]
+                self.assertEqual(servers, {name: expected})
+            for bad in ("../outside", "lgms-studio-../bad", "lgms-studio-", "lgms-studio-Mac",
+                        "lgms-studio-" + "a"*40, "lgms-studio-mac/other"):
+                with self.assertRaises(ValueError):
+                    desktop.package(root, bad)
+
     async def test_wrong_document(self):
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, LGMS_AUDIO_ROOT=folder):
             src = Path(folder)/"Original.band"
