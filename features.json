@@ -577,15 +577,15 @@
     "group": "Engineering",
     "name": "Masking",
     "status": "partial",
-    "route": "compare_versions",
-    "scope": "band overlap proxy"
+    "route": "compare_versions / production_pass",
+    "scope": "spectral overlap and vocal/backing energy proxy only"
   },
   {
     "group": "Engineering",
     "name": "Reference comparison",
     "status": "tested",
-    "route": "compare_versions",
-    "scope": ""
+    "route": "compare_versions / production_pass",
+    "scope": "relative band levels on synthetic WAV inputs"
   },
   {
     "group": "Engineering",
@@ -661,8 +661,8 @@
     "group": "Workflow",
     "name": "Compare versions",
     "status": "tested",
-    "route": "compare_versions",
-    "scope": ""
+    "route": "compare_versions / blind_compare",
+    "scope": "randomised matched PCM trials and voting tested, browser playback unverified"
   },
   {
     "group": "Workflow",

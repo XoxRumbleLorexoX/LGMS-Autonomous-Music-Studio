@@ -9,3 +9,5 @@ The working copy guard applies to commands routed through studio.py. Do not expo
 See the [production agent goal and release checks](PRODUCTION_GOAL.md) for the target workflow, remaining gaps and the current release_check tool.
 
 For owner-started background processing of WAV and AIFF exports, see [the local queue and stop controls](SETUP.md#unattended-local-audio-reviews).
+
+[One-pass production goal and acceptance benchmark](ONE_PASS_GOAL.md) · [Production and listening workflow](SETUP.md#one-pass-production-checks)

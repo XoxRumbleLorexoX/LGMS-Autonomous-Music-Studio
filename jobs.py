@@ -46,6 +46,9 @@ def database():
             )
             db.execute("""CREATE TABLE IF NOT EXISTS preferences(
                 key TEXT PRIMARY KEY, value TEXT, updated REAL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS listening(
+                id TEXT PRIMARY KEY, evidence TEXT NOT NULL, created REAL,
+                choice TEXT, reason TEXT, decided REAL)""")
             db.execute("BEGIN IMMEDIATE")
             yield db
     finally:

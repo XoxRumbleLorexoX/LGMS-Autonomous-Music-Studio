@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src 'self' file:">
+<title>LGMS · Blind comparison</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#101822;color:#faf7ee;display:grid;place-items:center;font:17px/1.55 system-ui}main{width:min(90%,620px);padding:32px 0}small{color:#9ae1ca;letter-spacing:.16em}h1{font:normal clamp(38px,7vw,60px) Georgia;margin:20px 0}p{color:#c6d1da}section{display:flex;gap:12px}button{background:#223243;border:1px solid #475968;border-radius:12px;color:inherit;font:600 18px system-ui;cursor:pointer;padding:18px;flex:1}button[aria-pressed=true]{background:#9ae1ca;color:#102520}input{width:100%;accent-color:#9ae1ca}output{font-variant-numeric:tabular-nums;display:block;margin:18px 0 4px}footer{margin-top:32px;border-top:1px solid #475968;padding-top:18px;color:#b9c7d0;font-size:15px}
+</style>
+<main>
+<small>LGMS &nbsp; / &nbsp; LOCAL LISTENING</small>
+<h1>Which mix works better?</h1>
+<p>Play a familiar passage. Switch between A and B at the same position. Keep your device volume steady.</p>
+<section><button id="a" aria-pressed="true">A</button><button id="b" aria-pressed="false">B</button><button id="toggle">Play</button></section>
+<output id="time">0:00</output><input id="pos" aria-label="Playback position" type="range" min="0" max="1" value="0" step="0.01">
+<p id="msg" role="status"></p>
+<footer>Tell the studio your choice of A, B, tie or neither. Include a timestamp and what you heard. This player saves no vote and sends no audio.</footer>
+</main>
+<script>
+const get=id=>document.getElementById(id), tracks=[new Audio('A.wav'),new Audio('B.wav')];
+let active=0;
+const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+function update(){
+ const t=tracks[active];get('toggle').textContent=t.paused?'Play':'Pause';
+ if(Number.isFinite(t.duration)){get('pos').max=t.duration;get('pos').value=t.currentTime;get('time').textContent=fmt(t.currentTime)+' / '+fmt(t.duration)}
+}
+function failed(){get('msg').textContent='Open A.wav and B.wav directly if your browser blocks local audio.'}
+function play(t){t.play().catch(e=>{if(e.name!=='AbortError')failed()})}
+tracks.forEach((t,i)=>{
+ t.onerror=failed;
+ for(const evt of ['loadedmetadata','timeupdate','pause','play','ended'])t.addEventListener(evt,update);
+ get(i?'b':'a').onclick=()=>{
+ if(active===i)return;
+ const old=tracks[active],playing=!old.paused,position=old.currentTime;
+ old.pause();active=i;t.currentTime=position;
+ get('a').setAttribute('aria-pressed',String(i===0));get('b').setAttribute('aria-pressed',String(i===1));
+ if(playing)play(t);update()
+ }
+});
+get('toggle').onclick=()=>{const t=tracks[active];if(t.paused)play(t);else t.pause()};
+get('pos').oninput=e=>tracks[active].currentTime=Number(e.target.value);
+</script>
+</html>

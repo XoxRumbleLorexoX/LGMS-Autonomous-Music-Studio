@@ -1,0 +1,237 @@
+"""A bounded production pass for aligned, user-supplied PCM assets."""
+
+import itertools
+import json
+import tempfile
+import wave
+from pathlib import Path
+
+import numpy as np
+from scipy import signal
+from scipy.io import wavfile
+
+from bounce import digest
+from engineering import db, pcm
+from jobs import studio_preferences
+from projects import media
+from review import audition
+from vendor.svedki.analysis.gbanalyze import rhythm, tonality
+
+
+def _load(path):
+    if path.suffix.lower() != ".wav" or not path.is_file():
+        raise ValueError("Supply a standalone integer WAV")
+    with wave.open(str(path)) as f:
+        rate = f.getframerate()
+        if (
+            rate < 16000
+            or f.getnframes() < rate
+            or f.getnframes() * f.getnchannels() > 32_000_000
+        ):
+            raise ValueError(
+                "Use at least 1 s, 16 kHz or higher and up to 32 million channel samples"
+            )
+    return pcm(path)
+
+
+def _rms(x):
+    return float(np.sqrt(np.mean(np.square(x, dtype=np.float64))))
+
+
+def _levels(x, rate):
+    mono = x.mean(axis=1)
+    strongest = x[:, np.argmax(np.mean(x * x, axis=0))]
+    bands = {
+        "bass": (30, 200),
+        "low_mid": (200, 700),
+        "presence": (1000, 4500),
+        "upper": (4500, 7800),
+    }
+    energy = {k: 0.0 for k in bands}
+    total = 0.0
+    sections = []
+    for start in range(0, len(x), rate * 8):
+        window = strongest[start : start + rate * 8]
+        block = x[start : start + rate * 8]
+        if len(window) < rate // 4:
+            continue
+        f, p = signal.welch(window, rate, nperseg=min(4096, len(window)))
+        total += float(p.sum())
+        for key, (lo, hi) in bands.items():
+            energy[key] += float(p[(f >= lo) & (f < hi)].sum())
+        sections.append(
+            {
+                "start_s": start / rate,
+                "rms_dbfs": round(db(_rms(block)), 2),
+                "mono_change_db": round(
+                    db(_rms(mono[start : start + len(block)])) - db(_rms(block)), 2
+                ),
+            }
+        )
+    return {
+        "band_fraction": {k: v / max(total, 1e-20) for k, v in energy.items()},
+        "sections": sections,
+    }
+
+
+def _presence(x, rate):
+    # Compare only active vocal windows in the same speech-presence band.
+    sos = signal.butter(3, [1000, 4500], fs=rate, btype="bandpass", output="sos")
+    filtered = signal.sosfilt(sos, x, axis=0)
+    return np.array(
+        [db(_rms(filtered[i : i + rate // 4])) for i in range(0, len(x), rate // 4)]
+    )
+
+
+def _vocal_mix(backing, voice, rate):
+    v, b = _presence(voice, rate), _presence(backing, rate)
+    active = (v > max(-60, float(np.percentile(v, 95)) - 24)) & (b > -60)
+    if not active.any():
+        raise ValueError("No simultaneous vocal and backing presence detected")
+    gap = b[active] - v[active]
+    # Reduce the backing only when vocal energy competes, up to 2.5 dB.
+    reduction = np.where(active, np.clip((b - v + 2) * 0.4, 0, 2.5), 0)
+    smoothed = signal.convolve(reduction, [0.2, 0.6, 0.2], mode="same")
+    anchors = (np.arange(len(v)) + 0.5) * (rate // 4)
+    out = np.empty(
+        (len(backing), max(backing.shape[1], voice.shape[1])), dtype=np.float32
+    )
+    for start in range(0, len(out), rate * 4):
+        stop = min(start + rate * 4, len(out))
+        control = np.interp(np.arange(start, stop), anchors, smoothed)
+        out[start:stop] = (
+            backing[start:stop] * 10 ** (-control[:, None] / 20) + voice[start:stop]
+        )
+    peak = float(np.max(np.abs(out)))
+    if peak < 1e-6:
+        raise ValueError("Stem cancellation")
+    gain = min(1.0, 0.85 / peak)
+    out *= gain
+    return out, {
+        "active_seconds": float(active.sum()) * (rate // 4) / rate,
+        "median_backing_minus_vocal_db": float(np.median(gap)),
+        "maximum_backing_reduction_db": float(smoothed.max()),
+        "bus_gain_db": db(gain),
+        "measure": "1–4.5 kHz energy, intelligibility requires listening",
+    }
+
+
+def _write(path, rate, x):
+    peak = float(np.max(np.abs(x)))
+    data = np.rint(x * (0.98 / max(0.98, peak)) * 2147483647).astype(np.int32)
+    with path.open("xb") as stream:
+        wavfile.write(stream, rate, data)
+
+
+def production_pass(
+    source: str, reference: str = "", vocal: str = "", target_lufs: float | None = None
+) -> dict:
+    """Run a technical production pass on a mix or on backing plus isolated aligned vocal.
+    Supply vocal only when source contains no lead vocal. Optional reference is read for band statistics.
+    Creates a versioned mix, playback checks, matched previews, measurements and local report.
+    """
+    return _produce(source, reference, vocal, target_lufs, None)
+
+
+def _produce(source, reference, vocal, target_lufs, existing):
+    prefs = studio_preferences()
+    target = target_lufs if target_lufs is not None else prefs.get("target_lufs", -16)
+    if not -30 <= target <= -10:
+        raise ValueError("Invalid loudness target")
+    paths = [media(s) for s in (source, reference, vocal) if s]
+    if not source or len({(p.stat().st_dev, p.stat().st_ino) for p in paths}) != len(
+        paths
+    ):
+        raise ValueError("Provide distinct sources")
+    hashes = [digest(p) for p in paths]
+    rate, mix = _load(paths[0])
+    report = {
+        "input_sha256": hashes,
+        "target_lufs": target,
+        "release_approved": False,
+        "priorities": [],
+    }
+    if vocal:
+        vr, voice = _load(paths[-1])
+        if vr != rate or len(voice) != len(mix):
+            raise ValueError(
+                "Use time-aligned vocal and backing at the same rate and length"
+            )
+        mix, report["vocal"] = _vocal_mix(mix, voice, rate)
+        del voice
+        report["priorities"].append(
+            "Audition lead definition against the backing during overlapping phrases"
+        )
+    report["mix"] = _levels(mix, rate)
+    report["first_minute_estimates"] = {
+        "key": tonality.estimate_key(mix[: rate * 60], rate),
+        "tempo": rhythm.tempo(mix[: rate * 60], rate),
+    }
+    report["preferences"] = prefs
+    sections = report["mix"]["sections"]
+    losses = [s["start_s"] for s in sections if s["mono_change_db"] < -6]
+    if losses:
+        report["priorities"].append({"check_mono_at_seconds": losses})
+    if len(sections) >= 4:
+        changes = [
+            (abs(a["rms_dbfs"] - b["rms_dbfs"]), b["start_s"])
+            for a, b in itertools.pairwise(sections)
+        ]
+        report["contrast_checks"] = [
+            {"at_seconds": t, "rms_change_db": round(d, 2)}
+            for d, t in sorted(changes, reverse=True)[:3]
+        ]
+    if reference:
+        rr, ref = _load(paths[1])
+        bands = _levels(ref, rr)["band_fraction"]
+        del ref
+        report["reference_delta_db"] = {
+            k: round(10 * np.log10(max(1e-10, v) / max(1e-10, bands[k])), 2)
+            for k, v in report["mix"]["band_fraction"].items()
+            if min(v, bands[k]) > 1e-5
+        }
+        for key, value in report["reference_delta_db"].items():
+            if abs(value) >= 4:
+                report["priorities"].append(
+                    {"audition_band": key, "relative_to_reference_db": value}
+                )
+    folder = Path(tempfile.mkdtemp(prefix="LGMS-Pass-", dir=paths[0].parent))
+    if vocal:
+        stem_mix = folder / "VocalMix.wav"
+        _write(stem_mix, rate, mix)
+    else:
+        stem_mix = paths[0]
+    del mix
+    result = existing or audition(str(stem_mix), target)
+    if existing:
+        manifest = json.loads((Path(existing["folder"]) / "Review.json").read_text())
+        if manifest["source_sha256"] != hashes[0] or manifest[
+            "selected_sha256"
+        ] != digest(Path(existing["folder"]) / existing["selected_file"]):
+            raise ValueError("Existing review files changed")
+    selected = Path(result["folder"]) / result["selected_file"]
+    rate, final = _load(selected)
+    mono = final.mean(axis=1)
+    _write(folder / "Mono.wav", rate, mono)
+    small = signal.sosfilt(
+        signal.butter(3, [300, 4000], fs=rate, btype="bandpass", output="sos"), mono
+    )
+    _write(folder / "SmallSpeaker.wav", rate, small)
+    _write(folder / "Quiet.wav", rate, final * 0.1)
+    if hashes != [digest(p) for p in paths]:
+        raise ValueError("An input changed. Discard this production pass")
+    report.update(
+        review=result,
+        selected=str(selected),
+        selected_sha256=digest(selected),
+        checks={p.name: digest(p) for p in folder.glob("*.wav")},
+    )
+    with (folder / "Production.json").open("x") as stream:
+        json.dump(report, stream, indent=2, allow_nan=False)
+    return {
+        "folder": str(folder),
+        "selected": str(selected),
+        "technical_status": result["technical_status"],
+        "priorities": report["priorities"],
+        "release_approved": False,
+    }

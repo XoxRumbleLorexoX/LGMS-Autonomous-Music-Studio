@@ -26,6 +26,7 @@ jobs:
       - run: |
           for file in install-macos.sh check-mac.sh mac-env.sh; do bash -n "$file"; done
           node test_export_poll.mjs
+          node test_player.mjs
           python -m unittest discover -v
       - name: Exercise detached local worker
         if: runner.os == 'Linux'

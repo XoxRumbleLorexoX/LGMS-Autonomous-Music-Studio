@@ -15,6 +15,8 @@ from bounce import master_bounce
 from loops import export_loop
 from release import release_check
 from review import audition
+from production import production_pass, _produce
+from listening import blind_compare, blind_choice, listening_history
 from jobs import (enqueue_review, review_status, control_review, stop_reviews,
                   studio_preferences, save_preference, review_decision, review_result)
 from mix_check import checked_mix, checked_track
@@ -38,6 +40,10 @@ mcp.tool()(master_bounce)
 mcp.tool()(export_loop)
 mcp.tool()(release_check)
 mcp.tool()(audition)
+mcp.tool()(production_pass)
+mcp.tool()(blind_compare)
+mcp.tool()(blind_choice)
+mcp.tool()(listening_history)
 for action in (enqueue_review, review_status, control_review, stop_reviews,
                studio_preferences, save_preference, review_decision, review_result):
     mcp.tool()(action)
@@ -236,6 +242,22 @@ async def project_audition(project: str, target_lufs: float = -16) -> dict:
     result = await asyncio.to_thread(audition, exported["confirmed_export"], target_lufs)
     return {"working":work, "metadata":metadata, "audition":result,
             "session":await asyncio.to_thread(verify_session, work)}
+
+
+@mcp.tool()
+async def project_production_pass(project: str, reference: str = "", target_lufs: float | None = None) -> dict:
+    """Back up and audition a closed .band, then run playback and reference checks on its export.
+    Opens only the duplicate. Does not change the arrangement or publish the song.
+    """
+    if reference and not media(reference).is_file():
+        raise ValueError("Missing local WAV reference")
+    target = target_lufs if target_lufs is not None else studio_preferences().get("target_lufs",-16)
+    result = await project_audition(project,target)
+    review = result["audition"]
+    premaster = Path(review["folder"])/"Premaster.wav"
+    result["production"] = await asyncio.to_thread(_produce,str(premaster),reference,"",target,review)
+    result["session"] = await asyncio.to_thread(verify_session,result["working"])
+    return result
 
 
 @mcp.tool()

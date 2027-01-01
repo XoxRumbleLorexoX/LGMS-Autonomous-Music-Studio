@@ -48,7 +48,8 @@ class Review(unittest.IsolatedAsyncioTestCase):
         with patch.object(studio,"front",side_effect=lambda:active), \
              patch.object(studio,"providers",return_value=self.config), \
              patch.object(studio,"request",side_effect=provider):
-            result = await studio.project_audition(str(self.src))
+            result = await studio.project_production_pass(str(self.src))
+        self.assertTrue((Path(result["production"]["folder"])/"Production.json").is_file())
         self.assertTrue(result["session"]["verified"])
         directory = Path(result["audition"]["folder"])
         report = json.loads((directory/"Review.json").read_text())

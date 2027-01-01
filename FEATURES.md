@@ -86,8 +86,8 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 80 | Analysis | Spectrum | tested | profile  |
 | 81 | Engineering | Dynamics | tested | profile  |
 | 82 | Engineering | Phase | partial | profile / audition global correlation and one-second mono cancellation checks on synthetic PCM |
-| 83 | Engineering | Masking | partial | compare_versions band overlap proxy |
-| 84 | Engineering | Reference comparison | tested | compare_versions  |
+| 83 | Engineering | Masking | partial | compare_versions / production_pass spectral overlap and vocal/backing energy proxy only |
+| 84 | Engineering | Reference comparison | tested | compare_versions / production_pass relative band levels on synthetic WAV inputs |
 | 85 | Engineering | Stem separation | partial | separate_components harmonic and percussive only |
 | 86 | Engineering | Noise detection | partial | pitch_trace quiet decile estimate |
 | 87 | Engineering | True peak | tested | loudness  |
@@ -98,7 +98,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 92 | Workflow | Export MP3 | tested | render_audio  |
 | 93 | Workflow | Export AIFF | tested | render_audio  |
 | 94 | Workflow | Export M4A | tested | render_audio  |
-| 95 | Workflow | Compare versions | tested | compare_versions  |
+| 95 | Workflow | Compare versions | tested | compare_versions / blind_compare randomised matched PCM trials and voting tested, browser playback unverified |
 | 96 | Workflow | Audit log | partial | invoke_tool / review_status action attempts and SQLite review stage history |
 | 97 | Workflow | Provider discovery | tested | studio_catalogue  |
 | 98 | Workflow | Namespaced tools | tested | run_route  |

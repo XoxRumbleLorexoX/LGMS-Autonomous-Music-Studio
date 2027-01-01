@@ -35,32 +35,7 @@ def _audition(source, target_lufs, destination, checkpoint):
         checkpoint("master")
         report = select_master(a, b, target_lufs, checkpoint)
         meters = [report["source"], report["candidate"]]
-        target = min(m["lufs"] - max(0, m["dbtp"] + 1.2) for m in meters)
-        previews = {}
-        with tempfile.TemporaryDirectory(dir=folder) as tmp:
-            for label, path, stats in zip(("A", "B"), (a, b), meters):
-                checkpoint("preview_" + label)
-                output = folder / (label + ".wav")
-                raw = Path(tmp) / (label + ".wav")
-                gain = target - stats["lufs"]
-                ffmpeg(
-                    path,
-                    f"volume={gain:.8f}dB:precision=double",
-                    "-c:a",
-                    "pcm_s24le",
-                    str(raw),
-                )
-                standard_pcm(raw, output, inspect_audio(raw))
-                measurement = loudness(str(output))
-                if measurement["dbtp"] > -1 or abs(measurement["lufs"] - target) > 0.2:
-                    raise ValueError("Unverified preview levels")
-                previews[label] = {
-                    **measurement,
-                    "gain_db": gain,
-                    "sha256": digest(output),
-                }
-        if abs(previews["A"]["lufs"] - previews["B"]["lufs"]) > 0.2:
-            raise ValueError("Preview loudness mismatch")
+        previews = matched_previews(folder, a, b, meters, checkpoint)
         if (
             original != digest(src)
             or digest(a) != report["source_sha256"]
@@ -85,3 +60,33 @@ def _audition(source, target_lufs, destination, checkpoint):
         if destination is None:
             shutil.rmtree(folder, ignore_errors=True)
         raise
+
+
+def matched_previews(folder, a, b, meters, checkpoint):
+    target = min(m["lufs"] - max(0, m["dbtp"] + 1.2) for m in meters)
+    previews = {}
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        for label, path, stats in zip(("A", "B"), (a, b), meters):
+            checkpoint("preview_" + label)
+            output = folder / (label + ".wav")
+            raw = Path(tmp) / (label + ".wav")
+            gain = target - stats["lufs"]
+            ffmpeg(
+                path,
+                f"volume={gain:.8f}dB:precision=double",
+                "-c:a",
+                "pcm_s24le",
+                str(raw),
+            )
+            standard_pcm(raw, output, inspect_audio(raw))
+            measurement = loudness(str(output))
+            if measurement["dbtp"] > -1 or abs(measurement["lufs"] - target) > 0.2:
+                raise ValueError("Unverified preview levels")
+            previews[label] = {
+                **measurement,
+                "gain_db": gain,
+                "sha256": digest(output),
+            }
+    if abs(previews["A"]["lufs"] - previews["B"]["lufs"]) > 0.2:
+        raise ValueError("Preview loudness mismatch")
+    return previews
