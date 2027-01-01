@@ -6,3 +6,11 @@ __pycache__/
 *.mid
 providers.local.json
 .env
+
+LGMS-Sessions/
+*.m4a
+*.aif*
+*.midi
+*.zip
+node_modules/
+dist/

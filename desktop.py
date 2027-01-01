@@ -1,0 +1,51 @@
+"""Build a private Desktop plugin pointing to this local installation and probe stdio."""
+import asyncio
+import json
+import sys
+import zipfile
+from pathlib import Path
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+ROOT = Path(__file__).resolve().parent
+
+
+def package(folder):
+    name = "lgms-studio"
+    server = {"type": "stdio", "command": sys.executable,
+              "args": [str(ROOT / "studio.py")], "cwd": str(ROOT)}
+    manifest = {"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+                "name": name, "version": "0.2.0", "author": {"name": "LGMS"},
+                "description": "Inspect GarageBand and edit verified working copies locally."}
+    archive = folder / (name + ".zip")
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr(name + "/plugin.json", json.dumps(manifest, indent=2))
+        z.writestr(name + "/mcp.json", json.dumps({"mcpServers": {name: server}}, indent=2))
+    return archive, server
+
+
+async def probe(server):
+    async with stdio_client(StdioServerParameters(**server)) as streams:
+        async with ClientSession(*streams) as client:
+            await client.initialize()
+            names = [t.name for t in (await client.list_tools()).tools]
+            if "studio_catalogue" not in names:
+                raise RuntimeError("Studio unavailable")
+            result = await client.call_tool("studio_catalogue", {})
+            if result.isError:
+                raise RuntimeError("Discovery failed")
+            data = result.structuredContent or json.loads(result.content[0].text)
+            print("Studio tools:", len(names))
+            for provider in sorted({row["route"].split(":")[0] for rows in data["groups"].values() for row in rows}):
+                print(provider, sum(row["route"].startswith(provider + ":")
+                                    for rows in data["groups"].values() for row in rows))
+            if data["errors"] or not data["groups"]:
+                raise RuntimeError(data["errors"] or "No upstream tools")
+            return data
+
+
+if __name__ == "__main__":
+    archive, server = package(ROOT)
+    asyncio.run(probe(server))
+    print("Desktop plugin:", archive)

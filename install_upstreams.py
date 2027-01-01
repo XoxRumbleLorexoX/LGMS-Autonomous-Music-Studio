@@ -1,52 +1,69 @@
-"""Build reviewed pinned sources on macOS; explicit execution opt-in."""
+"""Build the bundled Node providers. Never overwrite local approvals."""
 import argparse
 import json
 import platform
 import shutil
 import subprocess
-import sys
 from pathlib import Path
-from fetch_upstreams import main as fetch
 
-ROOT=Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent
+INSPECT = "gb_launch gb_check_permissions gb_list_tracks gb_get_tempo gb_list_smart_controls"
+EDITS = """gb_open_project gb_save_project gb_play gb_stop gb_go_to_beginning gb_set_playhead
+gb_toggle_cycle gb_toggle_metronome gb_toggle_count_in gb_undo gb_redo gb_select_track
+gb_add_software_instrument_track gb_add_track gb_mute_selected_track gb_solo_selected_track
+gb_play_note gb_play_chord gb_play_sequence gb_record_sequence gb_import_midi gb_record_imported gb_play_imported gb_imported_events gb_pitch_bend gb_send_cc
+gb_all_notes_off gb_set_tempo gb_set_track_instrument gb_set_track_volume gb_set_track_pan
+gb_set_master_volume gb_set_smart_control gb_export_song gb_search_loops gb_add_loop"""
+
+
+def build(name, node, npm, edits):
+    folder = ROOT / ("upstream-checkouts" if name == "svedki" else "vendor") / name
+    if name == "svedki":
+        lock = json.loads((ROOT / "upstream-lock.json").read_text())
+        pin = next(p for p in lock["providers"] if p["id"] == name)
+        if (subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=folder, text=True).strip() != pin["commit"]
+                or subprocess.check_output(["git", "status", "--porcelain"], cwd=folder)):
+            raise RuntimeError("Expected clean pinned svedki checkout")
+    subprocess.run([npm, "ci", "--include=dev", "--no-audit", "--no-fund"], cwd=folder, check=True)
+    target = "build:native" if name == "svedki" else "build"
+    subprocess.run([npm, "run", target], cwd=folder, check=True)
+    args = {"visualfart": ["dist/index.js"], "yuta": ["dist/src/index.js"],
+            "svedki": ["node_modules/tsx/dist/cli.mjs", "src/index.ts"]}[name]
+    allowed = {"visualfart": INSPECT.split() + (EDITS.split() if edits else []),
+               "yuta": ["garageband_status"] + (["list_sounds", "set_sound", "set_mix",
+                       "set_song", "add_track"] if edits else []), "svedki": []}
+    return {"command": node, "cwd": str(folder),
+            "args": [str((folder / arg).resolve(strict=True)) for arg in args],
+            "allowed_tools": allowed[name]}
+
+
 def main():
-    parser=argparse.ArgumentParser()
-    parser.add_argument("--reviewed",action="store_true",help="Confirm upstream code and dependency scripts reviewed")
-    args=parser.parse_args()
-    if platform.system()!="Darwin":
-        raise SystemExit("macOS required")
-    if not args.reviewed:
-        raise SystemExit("Review pinned source before running with --reviewed")
-    node=shutil.which("node")
-    npm=shutil.which("npm")
-    if not node or not npm:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--reviewed", action="store_true")
+    parser.add_argument("--edit-copies", action="store_true")
+    parser.add_argument("--svedki", action="store_true")
+    opts = parser.parse_args()
+    if platform.system() != "Darwin" or not opts.reviewed:
+        raise SystemExit("Review provider sources and dependencies on macOS before --reviewed")
+    node, npm = shutil.which("node"), shutil.which("npm")
+    if not node or not npm or tuple(map(int, subprocess.check_output(
+            [node, "-v"], text=True).strip().lstrip("v").split("."))) < (22, 13, 0):
         raise SystemExit("Node 22.13+ and npm required")
-    version=tuple(map(int,subprocess.check_output([node,"--version"],text=True).strip().lstrip("v").split(".")))
-    if version<(22,13,0):
-        raise SystemExit("Node 22.13+ required")
-    config=ROOT/"providers.local.json"
-    if config.exists():
-        raise SystemExit("Existing provider config preserved; move it aside before setup")
-    fetch()
-    base=ROOT/"upstream-checkouts"
-    providers={}
-    for name,entry in [("visualfart","dist/index.js"),("yuta","dist/src/index.js"),("svedki",None)]:
-        cwd=base/name
-        subprocess.run([npm,"ci" if (cwd/"package-lock.json").exists() else "install"],cwd=cwd,check=True)
-        if entry:
-            subprocess.run([npm,"run","build"],cwd=cwd,check=True)
-            command,args=node,[str(cwd/entry)]
-        else:
-            subprocess.run([npm,"run","build:native"],cwd=cwd,check=True)
-            command,args=node,[str(cwd/"node_modules/tsx/dist/cli.mjs"),str(cwd/"src/index.ts")]
-        providers[name]={"command":command,"args":args,"allowed_tools":[]}
-    cwd=base/"extao15"
-    venv=cwd/".venv"
-    subprocess.run([sys.executable,"-m","venv",str(venv)],check=True)
-    subprocess.run([str(venv/"bin/python"),"-m","pip","install",str(cwd)],check=True)
-    providers["extao15"]={"command":str(venv/"bin/garageband-bridge-mcp"),"args":[],"allowed_tools":[]}
-    with config.open("x") as f:
-        json.dump(providers,f,indent=2)
-    print("Providers configured. Discover tools and explicitly allowlist desired operations.")
-if __name__=="__main__":
+    dest = ROOT / "providers.local.json"
+    existing = json.loads(dest.read_text()) if dest.exists() else {}
+    names = ["visualfart", "yuta"] + (["svedki"] if opts.svedki else [])
+    for name in names:
+        if name in existing:
+            print("Preserved existing settings for", name)
+            continue
+        candidate = build(name, node, npm, opts.edit_copies)
+        # Keep progress if a later optional provider cannot build.
+        existing[name] = candidate
+        temp = dest.with_suffix(".json.tmp")
+        with temp.open("x") as f:
+            json.dump(existing, f, indent=2)
+        temp.replace(dest)
+
+
+if __name__ == "__main__":
     main()

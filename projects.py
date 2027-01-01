@@ -1,0 +1,86 @@
+"""Verified GarageBand package snapshots. Never edit or restore over the source."""
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import uuid
+from pathlib import Path
+
+
+def local(path="."):
+    root = Path(os.environ.get("LGMS_AUDIO_ROOT", "~/Music")).expanduser().resolve(strict=True)
+    target = (root / Path(path).expanduser()).resolve()
+    if not target.is_relative_to(root):
+        raise ValueError("Outside audio root")
+    return target
+
+
+def media(path):
+    target = local(path)
+    if any(p.lower().endswith(".band") for p in target.parts):
+        raise ValueError("Use a standalone export outside project packages")
+    return target
+
+
+def fingerprint(folder):
+    if not folder.is_dir() or folder.suffix.lower() != ".band":
+        raise ValueError("Expected a GarageBand package")
+    digest = hashlib.sha256()
+    count = 0
+    for path in sorted(folder.rglob("*")):
+        if path.is_symlink() or not (path.is_file() or path.is_dir()):
+            raise ValueError("Unsupported link or special file in project")
+        if path.is_file():
+            count += 1
+            digest.update(os.fsencode(path.relative_to(folder)) + b"\0")
+            with path.open("rb") as stream:
+                digest.update(hashlib.file_digest(stream, "sha256").digest())
+    if not count:
+        raise ValueError("Empty package")
+    return digest.hexdigest()
+
+
+def snapshot(project: str) -> dict:
+    """With project saved and closed, create verified backup and new editing copy."""
+    src = local(project)
+    if any(p.suffix.lower() == ".band" for p in src.parents):
+        raise ValueError("Nested package")
+    before = fingerprint(src)
+    directory = local("LGMS-Sessions") / uuid.uuid4().hex
+    if directory.is_relative_to(src):
+        raise ValueError("Invalid session directory")
+    directory.mkdir(mode=0o700, parents=True)
+    backup, work = directory / "Backup.band", directory / "Edit.band"
+    for dest in (backup, work):
+        shutil.copytree(src, dest, symlinks=True)
+        if fingerprint(dest) != before:
+            raise ValueError("Copy verification failed")
+    if fingerprint(src) != before:
+        raise ValueError("Source changed during snapshot")
+    record = {"source": str(src), "sha256": before}
+    (directory / "snapshot.json").write_text(json.dumps(record))
+    return {"backup": str(backup), "working": str(work), "sha256": before}
+
+
+def verify_session(working: str) -> dict:
+    """Verify source and backup, and report whether the working package changed."""
+    work = local(working)
+    if work.name != "Edit.band" or work.parent.parent != local("LGMS-Sessions"):
+        raise ValueError("Expected a studio editing copy")
+    data = json.loads((work.parent / "snapshot.json").read_text())
+    for path in (local(data["source"]), work.parent / "Backup.band"):
+        if path.is_symlink() or fingerprint(path) != data["sha256"]:
+            raise ValueError("Original or backup changed")
+    return {"verified": True, "changed": fingerprint(work) != data["sha256"]}
+
+
+def front():
+    script = '''tell application "GarageBand"
+        if (count documents) is 0 then return ""
+        if (count documents) is not 1 then error "Close other projects"
+        return POSIX path of (path of document 1 as POSIX file)
+    end tell'''
+    path = subprocess.check_output(["/usr/bin/osascript", "-e", script],
+                                   text=True, timeout=15).strip()
+    return Path(path).resolve() if path else None

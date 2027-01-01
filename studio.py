@@ -1,31 +1,49 @@
 """Local, opt-in federation. Upstream tools are exposed via discovery and dispatch."""
 import json
-import os
 import re
 from pathlib import Path
 from contextlib import asynccontextmanager
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
 from mcp.server.fastmcp import FastMCP
 from audio_metrics import measure
 
-ROOT = Path(__file__).resolve().parent
-mcp = FastMCP("LGMS Autonomous Music Studio")
-def providers():
-    path = ROOT / "providers.local.json"
-    return json.loads(path.read_text()) if path.exists() else {}
+import asyncio
+import time
+from federation import ROOT, ALIAS, providers, request, shutdown
+from projects import local, media, snapshot, verify_session, front
 
 @asynccontextmanager
-async def connect(provider):
-    config = providers().get(provider)
-    if not config:
-        raise ValueError("Provider not locally configured")
-    if not re.fullmatch(r"[a-zA-Z0-9_-]+", provider):
-        raise ValueError("Invalid provider")
-    async with stdio_client(StdioServerParameters(command=config["command"], args=config.get("args", []))) as (read, write):
-        async with ClientSession(read, write) as session:
-            await session.initialize()
-            yield session
+async def lifespan(server):
+    try:
+        yield {}
+    finally:
+        await shutdown()
+
+mcp = FastMCP("LGMS Autonomous Music Studio", lifespan=lifespan)
+mcp.tool()(snapshot)
+mcp.tool()(verify_session)
+gate = asyncio.Lock()
+
+
+@mcp.tool()
+def list_projects() -> list[str]:
+    """List top-level local GarageBand packages in Music and GarageBand."""
+    return [str(p) for folder in (local(), local("GarageBand"))
+            for p in sorted(folder.glob("*.band")) if p.is_dir() and not p.is_symlink()]
+
+
+@mcp.tool()
+def restore_copy(working: str) -> dict:
+    """Recover a session backup to a fresh editing copy, leaving both versions intact."""
+    work = local(working)
+    if work.name != "Edit.band" or work.parent.parent != local("LGMS-Sessions"):
+        raise ValueError("Unknown session")
+    backup = work.parent / "Backup.band"
+    from projects import fingerprint
+    record = json.loads((work.parent / "snapshot.json").read_text())
+    if backup.is_symlink() or fingerprint(backup) != record["sha256"]:
+        raise ValueError("Backup changed")
+    return snapshot(str(backup))
+
 
 @mcp.tool()
 def studio_status() -> dict:
@@ -35,48 +53,99 @@ def studio_status() -> dict:
 @mcp.tool()
 async def discover_tools(provider: str) -> list:
     """Discover the actual schemas of tools offered by a locally configured provider."""
-    async with connect(provider) as session:
-        result = await session.list_tools()
-        return [tool.model_dump(mode="json") for tool in result.tools]
+    return await request(provider)
+
 
 @mcp.tool()
-async def invoke_tool(provider: str, tool: str, arguments: dict) -> dict:
-    """Invoke a locally allowlisted upstream tool. No automatic destructive operations."""
-    config = providers().get(provider, {})
-    if tool not in config.get("allowed_tools", []):
+async def studio_catalogue() -> dict:
+    """Group overlapping names and report unavailable providers separately."""
+    groups, failures = {}, {}
+    for name in sorted(providers()):
+        try:
+            for schema in await request(name):
+                tool = schema["name"]
+                group = re.sub(r"^(gb_|garageband_)", "", tool)
+                groups.setdefault(group, []).append({
+                    "route": name + ":" + tool,
+                    "allowed": tool in providers()[name].get("allowed_tools", [])})
+        except Exception as exc:
+            failures[name] = type(exc).__name__
+    return {"groups": groups, "errors": failures}
+
+
+READ = {"visualfart": {"gb_check_permissions", "gb_list_tracks", "gb_get_tempo",
+                       "gb_list_smart_controls", "gb_launch"},
+        "yuta": {"garageband_status"},
+        "extao15": {"garageband_validate_score_spec", "garageband_list_tracks",
+                    "garageband_list_regions", "garageband_project_settings"}}
+
+
+@mcp.tool()
+async def invoke_tool(provider: str, tool: str, arguments: dict, working: str = "") -> dict:
+    """Invoke a local allowlisted operation. For edits supply the snapshot working path."""
+    provider = ALIAS.get(provider, provider)
+    if tool not in providers().get(provider, {}).get("allowed_tools", []):
         raise ValueError("Tool is not locally allowlisted")
-    async with connect(provider) as session:
-        result = await session.call_tool(tool, arguments)
-        return result.model_dump(mode="json")
+    async with gate:
+        if tool in READ.get(provider, set()):
+            return await request(provider, tool, arguments)
+        work = local(working)
+        await asyncio.to_thread(verify_session, str(work))
+        opening = (provider, tool) == ("visualfart", "gb_open_project")
+        current = await asyncio.to_thread(front)
+        if opening:
+            if current is not None:
+                raise ValueError("Close existing projects before opening a copy")
+            arguments = {"path": str(work)}
+        elif current != work:
+            raise ValueError("Active document does not match editing copy")
+        if provider == "visualfart" and tool == "gb_import_midi":
+            midi = media(arguments["path"])
+            if midi.suffix.lower() not in {".mid", ".midi"}:
+                raise ValueError("Local MIDI required")
+            arguments = {"path": str(midi)}
+        if provider == "visualfart" and tool == "gb_export_song":
+            arguments = {"filename": "Mix-" + str(time.time_ns()), "format": arguments["format"],
+                         "directory": str(work.parent)}
+        with (work.parent / "actions.jsonl").open("a") as log:
+            def audit(state):
+                print(json.dumps([time.time(), provider, tool, state]), file=log, flush=True)
+            audit("started")
+            result = await request(provider, tool, arguments)
+            if opening and await asyncio.to_thread(front) != work:
+                raise RuntimeError("Opening copy could not be verified")
+            await asyncio.to_thread(verify_session, str(work))
+            audit("error" if result.get("isError") else "returned")
+            return result
+
+
+@mcp.tool()
+async def run_route(route: str, arguments: dict, working: str = "") -> dict:
+    """Run a provider:tool route from studio_catalogue with the same approval checks."""
+    provider, tool = route.split(":", 1)
+    return await invoke_tool(provider, tool, arguments, working)
+
 
 @mcp.tool()
 def analyze_wav(path: str) -> dict:
     """Measure a PCM WAV inside the configured local audio directory."""
-    root = Path(os.environ.get("LGMS_AUDIO_ROOT", str(Path.home() / "Music"))).resolve()
-    source = Path(path).expanduser().resolve()
-    if not source.is_relative_to(root):
-        raise ValueError("Audio path outside configured root")
-    return measure(source)
+    return measure(media(path))
 
 @mcp.tool()
 def normalize_wav(source: str, destination: str, target_db: float = -1.0) -> dict:
     """Create a new peak-normalized 16-bit PCM WAV; never overwrite."""
     from audio_processing import normalize
-    root = Path(os.environ.get("LGMS_AUDIO_ROOT", str(Path.home() / "Music"))).resolve()
-    src, dst = (Path(p).expanduser().resolve() for p in (source, destination))
-    if not all(p.is_relative_to(root) for p in (src, dst)):
-        raise ValueError("Audio path outside configured root")
-    return normalize(src, dst, target_db)
+    return normalize(media(source), media(destination), target_db)
 
 @mcp.tool()
 def generate_midi(notes: list[dict], destination: str, bpm: float = 120) -> dict:
     """Render MIDI notes with integer start and duration in ticks (480 per quarter), pitch, velocity and channel."""
     from composition import render
-    root = Path(os.environ.get("LGMS_AUDIO_ROOT", str(Path.home() / "Music"))).resolve()
-    dst = Path(destination).expanduser().resolve()
-    if not dst.is_relative_to(root):
-        raise ValueError("Output outside configured root")
-    return render(notes, dst, bpm)
+    return render(notes, media(destination), bpm)
+
+from engineering import profile, compare_versions, loudness, render_audio, render_queue
+for function in (profile, compare_versions, loudness, render_audio, render_queue):
+    mcp.tool()(function)
 
 if __name__ == "__main__":
     mcp.run(transport="stdio")
