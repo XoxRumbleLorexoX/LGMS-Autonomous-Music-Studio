@@ -9,9 +9,9 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 3 | Project | New project | pending | -  |
 | 4 | Project | Open project | Mac untested | visualfart:gb_open_project  |
 | 5 | Project | Save | Mac untested | visualfart:gb_save_project  |
-| 6 | Project | Save as | pending | -  |
-| 7 | Project | Close | pending | -  |
-| 8 | Project | List projects | implemented | list_projects  |
+| 6 | Project | Save as | tested | save_version saved package only |
+| 7 | Project | Close | Mac untested | visualfart:gb_close_project save on close, discard prohibited |
+| 8 | Project | List projects | tested | list_projects top-level folders |
 | 9 | Project | Backup | tested | snapshot  |
 | 10 | Project | Restore | tested | restore_copy  |
 | 11 | Transport | Play | Mac untested | visualfart:gb_play  |
@@ -24,7 +24,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 18 | Transport | Count in | Mac untested | visualfart:gb_toggle_count_in  |
 | 19 | Transport | Undo | Mac untested | visualfart:gb_undo  |
 | 20 | Transport | Redo | Mac untested | visualfart:gb_redo  |
-| 21 | Tracks | List tracks | Mac untested | visualfart:gb_list_tracks  |
+| 21 | Tracks | List tracks | partial | inspect_project saved binary metadata tested on synthetic packages, live track list untested |
 | 22 | Tracks | Select track | Mac untested | visualfart:gb_select_track  |
 | 23 | Tracks | Add instrument | Mac untested | visualfart:gb_add_track  |
 | 24 | Tracks | Add audio | Mac untested | visualfart:gb_add_track  |
@@ -32,7 +32,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 26 | Tracks | Delete track | pending | -  |
 | 27 | Tracks | Mute | Mac untested | visualfart:gb_mute_selected_track  |
 | 28 | Tracks | Solo | Mac untested | visualfart:gb_solo_selected_track  |
-| 29 | Tracks | Rename | pending | -  |
+| 29 | Tracks | Rename | Mac untested | extao15:garageband_set_track rename by index in copy-enabled profile |
 | 30 | Tracks | Duplicate | pending | -  |
 | 31 | Composition | Generate MIDI | tested | generate_midi  |
 | 32 | Composition | Import MIDI | Mac untested | visualfart:gb_import_midi  |
@@ -50,20 +50,20 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 44 | Arrangement | Score conversion | tested | extao15:garageband_score_spec_to_midi  |
 | 45 | Arrangement | Backing track | partial | extao15:garageband_arrange_tab_to_midi tab accompaniment |
 | 46 | Arrangement | Tempo | Mac untested | visualfart:gb_set_tempo  |
-| 47 | Arrangement | Key | pending | -  |
-| 48 | Arrangement | Time signature | pending | -  |
-| 49 | Arrangement | Section planning | pending | -  |
+| 47 | Arrangement | Key | tested | arrange_score MIDI key signature only, live LCD untested |
+| 48 | Arrangement | Time signature | tested | arrange_score MIDI meter only, live LCD untested |
+| 49 | Arrangement | Section planning | tested | plan_sections timed markers, section clips and repeats |
 | 50 | Arrangement | Variation generation | partial | arrange_notes seeded timing and velocity |
 | 51 | Sound | List instruments | Mac untested | yuta:list_sounds  |
 | 52 | Sound | Set instrument | Mac untested | yuta:set_sound  |
 | 53 | Sound | Search loops | Mac untested | yuta:search_loops  |
 | 54 | Sound | Loop categories | Mac untested | yuta:list_loop_categories  |
 | 55 | Sound | Export loops | pending | -  |
-| 56 | Sound | AudioUnit discovery | pending | -  |
-| 57 | Sound | Preset discovery | pending | -  |
+| 56 | Sound | AudioUnit discovery | partial | sound_inventory component files, fixture only |
+| 57 | Sound | Preset discovery | partial | sound_inventory aupreset filenames, fixture only |
 | 58 | Sound | Sound library | Mac untested | yuta:list_sounds  |
 | 59 | Sound | Drum pattern | partial | generate_midi supplied drum notes only |
-| 60 | Sound | Layer instruments | partial | extao15:garageband_score_spec_to_midi multitrack score |
+| 60 | Sound | Layer instruments | tested | arrange_score multitrack MIDI |
 | 61 | Mix | Volume | Mac untested | visualfart:gb_set_track_volume  |
 | 62 | Mix | Pan | Mac untested | visualfart:gb_set_track_pan  |
 | 63 | Mix | Master volume | Mac untested | visualfart:gb_set_master_volume  |
@@ -112,5 +112,5 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 106 | Advanced | Iterative refinement | partial | render_audio loudness retry only |
 | 107 | Advanced | Render queue | partial | render_queue synchronous queue |
 | 108 | Advanced | Project snapshots | tested | snapshot  |
-| 109 | Advanced | Logic adapter | pending | -  |
-| 110 | Advanced | REAPER adapter | pending | -  |
+| 109 | Advanced | Logic adapter | partial | inspect_project read-only Logic-compatible package metadata, synthetic fixture |
+| 110 | Advanced | REAPER adapter | partial | inspect_reaper read-only RPP track count, items and tempo, synthetic fixture |

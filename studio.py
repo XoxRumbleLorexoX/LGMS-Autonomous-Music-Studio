@@ -9,8 +9,9 @@ from audio_metrics import measure
 import asyncio
 import time
 from federation import ROOT, ALIAS, providers, request, shutdown
-from projects import local, media, snapshot, verify_session, front
-from scores import CONVERSIONS, convert, arrange_notes
+from projects import inspect_reaper, save_version, local, media, snapshot, verify_session, front
+from scores import CONVERSIONS, convert, arrange_notes, plan_sections, arrange_score
+from inspection import inspect_project, sound_inventory
 
 @asynccontextmanager
 async def lifespan(server):
@@ -21,7 +22,13 @@ async def lifespan(server):
 
 mcp = FastMCP("LGMS Autonomous Music Studio", lifespan=lifespan)
 mcp.tool()(snapshot)
+mcp.tool()(save_version)
+mcp.tool()(inspect_reaper)
+mcp.tool()(inspect_project)
+mcp.tool()(sound_inventory)
 mcp.tool()(arrange_notes)
+mcp.tool()(plan_sections)
+mcp.tool()(arrange_score)
 mcp.tool()(verify_session)
 gate = asyncio.Lock()
 
@@ -112,6 +119,16 @@ async def invoke_tool(provider: str, tool: str, arguments: dict, working: str = 
             arguments = {"path": str(work)}
         elif current != work:
             raise ValueError("Active document does not match editing copy")
+        closing = (provider, tool) == ("visualfart", "gb_close_project")
+        if closing:
+            if arguments.get("discardChanges"):
+                raise ValueError("Discarding edits is disabled")
+            arguments = {"discardChanges": False}
+        if provider == "extao15" and tool == "garageband_set_track":
+            index, rename = arguments.get("index"), arguments.get("rename")
+            if type(index) is not int or index < 1 or not isinstance(rename, str) or not rename.strip():
+                raise ValueError("Rename requires a track index and a new name")
+            arguments = {"index": index, "rename": rename}
         if provider == "visualfart" and tool == "gb_import_midi":
             midi = media(arguments["path"])
             if midi.suffix.lower() not in {".mid", ".midi"}:
@@ -125,8 +142,11 @@ async def invoke_tool(provider: str, tool: str, arguments: dict, working: str = 
                 print(json.dumps([time.time(), provider, tool, state]), file=log, flush=True)
             audit("started")
             result = await request(provider, tool, arguments)
-            if opening and await asyncio.to_thread(front) != work:
-                raise RuntimeError("Opening copy could not be verified")
+            if not result.get("isError"):
+                expected = None if closing else work
+                if await asyncio.to_thread(front) != expected:
+                    audit("unverified")
+                    raise RuntimeError("Cannot verify the active document after operation")
             await asyncio.to_thread(verify_session, str(work))
             audit("error" if result.get("isError") else "returned")
             return result

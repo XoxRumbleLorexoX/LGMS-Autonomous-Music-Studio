@@ -2,6 +2,7 @@
 import asyncio
 import json
 import sys
+import shutil
 import zipfile
 from pathlib import Path
 
@@ -21,6 +22,10 @@ def package(folder):
     import os
     server["env"] = {"PATH": os.pathsep.join(dict.fromkeys([str(Path(sys.executable).parent),
                      "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]))}
+    paths = [str(Path(shutil.which(exe)).parent) for exe in ("node","ffmpeg") if shutil.which(exe)]
+    server["env"]["PATH"] = os.pathsep.join(paths+[server["env"]["PATH"]])
+    if os.environ.get("LGMS_AUDIO_ROOT"):
+        server["env"]["LGMS_AUDIO_ROOT"] = str(Path(os.environ["LGMS_AUDIO_ROOT"]).expanduser().resolve(strict=True))
     archive = folder / (name + ".zip")
     if archive.is_symlink():
         raise ValueError("Refusing plugin symlink")

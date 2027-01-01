@@ -37,23 +37,23 @@
   {
     "group": "Project",
     "name": "Save as",
-    "status": "pending",
-    "route": "-",
-    "scope": ""
+    "status": "tested",
+    "route": "save_version",
+    "scope": "saved package only"
   },
   {
     "group": "Project",
     "name": "Close",
-    "status": "pending",
-    "route": "-",
-    "scope": ""
+    "status": "Mac untested",
+    "route": "visualfart:gb_close_project",
+    "scope": "save on close, discard prohibited"
   },
   {
     "group": "Project",
     "name": "List projects",
-    "status": "implemented",
+    "status": "tested",
     "route": "list_projects",
-    "scope": ""
+    "scope": "top-level folders"
   },
   {
     "group": "Project",
@@ -142,9 +142,9 @@
   {
     "group": "Tracks",
     "name": "List tracks",
-    "status": "Mac untested",
-    "route": "visualfart:gb_list_tracks",
-    "scope": ""
+    "status": "partial",
+    "route": "inspect_project",
+    "scope": "saved binary metadata tested on synthetic packages, live track list untested"
   },
   {
     "group": "Tracks",
@@ -198,9 +198,9 @@
   {
     "group": "Tracks",
     "name": "Rename",
-    "status": "pending",
-    "route": "-",
-    "scope": ""
+    "status": "Mac untested",
+    "route": "extao15:garageband_set_track",
+    "scope": "rename by index in copy-enabled profile"
   },
   {
     "group": "Tracks",
@@ -324,23 +324,23 @@
   {
     "group": "Arrangement",
     "name": "Key",
-    "status": "pending",
-    "route": "-",
-    "scope": ""
+    "status": "tested",
+    "route": "arrange_score",
+    "scope": "MIDI key signature only, live LCD untested"
   },
   {
     "group": "Arrangement",
     "name": "Time signature",
-    "status": "pending",
-    "route": "-",
-    "scope": ""
+    "status": "tested",
+    "route": "arrange_score",
+    "scope": "MIDI meter only, live LCD untested"
   },
   {
     "group": "Arrangement",
     "name": "Section planning",
-    "status": "pending",
-    "route": "-",
-    "scope": ""
+    "status": "tested",
+    "route": "plan_sections",
+    "scope": "timed markers, section clips and repeats"
   },
   {
     "group": "Arrangement",
@@ -387,16 +387,16 @@
   {
     "group": "Sound",
     "name": "AudioUnit discovery",
-    "status": "pending",
-    "route": "-",
-    "scope": ""
+    "status": "partial",
+    "route": "sound_inventory",
+    "scope": "component files, fixture only"
   },
   {
     "group": "Sound",
     "name": "Preset discovery",
-    "status": "pending",
-    "route": "-",
-    "scope": ""
+    "status": "partial",
+    "route": "sound_inventory",
+    "scope": "aupreset filenames, fixture only"
   },
   {
     "group": "Sound",
@@ -415,9 +415,9 @@
   {
     "group": "Sound",
     "name": "Layer instruments",
-    "status": "partial",
-    "route": "extao15:garageband_score_spec_to_midi",
-    "scope": "multitrack score"
+    "status": "tested",
+    "route": "arrange_score",
+    "scope": "multitrack MIDI"
   },
   {
     "group": "Mix",
@@ -758,15 +758,15 @@
   {
     "group": "Advanced",
     "name": "Logic adapter",
-    "status": "pending",
-    "route": "-",
-    "scope": ""
+    "status": "partial",
+    "route": "inspect_project",
+    "scope": "read-only Logic-compatible package metadata, synthetic fixture"
   },
   {
     "group": "Advanced",
     "name": "REAPER adapter",
-    "status": "pending",
-    "route": "-",
-    "scope": ""
+    "status": "partial",
+    "route": "inspect_reaper",
+    "scope": "read-only RPP track count, items and tempo, synthetic fixture"
   }
 ]

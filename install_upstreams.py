@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 INSPECT = "gb_launch gb_check_permissions gb_list_tracks gb_get_tempo gb_list_smart_controls"
-EDITS = """gb_open_project gb_save_project gb_play gb_stop gb_go_to_beginning gb_set_playhead
+EDITS = """gb_open_project gb_close_project gb_save_project gb_play gb_stop gb_go_to_beginning gb_set_playhead
 gb_toggle_cycle gb_toggle_metronome gb_toggle_count_in gb_undo gb_redo gb_select_track
 gb_add_software_instrument_track gb_add_track gb_mute_selected_track gb_solo_selected_track
 gb_play_note gb_play_chord gb_play_sequence gb_record_sequence gb_import_midi gb_record_imported gb_play_imported gb_imported_events gb_pitch_bend gb_send_cc
@@ -59,6 +59,11 @@ def main():
         candidate = build(name, node, npm, opts.edit_copies)
         # Keep progress if a later optional provider cannot build.
         existing[name] = candidate
+        if opts.edit_copies and name == "visualfart" and "extao15" not in existing:
+            from federation import providers
+            bridge = providers()["extao15"]
+            bridge["allowed_tools"].extend(["garageband_set_track", "garageband_set_project_settings"])
+            existing["extao15"] = bridge
         temp = dest.with_suffix(".json.tmp")
         with temp.open("x") as f:
             json.dump(existing, f, indent=2)

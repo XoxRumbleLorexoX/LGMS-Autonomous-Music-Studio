@@ -49,7 +49,10 @@ def snapshot(project: str) -> dict:
     if any(p.suffix.lower() == ".band" for p in src.parents):
         raise ValueError("Nested package")
     before = fingerprint(src)
-    directory = local("LGMS-Sessions") / uuid.uuid4().hex
+    sessions = local() / "LGMS-Sessions"
+    if sessions.is_symlink() or any(p.suffix.lower() in (".band", ".logicx") for p in sessions.parents):
+        raise ValueError("Invalid session location")
+    directory = sessions / uuid.uuid4().hex
     if directory.is_relative_to(src):
         raise ValueError("Invalid session directory")
     directory.mkdir(mode=0o700, parents=True)
@@ -88,3 +91,57 @@ def front():
     if path and not Path(path).is_absolute():
         raise ValueError("Cannot verify active POSIX project path")
     return Path(path).resolve() if path else None
+
+
+def save_version(working: str, name: str) -> dict:
+    """Copy the saved working package to a new named version. Save and close in GarageBand first."""
+    if (not name.strip() or name.startswith(".") or len(name) > 96
+            or any(c in "/\\:" or not c.isprintable() for c in name)):
+        raise ValueError("Choose a simple version name without a path")
+    work = local(working)
+    verify_session(str(work))
+    before = fingerprint(work)
+    destination = work.parent / (name + ".band")
+    # copytree creates its destination exclusively. Never replace another version.
+    shutil.copytree(work, destination, symlinks=True)
+    if fingerprint(destination) != before or fingerprint(work) != before:
+        raise ValueError("Working copy changed during save, check version before use")
+    verify_session(str(work))
+    return {"version": str(destination), "sha256": before}
+
+
+def inspect_reaper(project: str) -> dict:
+    """Read basic REAPER RPP text metadata without following media references."""
+    import shlex
+    path = media(project)
+    if path.suffix.lower() != ".rpp" or not path.is_file() or path.stat().st_size > 16*1024*1024:
+        raise ValueError("Choose a local text RPP project up to 16 MB")
+    stack = []
+    tracks = items = roots = 0
+    tempo = None
+    with path.open(encoding="utf-8-sig") as stream:
+        for raw in stream:
+            line = raw.strip()
+            if not line:
+                continue
+            key = line.split(maxsplit=1)[0]
+            if key.startswith("<"):
+                if not stack and key != "<REAPER_PROJECT":
+                    raise ValueError("Missing project header")
+                roots += not stack
+                tracks += key == "<TRACK" and len(stack) == 1
+                items += key == "<ITEM" and stack[-1:] == ["<TRACK"]
+                stack.append(key)
+            elif line == ">":
+                if not stack:
+                    raise ValueError("Unexpected closing tag")
+                stack.pop()
+            elif not stack:
+                raise ValueError("Expected project header")
+            elif key == "TEMPO" and len(stack) == 1:
+                tempo = float(shlex.split(line)[1])
+                if not 0 < tempo < 10000:
+                    raise ValueError("Invalid tempo")
+    if stack or roots != 1:
+        raise ValueError("Incomplete project")
+    return {"tracks": tracks, "items": items, "bpm": tempo}
