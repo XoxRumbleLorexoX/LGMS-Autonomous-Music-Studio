@@ -99,7 +99,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 93 | Workflow | Export AIFF | tested | render_audio  |
 | 94 | Workflow | Export M4A | tested | render_audio  |
 | 95 | Workflow | Compare versions | tested | compare_versions  |
-| 96 | Workflow | Audit log | partial | invoke_tool action attempts only |
+| 96 | Workflow | Audit log | partial | invoke_tool / review_status action attempts and SQLite review stage history |
 | 97 | Workflow | Provider discovery | tested | studio_catalogue  |
 | 98 | Workflow | Namespaced tools | tested | run_route  |
 | 99 | Workflow | Approval gate | partial | invoke_tool local allowlist |
@@ -110,7 +110,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 104 | Advanced | Quantisation | tested | arrange_notes  |
 | 105 | Advanced | Mastering | partial | master_bounce / export_master AIFF and WAV level mastering tested, live GarageBand export untested |
 | 106 | Advanced | Iterative refinement | partial | master_bounce measured loudness retries and final checks, no artistic judgement |
-| 107 | Advanced | Render queue | partial | render_queue synchronous queue |
+| 107 | Advanced | Render queue | partial | enqueue_review / render_queue detached audio review worker tested on Linux, live DAW jobs excluded |
 | 108 | Advanced | Project snapshots | tested | snapshot / compare_session verified copies and saved metadata changes on synthetic packages |
 | 109 | Advanced | Logic adapter | partial | inspect_project read-only Logic-compatible package metadata, synthetic fixture |
 | 110 | Advanced | REAPER adapter | partial | inspect_reaper read-only RPP track count, items and tempo, synthetic fixture |

@@ -15,6 +15,8 @@ from bounce import master_bounce
 from loops import export_loop
 from release import release_check
 from review import audition
+from jobs import (enqueue_review, review_status, control_review, stop_reviews,
+                  studio_preferences, save_preference, review_decision)
 from mix_check import checked_mix, checked_track
 from connectivity import permission_status, window_probe
 from inspection import inspect_project, sound_inventory
@@ -36,6 +38,9 @@ mcp.tool()(master_bounce)
 mcp.tool()(export_loop)
 mcp.tool()(release_check)
 mcp.tool()(audition)
+for action in (enqueue_review, review_status, control_review, stop_reviews,
+               studio_preferences, save_preference, review_decision):
+    mcp.tool()(action)
 mcp.tool()(save_version)
 mcp.tool()(inspect_reaper)
 mcp.tool()(inspect_project)

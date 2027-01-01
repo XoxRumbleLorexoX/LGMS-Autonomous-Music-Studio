@@ -7,3 +7,5 @@ The bundled Python bridge starts on demand. The optional macOS installer builds 
 The working copy guard applies to commands routed through studio.py. Do not expose the underlying servers separately or give them private recordings. Tool results can include metadata such as file paths and track names. Keep the generated ZIP private.
 
 See the [production agent goal and release checks](PRODUCTION_GOAL.md) for the target workflow, remaining gaps and the current release_check tool.
+
+For owner-started background processing of WAV and AIFF exports, see [the local queue and stop controls](SETUP.md#unattended-local-audio-reviews).

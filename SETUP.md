@@ -136,3 +136,24 @@ Use a disposable working copy. Save it before any track operation. Stop playback
 * Read track names with yuta:set_mix using an empty tracks array. Use run_route with yuta:duplicate_track_settings, working and arguments such as `{"track":1,"name":"Piano"}` matching the current one-based index and exact name. This requests the English New Track With Duplicate Settings menu item. Musical regions are excluded. The checks verify one new row immediately below the source, matching volume and pan, and unchanged surrounding rows. Instrument and plug-in state are unverified.
 * yuta:delete_track is excluded from every default profile. Only use it for explicit removal requests with that tool independently allowed locally. It requires set_mix, one saved project matching the working copy, a unique exact track name and at least two tracks. Unsupported modified-status queries block deletion. The upstream helper can accept the GarageBand delete dialog. Keep it disabled unless you want that behaviour.
 * A failed call may have changed the working copy. Inspect its mixer and checkpoint before further edits. Neither operation retries or saves automatically. These are simulated checks on Linux. Swift compilation and live UI behaviour await macOS.
+
+## Unattended local audio reviews
+
+Start the worker deliberately from the installed folder. Keep LGMS_AUDIO_ROOT the same in Terminal and the Desktop plugin. The default is the current user's Music folder. Choose a private, non-synced local volume for the root and the queue. After reviewing the code, run
+
+```bash
+source ./mac-env.sh &&
+.venv/bin/python jobs.py --background
+```
+
+The worker polls for authorised WAV and AIFF reviews. It runs separately from ChatGPT until stopped, logout or shutdown. It is not installed at login. After restarting the Mac, rerun the command. Use --watch instead to run in the foreground or --once for one queued job. Only one worker can hold a queue lock. The lock indicates a process owns the queue, not that a particular job succeeded.
+
+1. In Desktop ask LGMS to call enqueue_review with the local exported audio path and optional target_lufs. The tool fingerprints the file. An identical active request returns its existing job ID. Queueing an export does not allow project edits, recording or publishing.
+2. Use review_status without arguments to see the last 25 jobs and worker lock. Pass job to inspect one job's history and output location. A queue state of complete means the manifest and output hashes verified. Inspect detail for pass, review or fail. No listening approval is implied.
+3. Use control_review with job and action pause, resume or cancel. Pause waits for the next processing stage and can take a full render. An already finishing job may complete first. Cancellation can leave partial files in the job directory. Inspect those before starting another job.
+4. Use stop_reviews or `.venv/bin/python jobs.py --stop` to stop this queue. This requests interruption of the active render process group, pauses queued jobs and blocks new submissions. It does not control live GarageBand actions or independent synchronous calls. Check `.venv/bin/python jobs.py --status` until worker_locked is false. Only the local command `.venv/bin/python jobs.py --reset-stop` clears the latch. Restart the worker and explicitly resume wanted queued jobs.
+5. After interruption, a worker checks the input hash, target, report and four audio digests. Complete outputs are reconciled. Other active jobs are marked interrupted and need inspection. Partial renders are not silently repeated. Only transient source read errors receive up to two retries.
+
+The SQLite queue resides under ~/Library/Application Support/LGMS/Queues in a directory keyed by audio root. It includes paths, job states and optional listening notes. Keep this folder private. The render directory is created beside the input. The worker never requests microphone or GarageBand access. Review storage requires space for several copies.
+
+Use save_preference for an explicitly stated style, instruments, avoid or target_lufs value. Empty clears that key. Only the loudness preference is automatically applied to new jobs without an explicit target. studio_preferences returns these values to the calling client. Use review_decision with a completed job, prefer_A, prefer_B or reject_both and a short reason. The choice remains in the local job history. It does not train a model or grant publication permission.

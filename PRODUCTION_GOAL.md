@@ -38,7 +38,7 @@ Prove on a disposable project that an approved job completes from one instructio
 
 ## Permission and runtime status
 
-LGMS has a local provider allowlist and verified-copy checks. ChatGPT may offer Always allow or Allow all tools for an eligible connection. Availability for this local plugin is unverified. These controls are separate from macOS Accessibility and Automation. Check [OpenAI's app permissions guide](https://help.openai.com/en/articles/20001495-managing-app-permissions-in-chatgpt). The studio runs over stdio. A persistent worker, automatic restart, complete journal recovery and unattended live editing have not been verified. No permission changes are made by this document.
+LGMS has a local provider allowlist and verified-copy checks. ChatGPT may offer Always allow or Allow all tools for an eligible connection. Availability for this local plugin is unverified. These controls are separate from macOS Accessibility and Automation. Check [OpenAI's app permissions guide](https://help.openai.com/en/articles/20001495-managing-app-permissions-in-chatgpt). The studio runs over stdio. A separate opt-in worker queues local audio reviews, with stage history, digest reconciliation and listening decisions. See [worker controls](SETUP.md#unattended-local-audio-reviews). Login restart, partial-render continuation and unattended live editing remain unverified. No permission changes are made by this document.
 
 ## Current implementation and priorities
 

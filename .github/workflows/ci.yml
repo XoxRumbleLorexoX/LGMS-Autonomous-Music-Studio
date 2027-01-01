@@ -27,6 +27,9 @@ jobs:
           for file in install-macos.sh check-mac.sh mac-env.sh; do bash -n "$file"; done
           node test_export_poll.mjs
           python -m unittest discover -v
+      - name: Exercise detached local worker
+        if: runner.os == 'Linux'
+        run: python smoke_worker.py
       - name: Build bundled macOS servers and check tool discovery only
         if: runner.os == 'macOS'
         run: |

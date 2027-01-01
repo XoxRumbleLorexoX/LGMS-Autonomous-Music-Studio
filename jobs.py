@@ -1,0 +1,449 @@
+"""Persistent local review queue. Only the owner-started worker processes jobs."""
+
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+import shutil
+import signal
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from contextlib import contextmanager
+from pathlib import Path
+
+from bounce import digest, inspect_audio
+from projects import media
+
+
+def state_dir():
+    audio_root = (
+        Path(os.environ.get("LGMS_AUDIO_ROOT", "~/Music")).expanduser().resolve()
+    )
+    key = hashlib.sha256(os.fsencode(audio_root)).hexdigest()[:24]
+    root = Path.home() / "Library/Application Support/LGMS/Queues" / key
+    root.mkdir(parents=True, mode=0o700, exist_ok=True)
+    return root
+
+
+@contextmanager
+def database():
+    db = sqlite3.connect(state_dir() / "reviews.sqlite", timeout=10)
+    db.row_factory = sqlite3.Row
+    try:
+        with db:
+            db.execute("""CREATE TABLE IF NOT EXISTS jobs(
+                id TEXT PRIMARY KEY, source TEXT, sha TEXT, target REAL, state TEXT,
+                stage TEXT, attempts INTEGER DEFAULT 0, detail TEXT DEFAULT '')""")
+            db.execute("""CREATE TABLE IF NOT EXISTS history(
+                job TEXT, at REAL, state TEXT, stage TEXT, detail TEXT)""")
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value INTEGER)"""
+            )
+            db.execute("""CREATE TABLE IF NOT EXISTS preferences(
+                key TEXT PRIMARY KEY, value TEXT, updated REAL)""")
+            db.execute("BEGIN IMMEDIATE")
+            yield db
+    finally:
+        db.close()
+
+
+def stopped(db):
+    return bool(
+        db.execute("SELECT 1 FROM settings WHERE key='stop' AND value=1").fetchone()
+    )
+
+
+def get(db, job):
+    row = db.execute("SELECT * FROM jobs WHERE id=?", (job,)).fetchone()
+    if row is None:
+        raise ValueError("Unknown job")
+    return row
+
+
+def mark(db, job, state, stage, detail=""):
+    db.execute(
+        "UPDATE jobs SET state=?,stage=?,detail=? WHERE id=?",
+        (state, stage, detail, job),
+    )
+    db.execute(
+        "INSERT INTO history VALUES(?,?,?,?,?)",
+        (job, time.time(), state, stage, detail),
+    )
+
+
+def folder(row):
+    return Path(row["source"]).parent / ("LGMS-Review-" + row["id"])
+
+
+def studio_preferences() -> dict:
+    """Return locally saved musical preferences for the current audio root."""
+    with database() as db:
+        return {
+            r["key"]: json.loads(r["value"])
+            for r in db.execute("SELECT * FROM preferences")
+        }
+
+
+def save_preference(key: str, value: str) -> dict:
+    """Remember an explicit musical preference locally. Never changes permissions. Empty clears."""
+    if key not in {"instruments", "style", "avoid", "target_lufs"} or len(value) > 500:
+        raise ValueError(
+            "Use instruments, style, avoid or target_lufs, under 501 characters"
+        )
+    saved = value.strip()
+    if saved and key == "target_lufs":
+        saved = float(saved)
+        if not -30 <= saved <= -10:
+            raise ValueError("Target must be -30 to -10 LUFS")
+    with database() as db:
+        if saved:
+            db.execute(
+                "INSERT OR REPLACE INTO preferences VALUES(?,?,?)",
+                (key, json.dumps(saved), time.time()),
+            )
+        else:
+            db.execute("DELETE FROM preferences WHERE key=?", (key,))
+    return {"key": key, "stored": bool(saved)}
+
+
+def review_decision(job: str, decision: str, reason: str) -> dict:
+    """Log an explicit listening decision for a verified review. Does not permit release."""
+    if (
+        decision not in {"prefer_A", "prefer_B", "reject_both"}
+        or not 1 <= len(reason.strip()) <= 500
+    ):
+        raise ValueError("Choose prefer_A, prefer_B or reject_both with a short reason")
+    with database() as db:
+        row = get(db, job)
+    if row["state"] != "complete":
+        raise ValueError("Review must be complete")
+    verify_output(row)
+    with database() as db:
+        db.execute(
+            "INSERT INTO history VALUES(?,?,?,?,?)",
+            (job, time.time(), "listening", decision, reason.strip()),
+        )
+    return {"job": job, "decision": decision, "release_approved": False}
+
+
+def enqueue_review(source: str, target_lufs: float | None = None) -> dict:
+    """Queue one local PCM WAV or AIFF for an owner-started worker. No recording or DAW actions."""
+    if target_lufs is None:
+        target_lufs = studio_preferences().get("target_lufs", -16)
+    path = media(source)
+    if not -30 <= target_lufs <= -10:
+        raise ValueError("Invalid target")
+    inspect_audio(path)
+    sha = digest(path)
+    with database() as db:
+        if stopped(db):
+            raise ValueError("Worker stopped locally")
+        existing = db.execute(
+            """SELECT id FROM jobs WHERE source=? AND sha=? AND target=?
+            AND state IN ('queued','running','paused','pausing','cancelling')""",
+            (str(path), sha, target_lufs),
+        ).fetchone()
+        if existing:
+            return {"job": existing[0], "existing": True}
+        job = uuid.uuid4().hex
+        db.execute(
+            "INSERT INTO jobs(id,source,sha,target) VALUES(?,?,?,?)",
+            (job, str(path), sha, target_lufs),
+        )
+        mark(db, job, "queued", "pending")
+        return {"job": job, "existing": False}
+
+
+def worker_locked():
+    with (state_dir() / "worker.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        return False
+
+
+def review_status(job: str = "") -> dict:
+    """List the latest 25 jobs or retrieve one job's local history and output location."""
+    with database() as db:
+        if not job:
+            return {
+                "emergency_stop": stopped(db),
+                "worker_locked": worker_locked(),
+                "jobs": [
+                    dict(r)
+                    for r in db.execute(
+                        "SELECT id,state,stage,attempts FROM jobs ORDER BY rowid DESC LIMIT 25"
+                    )
+                ],
+            }
+        row = get(db, job)
+        result = {
+            k: row[k] for k in ("id", "state", "stage", "target", "attempts", "detail")
+        }
+        result["history"] = [
+            dict(r)
+            for r in db.execute(
+                "SELECT at,state,stage,detail FROM history WHERE job=? ORDER BY rowid",
+                (job,),
+            )
+        ]
+        if row["attempts"]:
+            result["folder"] = str(folder(row))
+        return result
+
+
+def control_review(job: str, action: str) -> dict:
+    """Pause or resume at stage boundaries, or cancel an active or queued audio review."""
+    with database() as db:
+        row = get(db, job)
+        state = row["state"]
+        if action == "pause" and state in ("queued", "running"):
+            new = "paused" if state == "queued" else "pausing"
+        elif action == "resume" and state in ("paused", "pausing") and not stopped(db):
+            new = "queued" if row["stage"] == "pending" else "running"
+        elif action == "cancel" and state in ("queued", "paused", "running", "pausing"):
+            new = "cancelled" if row["stage"] == "pending" else "cancelling"
+        else:
+            raise ValueError("Invalid transition or local stop is active")
+        mark(db, job, new, row["stage"])
+        return {"job": job, "state": new}
+
+
+def stop_reviews() -> dict:
+    """Latch a stop for this queue. Active processing is interrupted by the worker. Reset locally only."""
+    with database() as db:
+        db.execute("INSERT OR REPLACE INTO settings VALUES('stop',1)")
+        for row in db.execute(
+            "SELECT * FROM jobs WHERE state IN ('queued','running','pausing','paused')"
+        ).fetchall():
+            new = "paused" if row["stage"] == "pending" else "cancelling"
+            mark(db, row["id"], new, row["stage"])
+    return {"emergency_stop": True}
+
+
+def check_source(row):
+    src = media(row["source"])
+    if str(src) != row["source"] or digest(src) != row["sha"]:
+        raise ValueError("Input changed")
+
+
+def verify_output(row):
+    check_source(row)
+    root = folder(row)
+    if root.resolve() != root or not root.is_dir():
+        raise ValueError("Missing output")
+    path = root / "Review.json"
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 2_000_000:
+        raise ValueError("Missing manifest")
+    report = json.loads(path.read_text())
+    if (
+        report["input_sha256"] != row["sha"]
+        or report["target_lufs"] != row["target"]
+        or report["technical_status"] not in ("pass", "review", "fail")
+    ):
+        raise ValueError("Mismatched manifest")
+    for name, sha in (
+        ("Premaster", report["source_sha256"]),
+        ("Candidate", report["candidate_sha256"]),
+        ("A", report["previews"]["A"]["sha256"]),
+        ("B", report["previews"]["B"]["sha256"]),
+    ):
+        p = root / (name + ".wav")
+        if p.is_symlink() or not p.is_file() or digest(p) != sha:
+            raise ValueError("Output changed")
+    return report["technical_status"]
+
+
+def monitor_parent(pid):
+    # An interrupted worker must not leave a paused renderer holding the queue lock.
+    while os.getppid() == pid:
+        time.sleep(0.5)
+    os.killpg(os.getpid(), signal.SIGTERM)
+
+
+def child(job, parent):
+    if os.getpgrp() != os.getpid() or parent is None or parent != os.getppid():
+        raise RuntimeError("Use --once or --watch to run the queue")
+    threading.Thread(target=monitor_parent, args=(parent,), daemon=True).start()
+    from review import _audition
+
+    def checkpoint(stage):
+        while True:
+            with database() as db:
+                row = get(db, job)
+                if stopped(db) or row["state"] not in ("running", "paused", "pausing"):
+                    raise RuntimeError("Stopped")
+                if row["state"] == "running":
+                    mark(db, job, "running", stage)
+                    break
+                if row["state"] == "pausing":
+                    mark(db, job, "paused", stage)
+            time.sleep(0.25)
+        check_source(row)
+
+    with database() as db:
+        row = get(db, job)
+    checkpoint("decode")
+    _audition(row["source"], row["target"], folder(row), checkpoint)
+
+
+def finish(job, recovery=False):
+    with database() as db:
+        row = get(db, job)
+    try:
+        detail = verify_output(row)
+        state = "complete"
+    except (OSError, ValueError, KeyError, TypeError):
+        state = "interrupted" if recovery else "failed"
+        detail = "No verified manifest. Inspect local files before a new job."
+    with database() as db:
+        current = get(db, job)
+        if current["state"] == "cancelling" or stopped(db):
+            state, detail = "cancelled", "Check for partial output"
+        mark(db, job, state, current["stage"], detail)
+
+
+def recover():
+    with database() as db:
+        rows = db.execute("""SELECT * FROM jobs WHERE stage!='pending'
+            AND state IN ('running','paused','pausing','cancelling')""").fetchall()
+    for row in rows:
+        finish(row["id"], True)
+
+
+def terminate(proc):
+    if proc.poll() is None:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+        except ProcessLookupError:
+            pass
+
+
+def run_one(lock):
+    with database() as db:
+        row = db.execute(
+            "SELECT * FROM jobs WHERE state='queued' ORDER BY rowid LIMIT 1"
+        ).fetchone()
+        if stopped(db) or not row:
+            return False
+        job = row["id"]
+        mark(db, job, "running", "preflight")
+        db.execute("UPDATE jobs SET attempts=attempts+1 WHERE id=?", (job,))
+    try:
+        for attempt in range(3):
+            try:
+                check_source(row)
+                break
+            except OSError:
+                if attempt == 2:
+                    raise
+                time.sleep(0.25 * (attempt + 1))
+        if not all(shutil.which(t) for t in ("ffmpeg", "ffprobe")):
+            raise RuntimeError("Missing FFmpeg or FFprobe")
+        proc = subprocess.Popen(
+            [
+                sys.executable,
+                str(Path(__file__).resolve()),
+                "--child",
+                job,
+                "--parent",
+                str(os.getpid()),
+            ],
+            start_new_session=True,
+            pass_fds=(lock.fileno(),),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            while proc.poll() is None:
+                with database() as db:
+                    cancel = stopped(db) or get(db, job)["state"] == "cancelling"
+                if cancel:
+                    break
+                time.sleep(0.25)
+        finally:
+            terminate(proc)
+    except (ValueError, OSError, RuntimeError) as exc:
+        with database() as db:
+            current = get(db, job)
+            status = "cancelled" if current["state"] == "cancelling" else "failed"
+            mark(
+                db,
+                job,
+                status,
+                current["stage"],
+                "Preflight or worker error: " + type(exc).__name__,
+            )
+        return True
+    finish(job)
+    return True
+
+
+def worker(watch=False):
+    with (state_dir() / "worker.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        recover()
+        while True:
+            ran = run_one(lock)
+            if not watch:
+                return ran
+            if not ran:
+                with database() as db:
+                    if stopped(db):
+                        return
+                time.sleep(2)
+
+
+def background():
+    with database() as db:
+        if stopped(db) or worker_locked():
+            raise SystemExit("Check --status for active worker or emergency stop")
+    proc = subprocess.Popen(
+        [sys.executable, str(Path(__file__).resolve()), "--watch"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    for _ in range(300):
+        if proc.poll() is not None:
+            raise SystemExit("Worker exited. Run --watch for details")
+        if worker_locked():
+            print("Worker lock acquired. Use --status to monitor and --stop to halt.")
+            return
+        time.sleep(0.1)
+    raise SystemExit("Startup unconfirmed. Check --status before retrying")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    mode = parser.add_mutually_exclusive_group(required=True)
+    for name in ("watch", "once", "stop", "reset-stop", "status", "background"):
+        mode.add_argument("--" + name, action="store_true")
+    mode.add_argument("--child", help=argparse.SUPPRESS)
+    parser.add_argument("--parent", type=int, help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if args.child:
+        child(args.child, args.parent)
+    elif args.background:
+        background()
+    elif args.stop:
+        print(stop_reviews())
+    elif args.reset_stop:
+        with database() as db:
+            db.execute("DELETE FROM settings WHERE key='stop'")
+    elif args.status:
+        print(json.dumps(review_status(), indent=2))
+    else:
+        worker(args.watch)

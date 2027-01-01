@@ -12,6 +12,10 @@ from release import release_check
 
 def audition(source: str, target_lufs: float = -16) -> dict:
     """Create private premaster, candidate, gain-matched listening WAVs and QA from one PCM WAV or AIFF."""
+    return _audition(source,target_lufs,None,lambda stage: None)
+
+
+def _audition(source, target_lufs, destination, checkpoint):
     src = media(source)
     if not -30 <= target_lufs <= -10:
         raise ValueError("Choose -30 to -10 LUFS")
@@ -19,17 +23,24 @@ def audition(source: str, target_lufs: float = -16) -> dict:
     if shutil.disk_usage(src.parent).free < spec["frames"]*spec["channels"]*3*9:
         raise ValueError("Insufficient space for review")
     original = digest(src)
-    folder = Path(tempfile.mkdtemp(prefix="LGMS-Review-", dir=src.parent))
+    if destination is None:
+        folder = Path(tempfile.mkdtemp(prefix="LGMS-Review-", dir=src.parent))
+    else:
+        folder = destination
+        folder.mkdir(mode=0o700)
     try:
         a, b = folder/"Premaster.wav", folder/"Candidate.wav"
         standard_pcm(src, a, spec)
+        checkpoint("master")
         master = master_bounce(str(a), str(b), target_lufs)
+        checkpoint("quality")
         report = release_check(str(a), str(b), target_lufs)
         meters = [report["source"],report["candidate"]]
         target = min(m["lufs"] - max(0, m["dbtp"]+1.2) for m in meters)
         previews = {}
         with tempfile.TemporaryDirectory(dir=folder) as tmp:
             for label, path, stats in zip(("A","B"),(a,b),meters):
+                checkpoint("preview_"+label)
                 output = folder/(label+".wav")
                 raw = Path(tmp)/(label+".wav")
                 gain = target-stats["lufs"]
@@ -43,6 +54,7 @@ def audition(source: str, target_lufs: float = -16) -> dict:
             raise ValueError("Preview loudness mismatch")
         if original != digest(src) or digest(a) != report["source_sha256"] or digest(b) != report["candidate_sha256"]:
             raise ValueError("Review inputs changed")
+        checkpoint("manifest")
         report.update(input_sha256=original, previews=previews, passes=master["passes"])
         with (folder/"Review.json").open("x") as f:
             json.dump(report, f, indent=2, allow_nan=False)
@@ -50,5 +62,6 @@ def audition(source: str, target_lufs: float = -16) -> dict:
                 "failures":report["failures"], "review":report["review"],
                 "previews":previews,"release_approved":False}
     except BaseException:
-        shutil.rmtree(folder, ignore_errors=True)
+        if destination is None:
+            shutil.rmtree(folder, ignore_errors=True)
         raise

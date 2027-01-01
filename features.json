@@ -668,8 +668,8 @@
     "group": "Workflow",
     "name": "Audit log",
     "status": "partial",
-    "route": "invoke_tool",
-    "scope": "action attempts only"
+    "route": "invoke_tool / review_status",
+    "scope": "action attempts and SQLite review stage history"
   },
   {
     "group": "Workflow",
@@ -745,8 +745,8 @@
     "group": "Advanced",
     "name": "Render queue",
     "status": "partial",
-    "route": "render_queue",
-    "scope": "synchronous queue"
+    "route": "enqueue_review / render_queue",
+    "scope": "detached audio review worker tested on Linux, live DAW jobs excluded"
   },
   {
     "group": "Advanced",
