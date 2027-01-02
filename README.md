@@ -49,6 +49,7 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 
 | You have | Start with | What LGMS can do |
 | --- | --- | --- |
+| A production folder you’ve moved or backed up | [`verify_delivery`](SETUP.md#verify-an-audio-delivery) | Check the audio, previews, report and input copies against a saved receipt. Find the retained mix even when a revision was rejected. |
 | A finished stereo bounce | [`audition`](SETUP.md#export-and-master-a-copy) | Measure loudness and true peak, render a candidate, check for regressions and keep the premaster available. |
 | A mix with abrupt transitions | [`transition_map`](SETUP.md#find-transitions-and-quiet-gaps) | Find sustained changes in level or frequency balance and locate internal quiet gaps on the timeline. |
 | A sudden jump in volume | [`transition_preview`](SETUP.md#audition-a-smoother-level-transition) | Hear a short gain adjustment on a separate copy and compare the level change before and after. |

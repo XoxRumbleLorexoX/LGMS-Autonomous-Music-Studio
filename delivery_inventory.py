@@ -1,0 +1,220 @@
+"""Portable, local audio inventory. Only inspect known outputs inside a delivery."""
+
+import hashlib
+import json
+import shutil
+import wave
+from pathlib import Path
+
+from bounce import digest
+from input_copies import ROLES
+from playback import PROFILES
+from projects import media
+
+
+def _file(root, name):
+    path = root / name
+    if path.resolve() != path or not path.is_file() or path.stat().st_nlink != 1:
+        raise ValueError("Missing or linked delivery file: " + name)
+    return path
+
+
+def _json(root, name):
+    path = _file(root, name)
+    if path.stat().st_size > 2_000_000:
+        raise ValueError("Oversized delivery record")
+    return json.loads(path.read_text())
+
+
+def _pair(items, prefix, levels):
+    for label in "AB":
+        items[prefix + label + ".wav"] = levels[label]["sha256"]
+
+
+def _review_files(review):
+    items = {
+        "Premaster.wav": review["source_sha256"],
+        "Candidate.wav": review["candidate_sha256"],
+    }
+    _pair(items, "", review["previews"])
+    if review.get("earlier_previews"):
+        items["Earlier.wav"] = review["trials"][0]["sha256"]
+        _pair(items, "Earlier", review["earlier_previews"])
+    return items
+
+
+def copy_review(folder, result):
+    """Keep external GarageBand audition files available after the pass folder moves."""
+    src = media(result["folder"])
+    dest = folder / "Review"
+    review = _json(src, "Review.json")
+    expected = _review_files(review)
+    expected["Review.json"] = digest(src / "Review.json")
+    if shutil.disk_usage(folder).free < sum(
+        _file(src, n).stat().st_size for n in expected
+    ):
+        raise ValueError("Insufficient space for a local review copy")
+    dest.mkdir(mode=0o700)
+    for name, sha in expected.items():
+        with _file(src, name).open("rb") as inp, (dest / name).open("xb") as out:
+            shutil.copyfileobj(inp, out)
+        if digest(dest / name) != sha:
+            raise ValueError("Review changed while copying")
+    return {**result, "folder": str(dest)}
+
+
+def _expected(report, review):
+    items = {
+        "Report.html": report["report_sha256"],
+        "Review/Review.json": report["review_sha256"],
+    }
+    for name, sha in _review_files(review).items():
+        items["Review/" + name] = sha
+    inputs = report["input_backups"]
+    if "source" not in inputs or set(inputs) - set(ROLES):
+        raise ValueError("Invalid delivery input roles")
+    for key, sha in inputs.items():
+        items["Inputs/" + key + ".wav"] = sha
+    names = {"Mono.wav", "Quiet.wav", "SmallSpeaker.wav"}
+    if "vocal" in inputs:
+        names.update(["Lead.wav", "Backing.wav", "VocalMix.wav"])
+    for name in names:
+        items[name] = report["checks"][name]
+    for name in PROFILES:
+        items["Playback/" + name + ".wav"] = report["playback"]["profiles"][name][
+            "sha256"
+        ]
+    if whole := report.get("whole_mix"):
+        original = "Baseline" if "baseline" in inputs else "Dry"
+        items["OriginalComparison/" + original + ".wav"] = whole["source_sha256"]
+        _pair(items, "OriginalComparison/", whole["previews"])
+    if guard := report.get("revision_check"):
+        items["Revision/Parent.wav"] = guard["comparison"]["source_sha256"]
+        _pair(items, "Revision/", guard["comparison"]["previews"])
+    ref = report.get("reference_comparison", {})
+    if ref.get("status") == "matched":
+        _pair(items, "ReferenceComparison/", ref["previews"])
+    for kind in ("Pitch", "Timing", "Transition"):
+        item = report.get(kind.lower() + "_preview")
+        if item and item["status"] == "preview":
+            prefix = kind + "/"
+            items[prefix + "Alternative.wav"] = item["alternative_sha256"]
+            _pair(items, prefix, item["previews"])
+            if item.get("context", {}).get("status") == "preview":
+                _pair(items, prefix + "Context/", item["context"]["previews"])
+    for kind in ("Hum", "Polarity"):
+        for role, item in report.get(kind.lower() + "_previews", {}).items():
+            if role not in ("source", "vocal"):
+                raise ValueError("Unexpected delivery stem")
+            if item["status"] != "preview":
+                continue
+            prefix = kind + "-" + role + "/"
+            items[prefix + "Alternative.wav"] = item["alternative_sha256"]
+            _pair(items, prefix, item["previews"])
+            if kind == "Polarity":
+                for label in ("MonoA", "MonoB"):
+                    items[prefix + label + ".wav"] = item["mono"][label]
+    return items
+
+
+def inventory(root, report):
+    review = _json(root, "Review/Review.json")
+    items = _expected(report, review)
+    retained = (
+        Path(report["retained"])
+        .relative_to(Path(report["review"]["folder"]).parent)
+        .as_posix()
+    )
+    selected = review["selected_file"]
+    if (
+        selected not in ("Candidate.wav", "Premaster.wav")
+        or retained
+        not in {
+            "Review/" + selected,
+            "OriginalComparison/Dry.wav",
+            "OriginalComparison/Baseline.wav",
+            "Revision/Parent.wav",
+        }
+        or items.get(retained) != report["playback"]["source_sha256"]
+        or report["release_approved"] is not False
+    ):
+        raise ValueError("Invalid retained delivery choice")
+    stems = ["Backing.wav", "Lead.wav"] if "vocal" in report["input_backups"] else []
+    if report.get("stem_files", []) != stems or report["technical_status"] not in (
+        "pass",
+        "review",
+        "fail",
+    ):
+        raise ValueError("Invalid delivery metadata")
+    files = {}
+    for name, sha in sorted(items.items()):
+        path = _file(root, name)
+        if digest(path) != sha:
+            raise ValueError("Delivery checksum mismatch: " + name)
+        info = {"sha256": sha, "bytes": path.stat().st_size}
+        if name.endswith(".wav"):
+            with wave.open(str(path), "rb") as audio:
+                info.update(
+                    rate=audio.getframerate(),
+                    channels=audio.getnchannels(),
+                    frames=audio.getnframes(),
+                    bits=8 * audio.getsampwidth(),
+                )
+                if not audio.getnframes():
+                    raise ValueError("Empty delivery audio")
+                audio.setpos(audio.getnframes() - 1)
+                if (
+                    len(audio.readframes(1))
+                    != audio.getnchannels() * audio.getsampwidth()
+                ):
+                    raise ValueError("Truncated delivery audio")
+        files[name] = info
+    candidate = (
+        retained == "Review/Candidate.wav" and report["technical_status"] == "pass"
+    )
+    return {
+        "version": 1,
+        "retained": retained,
+        "premaster": "Review/Premaster.wav",
+        "candidate": "Review/Candidate.wav" if candidate else None,
+        "technical_status": report["technical_status"],
+        "release_approved": False,
+        "stems": stems,
+        "alternatives": [n for n in files if n.endswith("/Alternative.wav")],
+        "backups": [n for n in files if n.startswith("Inputs/")],
+        "editable_project_included": False,
+        "files": files,
+    }
+
+
+def receipt(root, report):
+    manifest = _file(root, "Production.json")
+    raw = manifest.read_bytes()
+    if json.loads(raw) != json.loads(json.dumps(report, allow_nan=False)):
+        raise ValueError("Production manifest changed before receipt")
+    result = report["delivery"]
+    return {
+        "manifest": str(manifest),
+        "manifest_sha256": hashlib.sha256(raw).hexdigest(),
+        "verified_files": len(result["files"]),
+        "verified_bytes": sum(i["bytes"] for i in result["files"].values()),
+        **{k: v for k, v in result.items() if k != "files"},
+    }
+
+
+def verify_delivery(folder: str, expected_sha256: str = "") -> dict:
+    """Recheck a local production folder, including moved copies. Supply the saved Production.json SHA-256 for an independent manifest check. Never grants release approval."""
+    root = media(folder)
+    path = _file(root, "Production.json")
+    sha = digest(path)
+    if expected_sha256 and sha != expected_sha256:
+        raise ValueError("Production manifest changed")
+    report = _json(root, "Production.json")
+    if "delivery" not in report:
+        raise ValueError("This production predates the delivery inventory")
+    if inventory(root, report) != report["delivery"]:
+        raise ValueError("Delivery inventory changed")
+    result = receipt(root, report)
+    if result["manifest_sha256"] != sha:
+        raise ValueError("Production manifest changed during verification")
+    return {**result, "external_hash_checked": bool(expected_sha256)}

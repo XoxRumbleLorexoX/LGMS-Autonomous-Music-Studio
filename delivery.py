@@ -582,6 +582,10 @@ def write_report(folder, production, review):
             lines.append(
                 f"<p>{link(audio, role.title())} · SHA-256 <code>{escape(sha)}</code></p>"
             )
+    if "input_backups" in production:
+        lines.append(
+            "<h3>Verify the audio delivery</h3><p>Keep the whole production folder together. Production.json lists relative file paths, sizes, WAV formats and SHA-256 checksums. Save the manifest hash separately and use verify_delivery after copying. GarageBand packages stay in their separate session folder.</p>"
+        )
     lines.append("<details><summary>Processing history · UTC</summary><ol>")
     for entry in production["history"]:
         lines.append(

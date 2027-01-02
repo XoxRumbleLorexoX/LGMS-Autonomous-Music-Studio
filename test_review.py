@@ -61,6 +61,10 @@ class Review(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((Path(result["production"]["folder"])/"Production.json").is_file())
         self.assertTrue(result["session"]["verified"])
         directory = Path(result["audition"]["folder"])
+        local_review = Path(result["production"]["folder"]) / "Review"
+        self.assertNotEqual(local_review, directory)
+        for name in ("A.wav", "B.wav", "Review.json"):
+            self.assertEqual((local_review / name).read_bytes(), (directory / name).read_bytes())
         report = json.loads((directory/"Review.json").read_text())
         self.assertFalse(report["release_approved"])
         self.assertLessEqual(abs(report["previews"]["A"]["lufs"]-report["previews"]["B"]["lufs"]),.2)

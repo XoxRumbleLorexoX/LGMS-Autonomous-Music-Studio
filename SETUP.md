@@ -67,7 +67,7 @@ The updater refuses to overwrite ignored files such as local provider configurat
 
 If a check fails after the fast-forward, the new source remains in place. Keep Desktop closed, review the first failure and rerun the updater after correcting it. No automatic reset is performed. For a separate provider rebuild, review the bundled changes and use `source ./mac-env.sh && .venv/bin/python install_upstreams.py --reviewed --rebuild-visualfart --rebuild-yuta`. This runs npm scripts and may install missing providers. Existing approvals are retained.
 
-Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `drift_preview` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
+Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `verify_delivery` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
 
 If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
 
@@ -377,6 +377,18 @@ With an `alternative` result, keep the folder and **Drift.json** together.
 - **validation_after** lists measurements from the decoded pair. Every accepted residual must be at most 0.75 sample. This is a sampled check. An edit or dropout between windows can still go undetected.
 
 The tool leaves GarageBand and the existing mix unchanged. Check the start, middle and ending by ear before adopting a correction. Do not use incomplete folders without the final manifest.
+
+## Verify an audio delivery
+
+New production passes return a `delivery` receipt. For queued work use `review_result` after completion. Save the receipt’s `manifest_sha256` separately. Copy the entire production folder into another directory under your configured audio root. Keep the original until verification succeeds.
+
+> Run verify_delivery on “Copies/Pass-01” using the expected_sha256 from my saved receipt. Tell me which mix was retained, where to find the premaster and whether the technical checks passed.
+
+The tool checks the local `Production.json`, rebuilds the expected file list and checks each listed file’s SHA-256, size and WAV format where applicable. It works without reopening the original inputs. An omitted expected hash checks internal consistency only. A checksum is not a signature. Extra files outside the inventory are ignored. Older runs without an inventory still need their original review workflow.
+
+- Open `Report.html` for the production history. Follow `retained` in the receipt. A rejected `Review/Candidate.wav` may still exist for comparison. Technical checks never grant release approval.
+- Keep the separate GarageBand session, editable project and project backup. The inventory covers audio delivery only. A second copy on the same disk cannot protect against disk failure.
+- Keep the folder private. It includes input recordings and metadata with local paths. After moving it, use the relative paths in `delivery.files`. Moving a folder does not migrate the worker database or rebind old jobs.
 
 ## Recover production inputs
 

@@ -16,6 +16,7 @@ from scipy.io import wavfile
 from bounce import digest, inspect_audio, standard_pcm
 from critic import compare_sections
 from delivery import write_report
+from delivery_inventory import copy_review, inventory, receipt
 from diagnosis import diagnose
 from dynamics import deess
 from engineering import db, pcm
@@ -470,17 +471,21 @@ def _produce(
     else:
         stem_mix = paths[0]
     del mix
-    result = existing or _audition(str(stem_mix), target, folder / "Review", checkpoint)
+    result = (
+        copy_review(folder, existing)
+        if existing
+        else _audition(str(stem_mix), target, folder / "Review", checkpoint)
+    )
     if hashes != [digest(p) for p in originals.values()]:
         raise ValueError("An input changed. Discard this production pass")
     report["history"] = history
     if save_review:
         save_review(report, result)
     if existing:
-        manifest = json.loads((Path(existing["folder"]) / "Review.json").read_text())
+        manifest = json.loads((Path(result["folder"]) / "Review.json").read_text())
         if manifest["source_sha256"] != hashes[0] or manifest[
             "selected_sha256"
-        ] != digest(Path(existing["folder"]) / existing["selected_file"]):
+        ] != digest(Path(result["folder"]) / result["selected_file"]):
             raise ValueError("Existing review files changed")
     return finish_delivery(
         folder,
@@ -646,8 +651,11 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
     if digest(review_path) != review_hash:
         raise ValueError("Review changed during delivery")
     report["review_sha256"] = review_hash
+    if "input_backups" in report:
+        report["delivery"] = inventory(folder, report)
     publish_manifest(folder, report)
     return {
+        "delivery": receipt(folder, report) if "delivery" in report else None,
         "folder": str(folder),
         "report": str(folder / "Report.html"),
         "input_backups": report.get("input_backups"),

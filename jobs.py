@@ -236,6 +236,7 @@ def enqueue_production(
             "paths": paths,
             "whole_mix": "vocal" in paths,
             "report_version": 15,
+            "delivery_inventory": True,
             "hashes": {k: digest(Path(v)) for k, v in paths.items()},
             "target": float(target),
             "preferences": prefs,
@@ -256,6 +257,7 @@ def _enqueue_vocal_revision(row, alternative, origin):
     spec["paths"]["vocal"] = str(alternative)
     spec["hashes"]["vocal"] = origin["alternative_sha256"]
     spec["report_version"] = 15
+    spec["delivery_inventory"] = True
     spec["preferences"]["vocal_revision"] = origin
     for role, path in spec["paths"].items():
         if media(path) != Path(path) or digest(Path(path)) != spec["hashes"][role]:
@@ -306,6 +308,7 @@ def enqueue_revision(edited, baseline, final, initial, target, kind, evidence):
             "hashes": hashes,
             "whole_mix": True,
             "report_version": 3,
+            "delivery_inventory": True,
             "target": float(target),
             "preferences": studio_preferences(),
             kind: evidence,
@@ -830,6 +833,13 @@ def verify_output(row, details=None, *, verified_review=None):
         if details is not None:
             details["reference_comparison"] = production["reference_comparison"]
             details["reference_delta_db"] = production["reference_delta_db"]
+    if spec and (spec.get("delivery_inventory") or "delivery" in production):
+        from delivery_inventory import inventory, receipt
+
+        if production.get("delivery") != inventory(parent, production):
+            raise ValueError("Delivery inventory changed")
+        if details is not None:
+            details["delivery"] = receipt(parent, production)
     if verified_review is not None:
         verified_review.update(report)
     return status

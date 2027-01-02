@@ -668,8 +668,8 @@
     "group": "Workflow",
     "name": "Audit log",
     "status": "partial",
-    "route": "invoke_tool / review_status / acceptance_status",
-    "scope": "SQLite stage histories and opt-in evidence checks, live tests pending"
+    "route": "invoke_tool / review_status / acceptance_status / verify_delivery",
+    "scope": "SQLite stage histories, portable audio checksums and opt-in evidence checks, live tests pending"
   },
   {
     "group": "Workflow",

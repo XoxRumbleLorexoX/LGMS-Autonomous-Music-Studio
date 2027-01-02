@@ -105,6 +105,15 @@ class Production(unittest.TestCase):
                 "Backing.wav",
             },
         )
+        self.assertEqual(
+            set(data["delivery"]["files"]),
+            {
+                p.relative_to(folder).as_posix()
+                for p in folder.rglob("*")
+                if p.is_file() and p.name != "Production.json"
+            },
+        )
+        self.assertEqual(result["delivery"]["stems"], ["Backing.wav", "Lead.wav"])
         self.assertFalse(data["release_approved"])
         self.assertEqual(data["diagnosis"], result["diagnosis"])
         import re
@@ -178,6 +187,14 @@ class Production(unittest.TestCase):
         self.assertFalse(jobs.review_result(job)["release_approved"])
         root = Path(status["folder"])
         manifest = json.loads((root / "Production.json").read_text())
+        from delivery_inventory import verify_delivery
+
+        receipt = jobs.review_result(job)["delivery"]
+        self.assertTrue(
+            verify_delivery(str(root), receipt["manifest_sha256"])[
+                "external_hash_checked"
+            ]
+        )
         self.assertEqual(manifest["preferences"]["style"], "acoustic")
         self.assertIn("whole_mix", jobs.review_result(job))
         self.assertEqual(jobs.review_result(job)["diagnosis"], manifest["diagnosis"])
