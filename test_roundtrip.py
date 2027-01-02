@@ -117,6 +117,73 @@ class RoundTrip(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(studio.export_request_status("production-1")["completed"])
         self.assertEqual((self.src / "Data").read_text(), "original")
 
+    async def test_direct_sketch_interruption_and_moved_audio(self):
+        with (patch.object(studio, "inspect_project", return_value={}),
+              patch.object(studio, "project_sketch", side_effect=RuntimeError("sketch stopped")),
+              self.assertRaisesRegex(RuntimeError, "sketch stopped")):
+            await studio.project_production_pass(
+                "test.band", arrangement_key="C major", request_id="sketch-1"
+            )
+        retry = await studio.project_production_pass(
+            "test.band", arrangement_key="C major", request_id="sketch-1"
+        )
+        self.assertEqual(self.opens, 1)
+        self.assertEqual(retry["stage"], "audio_saved")
+        self.assertFalse(retry["completed"])
+        self.assertTrue(retry["evidence_intact"])
+        verified = studio.verify_delivery(export_request_id="sketch-1")
+        self.assertTrue(verified["export_hash_checked"])
+        self.assertFalse(verified["worker_hash_checked"])
+        with self.assertRaises(ValueError):
+            studio.verify_delivery(job="wrong", export_request_id="sketch-1")
+        folder = Path(verified["manifest"]).parent
+        archived = folder.rename(self.root / "archive")
+        self.assertFalse(studio.export_request_status("sketch-1")["evidence_intact"])
+        check = studio.verify_delivery(folder=str(archived), export_request_id="sketch-1")
+        self.assertEqual(verified["manifest_sha256"], check["manifest_sha256"])
+        with (archived / "Production.json").open("a") as stream:
+            stream.write(" ")
+        with self.assertRaisesRegex(ValueError, "manifest changed"):
+            studio.verify_delivery(folder=str(archived), export_request_id="sketch-1")
+
+    async def test_direct_review_checkpoint(self):
+        with (patch.object(studio, "inspect_project", return_value={}),
+              patch.object(studio, "_produce", side_effect=RuntimeError("failure")),
+              self.assertRaisesRegex(RuntimeError, "failure")):
+            await studio.project_production_pass("test.band", request_id="audio-1")
+        status = studio.export_request_status("audio-1")
+        self.assertEqual(status["stage"], "review_saved")
+        self.assertFalse(status["completed"])
+        self.assertTrue(status["evidence_intact"])
+        self.assertIn("A.wav", [Path(p).name for p in status["files"]])
+        with self.assertRaises(ValueError):
+            studio.verify_delivery(export_request_id="audio-1")
+
+    async def test_direct_sketch_and_backups(self):
+        from test_accompaniment import chords
+
+        path = self.src / "Alternatives/000/ProjectData"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(chords())
+        with patch.object(studio, "inspect_project", return_value={"regions": []}):
+            result = await studio.project_production_pass(
+                "test.band", arrangement_key="C major", chord_region=1,
+                feel="compare", request_id="sketch-2"
+            )
+        status = studio.export_request_status("sketch-2")
+        self.assertTrue(status["completed"])
+        sketch = result["arrangement"]["sketch"]
+        for key in ("output", "alternative", "evidence"):
+            self.assertIn(sketch[key], status["files"])
+        production = Path(result["production"]["folder"])
+        for file in [production / "Inputs/source.wav", production / "Review/B.wav",
+                     Path(sketch["alternative"])]:
+            saved = file.read_bytes()
+            file.write_bytes(b"changed")
+            self.assertFalse(studio.export_request_status("sketch-2")["completed"])
+            file.write_bytes(saved)
+            self.assertTrue(studio.export_request_status("sketch-2")["completed"])
+
     async def test_direct_audition_retry(self):
         with patch.object(studio, "inspect_project", return_value={}):
             result = await studio.project_audition("test.band", request_id="review-1")

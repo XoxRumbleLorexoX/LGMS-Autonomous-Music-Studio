@@ -382,9 +382,18 @@ def receipt(root, report):
     }
 
 
-def verify_delivery(folder: str = "", expected_sha256: str = "", job: str = "") -> dict:
-    """Check a production folder locally. Supply job to use the completed worker's saved hash, even when the originals are offline. Omit folder for the job's original location. A separately supplied Production.json hash must also match. Replays supported vocal mixes from archived WAVs. No original source verification, edits or release approval."""
+def verify_delivery(folder: str = "", expected_sha256: str = "", job: str = "",
+                    export_request_id: str = "") -> dict:
+    """Check a production folder locally. Supply export_request_id for a direct GarageBand production or job for a completed worker’s saved hash, even when the originals are offline. Omit folder for the job's original location. A separately supplied Production.json hash must also match. Replays supported vocal mixes from archived WAVs. No original source verification, edits or release approval."""
     pinned = None
+    if export_request_id:
+        from export_requests import production_pin
+
+        if job:
+            raise ValueError("Choose a job or a direct export request")
+        manifest, pinned = production_pin(export_request_id)
+        if not folder:
+            folder = str(manifest.parent)
     if job:
         from jobs import (
             _recorded_hash,
@@ -466,7 +475,8 @@ def verify_delivery(folder: str = "", expected_sha256: str = "", job: str = "") 
     return {
         **result,
         "external_hash_checked": bool(expected_sha256 or pinned),
-        "worker_hash_checked": bool(pinned),
+        "worker_hash_checked": bool(job and pinned),
+        "export_hash_checked": bool(export_request_id and pinned),
         "original_sources_checked": False,
         "verified_input_hashes": report["input_backups"],
     }

@@ -29,7 +29,7 @@ from scores import CONVERSIONS, convert, arrange_notes, plan_sections, arrange_s
 from bounce import master_bounce
 from loops import export_loop
 from dynamics import dynamic_eq, multiband_compress
-from export_requests import export_request_status, run_export
+from export_requests import checkpoint_audio, checkpoint_review, export_request_status, run_export
 from room import convolution_reverb, room_comparison
 from room_learning import room_preferences
 from room_session import prepare_room_session
@@ -415,8 +415,12 @@ async def _project_production(project, reference, target_lufs, arrangement_key, 
     target = target_lufs if target_lufs is not None else studio_preferences().get("target_lufs",-16)
     result = await _project_audition(project, target, receipt)
     review = result["audition"]
+    if receipt:
+        await asyncio.to_thread(checkpoint_review, receipt, review, "review_saved")
     premaster = Path(review["folder"])/"Premaster.wav"
     result["production"] = await asyncio.to_thread(_produce,str(premaster),reference,"",target,review)
+    if receipt:
+        await asyncio.to_thread(checkpoint_audio, receipt, result["production"])
     if arrangement_key.strip():
         result["arrangement"] = await project_sketch(result["working"],result["metadata"],
                                                       arrangement_key.strip(),chord_region,feel)
