@@ -18,6 +18,8 @@ Take a vocal and a backing track, make a new mix, then hear exactly what changed
 
 For separate stems, supply the backing as `source` and the isolated lead as `vocal`. Open **Listen here first** in the production report for up to three priority timestamps. [Compare before and after](SETUP.md#check-what-changed) in the same passage and frequency band.
 
+**Revising a stem mix?** [Reopen either balance](SETUP.md#reopen-or-roll-back-an-editable-revision) from a new revision folder. The report links to the retained controls first and keeps the alternative available.
+
 ## Try a mix in one request
 
 With the [local plugin enabled](SETUP.md#chatgpt-desktop), put two aligned PCM WAVs in your private audio folder. Use an instrumental with no lead vocal and an isolated vocal of the same length and sample rate.

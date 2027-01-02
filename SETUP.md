@@ -450,7 +450,7 @@ The worker checks the remaining tracks against the retained balance after each t
 1. Check `review_status(job=JOB_ID)`. A completed baseline can still have `auto_balance.state` set to `pending`. The next worker cycle checks the tracks. In manual `--once` mode each cycle needs a separate invocation.
 2. Follow `auto_balance.chain` for the ordered job IDs. Check `review_status` on `auto_balance.latest_job` for the current step. The original job’s `child` and `child_state` describe the first revision only.
 3. On a completed job with a skipped handoff, read `reason`. A failed handoff requires inspection. One retry is available if the worker is interrupted during handoff. Temporary folders from interrupted work are preserved.
-4. Once the latest job is complete with no further pending handoff, check `review_result` on that job. Use the retained file and audition the matched previews. A technical hold leaves the attempted edit in the editable folder. For the retained controls, follow `stem_revision.base_job` when `revision_check.keep_parent` is true. No vote or release approval is inferred.
+4. Once the latest job is complete with no further pending handoff, check `review_result` on that job. Use the retained file and audition the matched previews. Open `delivery.stem_session` for the controls behind the retained audio. For older deliveries without `trial_stem_session`, follow `stem_revision.base_job` after a hold. No vote or release approval is inferred.
 5. Pause, resume or cancel a pending handoff with `control_review` on the job that owns it. Once submitted, control the new child directly. An emergency stop pauses pending handoffs. Resetting the stop leaves them paused until resumed.
 
 This option works on editable LGMS stem sessions. It cannot identify musical roles or operate GarageBand tracks directly.
@@ -476,7 +476,19 @@ Use `enqueue_stem_revision` with a completed production job ID and [stem edits](
 1. LGMS renders an independent copy with the requested controls and queues its production using the previous loudness target and reference, if present. The worker saves **Revision/Parent.wav** before mastering and includes that copy in its delivery checkpoint.
 2. Check the new job with `review_status`. When complete, call `stem_revision_comparison` with the new job ID. Open the returned **Listen.html** locally. Use `blind_choice` only for a real listener’s response. The vote never overrides a technical hold.
 3. Open **Previous mix and stem revision** in **Report.html** for the labelled comparison. **Revision/A.wav** is the prior retained audio and **Revision/B.wav** is the proposed version. The previews are matched within 0.2 LU. Technical checks include silent channels, local level changes, polarity, mono compatibility and loudness range.
-4. Read `review_result.delivery.retained` for the selected audio. A hold keeps the previous mix. The **Editable** folder still documents the attempted change. To try another edit, pass the latest job ID to `enqueue_stem_revision`. After a hold, LGMS uses the earlier balance identified by `stem_revision.base_job`, so rejected controls do not carry forward.
+4. Read `review_result.delivery.retained` for the selected audio. A hold keeps the previous mix. The **Editable** folder still documents the attempted change. To try another edit, pass the latest job ID to `enqueue_stem_revision`. After a hold, LGMS reuses the previous controls saved with this revision. Rejected controls do not carry forward.
+
+### Reopen or roll back an editable revision
+
+New stem revisions include two independently verified sessions. Budget local space for both sets of stems and their rendered inputs, plus the mastering outputs. Keep the parent folder available until the worker has backed it up. After delivery, the revision folder can be moved as a unit within the authorised audio root.
+
+| Receipt field | What to open |
+| --- | --- |
+| `stem_session` | Controls for the retained balance, including after a technical hold |
+| `previous_stem_session` | Earlier balance in `Revision/Editable/MixSession.json` |
+| `trial_stem_session` | Attempted change in `Editable/MixSession.json` |
+
+Use `verify_delivery` with the original manifest hash. It checks both sets of files, replays each session and checks the recorded edits against the two sets of controls. The session paths are relative to the delivery folder. To start again from the earlier controls, use `enqueue_production` with the previous session path and `expected_session_sha256` set to `previous_stem_session_sha256`. This creates a new production. For exact previous mastered audio, use `Revision/Parent.wav`. Editable sessions reproduce the pre-mastering input. The receipt's `premaster` field always describes the attempted production.
 
 **If a request times out**, repeat the same call with the same parent ID. For requests submitted since this update, `enqueue_stem_revision` and `stem_balance_review(enqueue=true)` reuse the saved job and return `existing=true` when the edits, review evidence and preferences match. Keep the order of edits and numeric values unchanged. A paused job stays paused. Check `review_status` before resuming. Cancelled, failed or interrupted jobs stay stopped unless you deliberately submit the same request with `retry_terminal=true`. That starts a new copy. A crash before the queue transaction commits can leave an unqueued folder. LGMS preserves it.
 

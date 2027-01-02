@@ -421,3 +421,20 @@ def verify_bundle(folder, bundle):
     if actual != bundle:
         raise ValueError("Editable session inventory changed")
     return verify_stem_session(str(path), bundle["session_sha256"])
+
+
+def verify_revision_controls(previous, trial, origin):
+    """Reapply only the recorded control edits without opening external media."""
+    expected = _edits(
+        [dict(t["controls"]) for t in previous["tracks"]],
+        origin["edits"],
+        previous["rate"],
+        previous["frames"],
+    )
+    if (
+        trial["parent_session_sha256"] != origin["parent_session_sha256"]
+        or [t["sha256"] for t in previous["tracks"]]
+        != [t["sha256"] for t in trial["tracks"]]
+        or expected != [t["controls"] for t in trial["tracks"]]
+    ):
+        raise ValueError("Stem revision does not match the saved control edits")

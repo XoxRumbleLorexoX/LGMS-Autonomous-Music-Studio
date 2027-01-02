@@ -432,7 +432,7 @@ def _stem_revision(
     if sha != result["playback"]["source_sha256"]:
         raise ValueError("Retained mix changed")
     base_job = previous["base_job"] if holds else job
-    if holds:
+    if holds and not receipt.get("trial_stem_session"):
         base = review_result(base_job)
         if base["playback"]["source_sha256"] != sha:
             raise ValueError("Earlier retained balance changed")
@@ -482,7 +482,12 @@ def _stem_revision(
         if not enqueue or not advice["edits"]:
             return advice
         edits = advice["edits"]
+    from stem_session import pin_bundle
+
+    _, parent_bundle = pin_bundle(session, receipt["stem_session_sha256"])
     origin = {
+        "parent_session": str(session),
+        "parent_bundle": parent_bundle,
         "parent_job": job,
         "parent_mix": str(parent),
         "parent_sha256": sha,
@@ -1301,6 +1306,12 @@ def _saved_assets(spec, report, result):
     ]
     if spec["preferences"].get("stem_revision"):
         names.append("Revision/Parent.wav")
+        if prior := spec["preferences"]["stem_revision"].get("parent_bundle"):
+            from stem_session import bundle_files
+
+            names.extend(
+                "Revision/" + name for name in bundle_files(prior, prior["mix_sha256"])
+            )
     if report.get("stem_bundle") != spec.get("stem_bundle"):
         raise ValueError("Stem checkpoint changed")
     if bundle := spec.get("stem_bundle"):
@@ -1400,6 +1411,8 @@ def resume_delivery(row, spec, checkpoint):
     (destination / "Review").mkdir(mode=0o700)
     if spec["preferences"].get("stem_revision"):
         (destination / "Revision").mkdir(mode=0o700)
+        if spec["preferences"]["stem_revision"].get("parent_bundle"):
+            (destination / "Revision" / "Editable").mkdir(mode=0o700)
     if spec.get("stem_bundle"):
         (destination / "Editable").mkdir(mode=0o700)
     if "input_backups" in data["report"]:

@@ -63,6 +63,37 @@ class Revision(unittest.TestCase):
         self.assertIn(
             "Previous mix and stem revision", Path(result["report"]).read_text()
         )
+        receipt = result["delivery"]
+        folder = Path(result["report"]).parent
+        self.assertEqual(receipt["stem_session"], "Revision/Editable/MixSession.json")
+        self.assertEqual(
+            receipt["stem_session_sha256"],
+            self.original["delivery"]["stem_session_sha256"],
+        )
+        self.assertIn(
+            'href="Revision/Editable/MixSession.json"',
+            Path(result["report"]).read_text(),
+        )
+        attempted = json.loads((folder / receipt["trial_stem_session"]).read_text())
+        self.assertTrue(attempted["tracks"][1]["controls"]["mute"])
+        self.assertEqual(receipt["stem_replay_error"], 0)
+        moved = self.root / "Portable"
+        shutil.copytree(folder, moved)
+        self.assertEqual(
+            verify_delivery(str(moved), receipt["manifest_sha256"])["stem_session"],
+            receipt["stem_session"],
+        )
+        manifest = moved / "Production.json"
+        original = manifest.read_bytes()
+        changed = json.loads(original)
+        changed["preferences"]["stem_revision"]["edits"][0]["mute"] = False
+        manifest.write_text(json.dumps(changed))
+        with self.assertRaisesRegex(ValueError, "control edits"):
+            verify_delivery(str(moved))
+        manifest.write_bytes(original)
+        (moved / receipt["stem_session"]).write_text("{}")
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            verify_delivery(str(moved), receipt["manifest_sha256"])
         levels = result["revision_check"]["comparison"]["previews"]
         self.assertLessEqual(abs(levels["A"]["lufs"] - levels["B"]["lufs"]), 0.2)
         self.assertFalse(result["release_approved"])
@@ -70,6 +101,7 @@ class Revision(unittest.TestCase):
         self.assertNotIn("mapping", trial)
         self.assertTrue(Path(trial["player"]).is_file())
         self.assertEqual(digest(Path(jobs.review_result(self.parent)["retained"])), sha)
+        Path(self.original["report"]).parent.rename(self.root / "Archived")
         second = jobs.enqueue_stem_revision(first, [{"track": 2, "gain_db": -22}])[
             "job"
         ]
@@ -135,6 +167,18 @@ class Revision(unittest.TestCase):
         self.assertEqual(digest(saved), digest(Path(self.original["retained"])))
         result = self.complete(job)
         self.assertTrue(result["recovered_from_master"])
+        receipt = result["delivery"]
+        self.assertEqual(receipt["stem_session"], "Editable/MixSession.json")
+        self.assertEqual(
+            receipt["previous_stem_session_sha256"],
+            self.original["delivery"]["stem_session_sha256"],
+        )
+        self.assertEqual(
+            verify_delivery(str(Path(result["report"]).parent))[
+                "previous_stem_session"
+            ],
+            "Revision/Editable/MixSession.json",
+        )
         self.assertEqual(
             sum(h["stage"] == "master" for h in jobs.review_status(job)["history"]), 1
         )

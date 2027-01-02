@@ -379,6 +379,18 @@ def _produce(
 
         checkpoint("backup_parent_mix")
         backup_parent(folder, origin)
+        if prior := origin.get("parent_bundle"):
+            from stem_session import copy_bundle
+
+            previous = media(origin["parent_session"])
+            if (
+                previous.name != "MixSession.json"
+                or prior["session_sha256"] != origin["parent_session_sha256"]
+            ):
+                raise ValueError("Invalid previous editable session")
+            copy_bundle(
+                folder / "Revision", previous, prior, prior["mix_sha256"], checkpoint
+            )
     if stem_bundle:
         from stem_session import copy_bundle
 

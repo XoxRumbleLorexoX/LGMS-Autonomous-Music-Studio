@@ -290,19 +290,39 @@ def write_report(folder, production, review):
             )
         )
     if bundle := production.get("stem_bundle"):
+        prior = (
+            production.get("preferences", {})
+            .get("stem_revision", {})
+            .get("parent_bundle")
+        )
+        held = prior and guard["keep_parent"]
+        active = folder / "Revision" / "Editable" if held else folder / "Editable"
+        tracks = prior["tracks"] if held else bundle["tracks"]
         lines.append(
             "<h3>Editable stem mix</h3><p>"
-            + link(folder / "Editable" / "MixSession.json", "Open the LGMS session")
-            + f" · {len(bundle['tracks'])} aligned tracks. Use mix_stems to render a new version. The controls reproduce the input before mastering.</p>"
+            + link(
+                active / "MixSession.json",
+                "Open the retained LGMS session" if prior else "Open the LGMS session",
+            )
+            + f" · {len(tracks)} aligned tracks. Use mix_stems to render a new version. The controls reproduce the input before mastering.</p>"
         )
         lines.append(
             "<p>"
-            + " · ".join(
-                link(folder / "Editable" / name, name)
-                for name in sorted(bundle["tracks"])
-            )
+            + " · ".join(link(active / name, name) for name in sorted(tracks))
             + "</p>"
         )
+        if prior:
+            alternate = (
+                folder / "Editable" if held else folder / "Revision" / "Editable"
+            )
+            lines.append(
+                "<p>"
+                + link(
+                    alternate / "MixSession.json",
+                    "Inspect the held edit" if held else "Open the previous balance",
+                )
+                + "</p>"
+            )
     if production.get("stem_session_sha256"):
         lines.append(
             "<p>"

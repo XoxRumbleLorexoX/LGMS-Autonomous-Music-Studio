@@ -100,6 +100,20 @@ def _expected(report, review):
         _pair(items, "OriginalComparison/", whole["previews"])
     if guard := report.get("revision_check"):
         items["Revision/Parent.wav"] = guard["comparison"]["source_sha256"]
+        origin = report.get("preferences", {}).get("stem_revision", {})
+        if prior := origin.get("parent_bundle"):
+            if (
+                not report.get("stem_bundle")
+                or prior["session_sha256"] != origin["parent_session_sha256"]
+                or origin["parent_sha256"] != items["Revision/Parent.wav"]
+            ):
+                raise ValueError("Previous editable session identity changed")
+            items.update(
+                {
+                    "Revision/" + name: sha
+                    for name, sha in bundle_files(prior, prior["mix_sha256"]).items()
+                }
+            )
         _pair(items, "Revision/", guard["comparison"]["previews"])
     ref = report.get("reference_comparison", {})
     if ref.get("status") == "matched":
@@ -194,6 +208,34 @@ def inventory(root, report):
             "stem_session_sha256": bundle["session_sha256"],
             "stem_replay_error": replay["maximum_sample_error"],
         }
+        origin = report.get("preferences", {}).get("stem_revision", {})
+        if prior := origin.get("parent_bundle"):
+            from stem_session import verify_revision_controls
+
+            previous = verify_bundle(root / "Revision", prior)
+            verify_revision_controls(
+                _json(root, "Revision/Editable/MixSession.json"),
+                _json(root, "Editable/MixSession.json"),
+                origin,
+            )
+            held = report["revision_check"]["keep_parent"]
+            if held != (retained == "Revision/Parent.wav"):
+                raise ValueError("Retained stem decision changed")
+            session.update(
+                trial_stem_session="Editable/MixSession.json",
+                trial_stem_session_sha256=bundle["session_sha256"],
+                previous_stem_session="Revision/Editable/MixSession.json",
+                previous_stem_session_sha256=prior["session_sha256"],
+            )
+            if held:
+                stems = [
+                    "Revision/Editable/" + name for name in sorted(prior["tracks"])
+                ]
+                session.update(
+                    stem_session=session["previous_stem_session"],
+                    stem_session_sha256=prior["session_sha256"],
+                    stem_replay_error=previous["maximum_sample_error"],
+                )
     if "MixSession.json" in files:
         from stem_session import verify_production_session
 
