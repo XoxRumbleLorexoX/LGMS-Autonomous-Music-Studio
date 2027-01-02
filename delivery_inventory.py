@@ -172,6 +172,13 @@ def _expected(report, review):
 def inventory(root, report):
     review = _json(root, "Review/Review.json")
     items = _expected(report, review)
+    if room := report.get("room"):
+        from room_delivery import assets, verify_selection
+
+        items.update(assets(room))
+        verify_selection(
+            room, _json(root, "Editable/MixSession.json"), report["stem_bundle"]
+        )
     if "listening_cues" in report:
         import cue_pairs
 
@@ -240,6 +247,8 @@ def inventory(root, report):
             "stem_session_sha256": bundle["session_sha256"],
             "stem_replay_error": replay["maximum_sample_error"],
         }
+    if room:
+        session["room"] = room
     if "MixSession.json" in files:
         from stem_session import verify_production_session
 

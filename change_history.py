@@ -117,6 +117,8 @@ def _entry(report, review, version=2):
         "stop_reason": review["stop_reason"],
         "kind": "stem mix" if report.get("stem_bundle") else "stereo",
     }
+    if "room" in report:
+        entry["room"] = report["room"]
     if "vocal" in report:
         entry.update(
             kind="vocal mix",
@@ -287,6 +289,8 @@ def summary(row):
         "recovered": row["recovered"],
         "legacy": row["version"] == 1,
     }
+    if "room" in row:
+        result["room"] = row["room"]
     if "held" in row:
         result.update(
             held=row["held"],

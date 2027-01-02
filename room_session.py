@@ -68,7 +68,8 @@ def prepare_room_session(
     """Create an editable local room session from aligned PCM WAVs. Keep the return muted
     unless other verified personal trials favour it and technical checks pass.
     Set queue_production only to authorise production of the selected session."""
-    from jobs import VERIFY_ERRORS, enqueue_production
+    from jobs import VERIFY_ERRORS, _queue_production
+    from room_delivery import pin
 
     validate_room(impulse, decay_s, predelay_ms, return_db)
     paths = {"source": media(source)}
@@ -194,7 +195,15 @@ def prepare_room_session(
         "report_sha256": digest(receipt),
     }
     if queue_production:
-        result["production"] = enqueue_production(
-            selected["session"], expected_session_sha256=selected["session_sha256"]
+        result["production"] = _queue_production(
+            selected["session"],
+            "",
+            "",
+            None,
+            "",
+            "",
+            None,
+            selected["session_sha256"],
+            room_origin=pin(report, receipt, result["report_sha256"]),
         )
     return result

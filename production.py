@@ -403,6 +403,7 @@ def _produce(
     include_polarity=True,
     harmony=None,
     stem_bundle=None,
+    room_origin=None,
 ):
     from vocal_harmony import harmony_request
 
@@ -486,6 +487,11 @@ def _produce(
     }
     if stem_bundle:
         report["stem_bundle"] = stem_bundle
+    if room_origin:
+        from room_delivery import copy_room
+
+        checkpoint("backup_room")
+        report["room"] = copy_room(folder, room_origin, stem_bundle)
     if harmony:
         report["harmony_requested"] = harmony
     if vocal:

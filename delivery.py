@@ -40,6 +40,10 @@ def _finding(event):
 
 def _run_details(run):
     lines = ["<details><summary>" + escape(run["decision"]) + "</summary>"]
+    if room := run.get("room"):
+        lines.append(
+            f"<p>Room return · track {int(room['return_track'])} · {escape(room['selected'])} · {escape(room['reason'])}</p>"
+        )
     if run["legacy"]:
         lines.append("<p>Earlier log format. Some measurements are unavailable.</p>")
     if run["recovered"]:
@@ -127,6 +131,31 @@ def write_report(folder, production, review):
         lines.append(
             f"<p>Listener-selected {escape(revision['edit'])} alternative · parent job {escape(revision['parent_job'])} · blind trial {escape(revision['trial'])} · choice {escape(revision['choice'])}. The original mix remains available.</p>"
         )
+    if room := production.get("room"):
+        lines.append(f"<h3>Room return · {escape(room['selected'])}</h3>")
+        lines.append(
+            f"<p>{escape(room['reason'])}. Track {int(room['return_track'])} · {float(room['settings']['return_db']):g} dB · {len(room['trial_ids'])} personal comparisons counted.</p>"
+        )
+        for reason in room["reasons"]:
+            lines.append("<p>" + escape(reason) + "</p>")
+        for key in sorted(room["hashes"]):
+            lines.append(
+                "<p>"
+                + link(folder / "Room" / (key + ".wav"), "Backup · " + key)
+                + "</p>"
+            )
+        if levels := room.get("previews"):
+            lines.append(
+                "<p>Before mastering · "
+                + " · ".join(
+                    link(
+                        folder / "Room" / (label + ".wav"),
+                        f"{title} {levels[label]['lufs']:.2f} LUFS",
+                    )
+                    for label, title in (("A", "Dry"), ("B", "Room"))
+                )
+                + "</p>"
+            )
     vocal_policy = production.get("preferences", {}).get("vocal_policy", {})
     if transition := production.get("preferences", {}).get("transition_revision"):
         lines.append("<h3>Listener-selected automation</h3><ul>")

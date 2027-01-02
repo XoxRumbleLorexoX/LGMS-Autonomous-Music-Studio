@@ -459,7 +459,7 @@
     "name": "Reverb",
     "status": "tested",
     "route": "render_audio / convolution_reverb / room_comparison / room_preferences / prepare_room_session",
-    "scope": "offline stereo room simulation and local impulse responses, editable return with matched comparisons, learned selection, dry fallback and worker handoff on synthetic PCM"
+    "scope": "offline stereo room simulation and local impulse responses, editable return, matched comparisons, learned selection, dry fallback, portable room backups and interrupted worker recovery on synthetic PCM"
   },
   {
     "group": "Mix",

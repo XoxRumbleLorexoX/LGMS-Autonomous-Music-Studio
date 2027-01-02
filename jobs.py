@@ -266,6 +266,7 @@ def _queue_production(
     *,
     revision=None,
     frozen_preferences=None,
+    room_origin=None,
     auto_balance=None,
     learn_balance=False,
 ):
@@ -368,6 +369,7 @@ def _queue_production(
             **({"harmony": harmony} if harmony else {}),
             **({"stem_bundle": bundle} if bundle else {}),
             **({"auto_balance": auto_balance} if auto_balance else {}),
+            **({"room_origin": room_origin} if room_origin else {}),
             "report_version": 18,
             "delivery_inventory": True,
             "hashes": hashes,
@@ -1111,6 +1113,8 @@ def verify_output(row, details=None, *, verified_review=None):
         record_path = manifest
         raw = manifest.read_bytes()
         production = json.loads(raw)
+        if production.get("room") != spec.get("room_origin", {}).get("decision"):
+            raise ValueError("Room decision changed")
         if production.get("stem_bundle") != spec.get("stem_bundle"):
             raise ValueError("Stem session instructions changed")
         if production.get("harmony_requested") != spec.get("harmony"):
@@ -1517,6 +1521,12 @@ def _saved_assets(spec, report, result):
             names.extend(
                 "Revision/" + name for name in bundle_files(prior, prior["mix_sha256"])
             )
+    if report.get("room") != spec.get("room_origin", {}).get("decision"):
+        raise ValueError("Room checkpoint changed")
+    if report.get("room"):
+        from room_delivery import assets
+
+        names.extend(assets(report["room"]))
     if report.get("stem_bundle") != spec.get("stem_bundle"):
         raise ValueError("Stem checkpoint changed")
     if bundle := spec.get("stem_bundle"):
@@ -1620,6 +1630,8 @@ def resume_delivery(row, spec, checkpoint):
             (destination / "Revision" / "Editable").mkdir(mode=0o700)
     if spec.get("stem_bundle"):
         (destination / "Editable").mkdir(mode=0o700)
+    if spec.get("room_origin"):
+        (destination / "Room").mkdir(mode=0o700)
     if "input_backups" in data["report"]:
         (destination / "Inputs").mkdir(mode=0o700)
     for name in _saved_assets(spec, data["report"], data["result"]):
@@ -1705,6 +1717,7 @@ def child(job, parent):
             guide=paths.get("guide", ""),
             harmony=spec.get("harmony"),
             stem_bundle=spec.get("stem_bundle"),
+            room_origin=spec.get("room_origin"),
             include_pitch=spec.get("report_version", 0) >= 7,
             include_timing=spec.get("report_version", 0) >= 8,
             include_context=spec.get("report_version", 0) >= 9,
