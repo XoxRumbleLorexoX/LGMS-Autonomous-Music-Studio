@@ -111,7 +111,9 @@ class ArrangementPass(unittest.IsolatedAsyncioTestCase):
                 await studio.project_mix_pass("Test.band", [], request_id="arrange-1")
 
     async def test_workflow(self):
-        result = await self.production()
+        result = await studio.project_arrangement_pass(
+            "Test.band", 1, ["Bass", "Pluck", "Drums"], "driving", request_id="completed"
+        )
         self.assertEqual(len(self.opens), 3)
         self.assertNotEqual(self.opens[0], self.opens[1])
         self.assertEqual(self.opens[1], self.opens[2])
@@ -148,6 +150,17 @@ class ArrangementPass(unittest.IsolatedAsyncioTestCase):
         trial = await asyncio.to_thread(studio.mixer_comparison, result["job"])
         self.assertTrue(Path(trial["player"]).is_file())
         self.assertNotIn("mapping", trial)
+        Path(result["journal"]).rename(self.root / "ArchivedJournal.jsonl")
+        Path(result["edited"]).rename(self.root / "MovedExport.wav")
+        offline = studio.project_pass_status(request_id="completed")
+        self.assertEqual(offline["job"], result["job"])
+        self.assertEqual(offline["kind"], "arrangement")
+        self.assertFalse(offline["inputs_verified"])
+        self.assertEqual(offline["next"], "verify_delivery")
+        self.assertEqual(
+            offline["recorded_manifest_sha256"], status["recorded_manifest_sha256"]
+        )
+        self.assertEqual(len(self.opens), 3)
 
     async def test_preflight(self):
         self.tools.remove("gb_export_song")

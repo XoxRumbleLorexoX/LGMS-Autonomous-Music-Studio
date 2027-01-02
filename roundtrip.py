@@ -332,13 +332,8 @@ def project_pass_status(working: str = "", request_id: str = "") -> dict:
         working = _project_request(request_id)
         if not working:
             return {"found": False, "automatic_replay": False}
-        root = local(working).parent
-        if not any((root / name).exists() for name in ("Mixer.jsonl", "ArrangementPass.jsonl")):
-            return {
-                "found": True, "working": working, "existing": True,
-                "handoff": "unconfirmed", "automatic_replay": False,
-                "next": "inspect_project_and_exports", "release_approved": False,
-            }
+        if str(local(working)) != working:
+            raise ValueError("Registered project path changed")
     sessions = local() / "LGMS-Sessions"
     if sessions.is_symlink():
         raise ValueError("Unexpected session location")
@@ -364,7 +359,14 @@ def project_pass_status(working: str = "", request_id: str = "") -> dict:
         raise ValueError("Select the session Edit.band")
     root = work.parent
     with writer_lock():
-        kind, last, logged, torn = _pass_journal(root)
+        missing = bool(request_id) and not any(
+            path.exists() or path.is_symlink()
+            for path in (root / "Mixer.jsonl", root / "ArrangementPass.jsonl")
+        )
+        if missing:
+            kind, last, logged, torn = None, None, None, False
+        else:
+            kind, last, logged, torn = _pass_journal(root)
         with database() as db:
             rows = db.execute(
                 "SELECT * FROM jobs WHERE source=? AND sha LIKE 'pass:%'",
@@ -373,7 +375,20 @@ def project_pass_status(working: str = "", request_id: str = "") -> dict:
         matches = []
         for row in rows:
             spec = production_spec(row)
-            if kind in spec:
+            if missing:
+                # A missing journal conveys no information about provider success.
+                # Only trust a queue record pinned to this exact session's exports.
+                kinds = [k for k in ("mixer", "arrangement") if k in spec]
+                if (
+                    len(kinds) != 1
+                    or "project_identity" not in spec
+                    or spec["paths"].get("source") != str(root / "Edited.wav")
+                    or spec["paths"].get("baseline") != str(root / "Baseline.wav")
+                ):
+                    raise ValueError("Cannot link production to this project request")
+                kind = kinds[0]
+                matches.append((row, spec))
+            elif kind in spec:
                 matches.append((row, spec))
         if len(matches) > 1 or (
             logged and (not matches or matches[0][0]["id"] != logged)
@@ -387,11 +402,19 @@ def project_pass_status(working: str = "", request_id: str = "") -> dict:
             "last_stage": last,
             "provider_log": _action_state(root),
             "partial_journal_line": torn,
+            "journal_missing": missing,
             "automatic_replay": False,
             "job": None,
             "release_approved": False,
         }
         if not matches:
+            if missing:
+                return {
+                    **result,
+                    "handoff": "unconfirmed",
+                    "inputs_verified": False,
+                    "next": "inspect_project_and_exports",
+                }
             snapshot_state = verify_session(str(work))
             return {
                 **result,
@@ -407,6 +430,7 @@ def project_pass_status(working: str = "", request_id: str = "") -> dict:
             worker_stage=status["stage"],
             handoff="confirmed" if logged else "recovered_from_queue",
             project_pinned="project_identity" in spec,
+            recorded_manifest_sha256=status["recorded_manifest_sha256"],
         )
         try:
             check_source(row)
@@ -416,10 +440,11 @@ def project_pass_status(working: str = "", request_id: str = "") -> dict:
             ):
                 raise ValueError("Saved copy changed")
         except (ValueError, OSError, KeyError, TypeError):
+            archived = status["state"] == "complete" and status["recorded_manifest_sha256"]
             return {
                 **result,
                 "inputs_verified": False,
-                "next": "inspect_project_and_exports",
+                "next": "verify_delivery" if archived else "inspect_project_and_exports",
             }
         return {
             **result,

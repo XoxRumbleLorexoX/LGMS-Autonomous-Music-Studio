@@ -299,6 +299,29 @@ jobs.child(sys.argv[1],os.getppid())
             )
             self.assertEqual((self.opens, self.edits), (2, 1))
 
+    async def test_lost_journal_after_handoff(self):
+        request_id = "lost-journal"
+        first = await studio.project_mix_pass("test.band", self.tracks, request_id=request_id)
+        journal = Path(first["journal"])
+        journal.rename(self.root / "SavedJournal.jsonl")
+        with patch.object(studio, "request", side_effect=AssertionError("unexpected replay")):
+            status = await studio.project_mix_pass("test.band", self.tracks, request_id=request_id)
+            self.assertTrue(status["journal_missing"])
+            self.assertEqual(status["job"], first["job"])
+            self.assertEqual(status["kind"], "mixer")
+            self.assertEqual(status["handoff"], "recovered_from_queue")
+            self.assertTrue(status["inputs_verified"])
+            jobs.control_review(first["job"], "cancel")
+            Path(first["edited"]).rename(self.root / "Offline.wav")
+            status = studio.project_pass_status(request_id=request_id)
+            self.assertEqual(status["state"], "cancelled")
+            self.assertFalse(status["inputs_verified"])
+            self.assertFalse(status["automatic_replay"])
+            self.assertEqual((self.opens, self.edits), (2, 1))
+            journal.symlink_to(self.root / "SavedJournal.jsonl")
+            with self.assertRaisesRegex(ValueError, "Unsafe project journal"):
+                studio.project_pass_status(request_id=request_id)
+
     async def test_changed_working_copy_blocks_worker(self):
         result = await studio.project_mix_pass("test.band", self.tracks)
         self.assertEqual(
@@ -342,6 +365,9 @@ jobs.child(sys.argv[1],os.getppid())
         recovered = studio.project_pass_status(request_id="pending")
         self.assertTrue(recovered["existing"])
         self.assertEqual(recovered["handoff"], "unconfirmed")
+        self.assertTrue(recovered["journal_missing"])
+        self.assertIsNone(recovered["job"])
+        self.assertFalse(recovered["inputs_verified"])
         self.assertFalse(recovered["automatic_replay"])
         with self.assertRaisesRegex(ValueError, "different instructions"):
             await studio.project_mix_pass("test.band", self.tracks, request_id="pending")
