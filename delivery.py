@@ -1,5 +1,6 @@
 """Local production report, with no scripts, remote assets or user paths."""
 
+import json
 import os
 from html import escape
 from pathlib import Path
@@ -766,6 +767,30 @@ def write_report(folder, production, review):
         lines.append(
             "<h3>Verify the audio delivery</h3><p>Keep the whole production folder together. Production.json lists relative file paths, sizes, WAV formats and SHA-256 checksums. Save the manifest hash separately and use verify_delivery after copying. GarageBand packages stay in their separate session folder.</p>"
         )
+    if history := production.get("change_history"):
+        import change_history
+
+        log = folder / change_history.NAME
+        lines.append(
+            "<h2>Mix history</h2><p>"
+            + link(log, "Open the change log")
+            + f" · Runs {int(history['entries'])} · UTC</p>"
+        )
+        lines.append(
+            "<table><tr><th>Time</th><th>Attempt</th><th>Retained</th><th>Check</th></tr>"
+        )
+        for raw in log.read_bytes().splitlines():
+            item = json.loads(raw)
+            item["attempt"] = change_history.describe(item)
+            lines.append(
+                "<tr>"
+                + "".join(
+                    "<td>" + escape(str(item[key])) + "</td>"
+                    for key in ("at", "attempt", "retained", "technical_status")
+                )
+                + "</tr>"
+            )
+        lines.append("</table>")
     lines.append("<details><summary>Processing history · UTC</summary><ol>")
     for entry in production["history"]:
         lines.append(

@@ -1336,6 +1336,8 @@ def _saved_assets(spec, report, result):
     ]
     if origin := checkpoint_origin(spec["preferences"]):
         names.append("Revision/Parent.wav")
+        if origin.get("parent_history_sha256"):
+            names.append("Revision/ParentHistory.jsonl")
         if origin.get("chain_source"):
             names.append("Revision/Baseline.wav")
         if origin.get("parent_premaster_sha256"):

@@ -48,6 +48,10 @@ class Portable(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(response.isError, response.content)
             data = response.structuredContent or json.loads(response.content[0].text)
             self.assertTrue(data["external_hash_checked"])
+            self.assertEqual(data["change_history"]["entries"], 1)
+            row = json.loads((moved / data["change_history"]["path"]).read_text())
+            self.assertEqual(row["kind"], "stereo")
+            self.assertIn("Mix history", (moved / "Report.html").read_text())
             self.assertTrue((moved / data["retained"]).is_file())
             self.assertFalse(data["release_approved"])
             self.assertEqual(
@@ -55,6 +59,16 @@ class Portable(unittest.IsolatedAsyncioTestCase):
             )
         manifest = moved / "Production.json"
         raw = manifest.read_bytes()
+        changed = json.loads(raw)
+        changed["history"][-1]["stage"] = "wrong stage"
+        manifest.write_text(json.dumps(changed))
+        with self.assertRaisesRegex(ValueError, "recorded decisions"):
+            verify_delivery("Moved")
+        legacy = json.loads(raw)
+        del legacy["change_history"], legacy["delivery"]["change_history"]
+        del legacy["delivery"]["files"]["ChangeHistory.jsonl"]
+        manifest.write_text(json.dumps(legacy))
+        self.assertNotIn("change_history", verify_delivery("Moved"))
         manifest.write_bytes(raw + b" ")
         with self.assertRaisesRegex(ValueError, "manifest changed"):
             verify_delivery("Moved", sha)

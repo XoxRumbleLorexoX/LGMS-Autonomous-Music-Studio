@@ -99,6 +99,13 @@ class Revision(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "control edits"):
             verify_delivery(str(moved))
         manifest.write_bytes(original)
+        for name in ["ChangeHistory.jsonl", "Revision/ParentHistory.jsonl"]:
+            log = moved / name
+            raw = log.read_bytes()
+            log.write_bytes(raw + b" ")
+            with self.assertRaises(ValueError):
+                verify_delivery(str(moved), receipt["manifest_sha256"])
+            log.write_bytes(raw)
         (moved / receipt["stem_session"]).write_text("{}")
         with self.assertRaisesRegex(ValueError, "checksum"):
             verify_delivery(str(moved), receipt["manifest_sha256"])
@@ -114,6 +121,20 @@ class Revision(unittest.TestCase):
             "job"
         ]
         again = self.complete(second)
+        self.assertEqual(again["delivery"]["change_history"]["entries"], 3)
+        log = (Path(again["report"]).parent / "ChangeHistory.jsonl").read_text()
+        self.assertNotIn(str(self.root), log)
+        rows = [json.loads(line) for line in log.splitlines()]
+        self.assertEqual([row["retained_sha256"] for row in rows], [sha] * 3)
+        self.assertTrue(all(row["held"] for row in rows[1:]))
+        self.assertEqual(rows[-1]["edits"][0]["gain_db"], -22)
+        html = Path(again["report"]).read_text()
+        self.assertIn("Track 2 · -22 dB", html)
+        self.assertIn("Track 2 · mute", html)
+        from change_history import _validate_chain
+
+        with self.assertRaisesRegex(ValueError, "history link"):
+            _validate_chain(log.replace("stem mix", "changed", 1).encode(), sha)
         self.assertEqual(again["stem_revision"]["prior_holds"], 1)
         self.assertEqual(again["stem_revision"]["base_job"], self.parent)
         saved = Path(again["report"]).parent / again["delivery"]["stem_session"]
@@ -179,6 +200,13 @@ class Revision(unittest.TestCase):
         self.assertEqual(digest(saved), digest(Path(self.original["retained"])))
         result = self.complete(job)
         self.assertTrue(result["recovered_from_master"])
+        entries = (
+            (Path(result["report"]).parent / "ChangeHistory.jsonl")
+            .read_text()
+            .splitlines()
+        )
+        self.assertEqual(len(entries), 2)
+        self.assertTrue(json.loads(entries[-1])["recovered"])
         receipt = result["delivery"]
         self.assertEqual(receipt["premaster"], "Review/Premaster.wav")
         self.assertEqual(receipt["previous_premaster"], "Revision/ParentPremaster.wav")

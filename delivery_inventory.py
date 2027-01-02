@@ -6,6 +6,7 @@ import shutil
 import wave
 from pathlib import Path
 
+import change_history
 from bounce import digest
 from input_copies import ROLES
 from playback import PROFILES
@@ -71,6 +72,10 @@ def _expected(report, review):
     }
     for name, sha in _review_files(review).items():
         items["Review/" + name] = sha
+    if history := report.get("change_history"):
+        items[change_history.NAME] = history["sha256"]
+        if prior_hash := change_history.origin(report).get("parent_history_sha256"):
+            items[change_history.PRIOR] = prior_hash
     inputs = report["input_backups"]
     if "source" not in inputs or set(inputs) - set(ROLES):
         raise ValueError("Invalid delivery input roles")
@@ -291,6 +296,9 @@ def inventory(root, report):
                 stem_session_sha256=prior["session_sha256"],
                 stem_replay_error=previous["maximum_sample_error"],
             )
+    if "change_history" in report:
+        change_history.verify(root, report, review)
+        session["change_history"] = report["change_history"]
     candidate = (
         retained == "Review/Candidate.wav" and report["technical_status"] == "pass"
     )

@@ -701,9 +701,12 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
     checkpoint("production_manifest")
     review_path = Path(result["folder"]) / "Review.json"
     review_hash = digest(review_path)
-    report["report_sha256"] = write_report(
-        folder, report, json.loads(review_path.read_text())
-    )
+    review_data = json.loads(review_path.read_text())
+    if "input_backups" in report:
+        import change_history
+
+        report["change_history"] = change_history.write(folder, report, review_data)
+    report["report_sha256"] = write_report(folder, report, review_data)
     if digest(review_path) != review_hash:
         raise ValueError("Review changed during delivery")
     report["review_sha256"] = review_hash

@@ -853,6 +853,10 @@ For each displayed finding, `outcomes.windows` remeasures the original strongest
 
 ## Local production report
 
+Open **Mix history** in Report.html to see each run in order. The Attempt column shows the proposed edit. “Previous mix” means LGMS retained the earlier audio. The technical result never implies listener approval.
+
+**ChangeHistory.jsonl** contains one JSON record per run with UTC timestamps, input hashes, mastering trials, recovery status and the retained audio hash. New stem and vocal revisions carry forward the verified history in the delivery folder. An older parent without a log starts a new history at the first recorded revision. Keep **Revision/ParentHistory.jsonl** with the other files. Use `verify_delivery` with the separately saved manifest hash after moving the folder. The log supports auditing. Restoring an earlier editable version requires its saved session.
+
 For a completed production pass, open the local file returned as `report`. A queued production returns the path from `review_result` after checking the job. For a GarageBand production pass, look under `production.report`. The page does not need a web server. Keep the production folder and associated review folder in their original relative locations. If browser audio playback is unavailable, open the linked WAVs in a local player.
 
 - Start at **Retained for listening**. This can be Candidate.wav, Premaster.wav, the reconstructed Dry.wav, a project baseline or the previous vocal mix in Revision/Parent.wav. The presence of Candidate.wav alone does not mean it passed.

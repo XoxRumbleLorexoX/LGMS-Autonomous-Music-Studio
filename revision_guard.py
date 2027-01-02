@@ -54,7 +54,16 @@ def parent_files(root, receipt):
         raise ValueError("Previous balance lacks a verified premaster and controls")
     session = media(root / receipt["stem_session"])
     _, bundle = pin_bundle(session, receipt["stem_session_sha256"])
+    history = receipt.get("change_history")
     return {
+        **(
+            {
+                "parent_history": str(media(root / history["path"])),
+                "parent_history_sha256": history["sha256"],
+            }
+            if history
+            else {}
+        ),
         "parent_premaster": str(media(root / receipt["premaster"])),
         "parent_premaster_sha256": receipt["premaster_sha256"],
         "parent_session": str(session),
@@ -70,6 +79,9 @@ def backup_parent(folder, origin):
     if shutil.disk_usage(folder).free < 8 * parent.stat().st_size:
         raise ValueError("Insufficient space for revision comparison")
     root.mkdir(mode=0o700)
+    import change_history
+
+    change_history.backup(folder, origin)
     previous = root / "Parent.wav"
     with parent.open("rb") as src, previous.open("xb") as dst:
         shutil.copyfileobj(src, dst)
