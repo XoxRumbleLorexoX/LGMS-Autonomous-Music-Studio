@@ -201,6 +201,11 @@ class Transport(unittest.IsolatedAsyncioTestCase):
             status = await invoke("review_status", job=job)
             self.assertEqual(status["state"], "complete", status)
             info = await invoke("review_result", job=job)
+            review = await invoke(
+                "stem_balance_review", job=job, lead_track=2, backing_track=1
+            )
+            self.assertEqual(review["status"], "skipped")
+            self.assertEqual(review["session_sha256"], session["session_sha256"])
             receipt = info["delivery"]
             self.assertEqual(receipt["stem_session_sha256"], session["session_sha256"])
             self.assertEqual(

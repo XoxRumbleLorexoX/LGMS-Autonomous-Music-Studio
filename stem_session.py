@@ -159,26 +159,30 @@ def _load(path, expected):
     return paths, [t["controls"] for t in tracks], sha, data
 
 
+def _blocks(path, control, rate, n, channels, block_size=65536):
+    sr, x = pcm(path)
+    if sr != rate or len(x) != n:
+        raise ValueError("Stem geometry changed")
+    pan = control["balance"]
+    sides = np.array([1 - max(pan, 0), 1 + min(pan, 0)])[:channels]
+    points = control["automation"]
+    times = [round(t * rate) for t, _ in points]
+    gains = [g for _, g in points]
+    for start in range(0, n, block_size):
+        end = min(n, start + block_size)
+        db = control["gain_db"]
+        if points:
+            db = db + np.interp(np.arange(start, end), times, gains)[:, None]
+        yield start, x[start:end] * sides * 10 ** (db / 20)
+
+
 def _sum(paths, settings, rate, n, channels):
     mix = np.zeros((n, channels), dtype=np.float64)
     for path, control in zip(paths, settings, strict=True):
         if control["mute"]:
             continue
-        sr, x = pcm(path)
-        if sr != rate or len(x) != n:
-            raise ValueError("Stem geometry changed")
-        pan = control["balance"]
-        sides = np.array([1 - max(pan, 0), 1 + min(pan, 0)])[:channels]
-        points = control["automation"]
-        times = [round(t * rate) for t, _ in points]
-        gains = [g for _, g in points]
-        for start in range(0, n, 65536):
-            end = min(n, start + 65536)
-            db = control["gain_db"]
-            if points:
-                db = db + np.interp(np.arange(start, end), times, gains)[:, None]
-            mix[start:end] += x[start:end] * sides * 10 ** (db / 20)
-        del x
+        for start, samples in _blocks(path, control, rate, n, channels):
+            mix[start : start + len(samples)] += samples
     peak = float(np.max(np.abs(mix)))
     if peak < 1e-6 or not math.isfinite(peak):
         raise ValueError("Mix is silent or cancelled")

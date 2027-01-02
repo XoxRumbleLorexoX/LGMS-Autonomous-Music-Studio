@@ -35,7 +35,7 @@ from production import diagnose_audio, production_pass, _produce
 from listening import stem_revision_comparison, enqueue_vocal_choice, vocal_revision_comparison, arrangement_preferences, blind_compare, blind_choice, listening_history, playback_feedback, mastering_comparison, mixer_comparison, vocal_comparison, vocal_edit_comparison, vocal_preferences
 from input_copies import restore_inputs
 from delivery_inventory import verify_delivery
-from jobs import (enqueue_stem_revision, queue_health, enqueue_review, enqueue_production, review_status, control_review, stop_reviews,
+from jobs import (stem_balance_review, enqueue_stem_revision, queue_health, enqueue_review, enqueue_production, review_status, control_review, stop_reviews,
                   studio_preferences, save_preference, review_decision, review_result)
 from mix_check import checked_mix, checked_track
 from roundtrip import exclusive_session, mix_pass
@@ -96,6 +96,7 @@ mcp.tool()(transition_preview)
 mcp.tool()(production_pass)
 mcp.tool()(mix_stems)
 mcp.tool()(enqueue_stem_revision)
+mcp.tool()(stem_balance_review)
 mcp.tool()(verify_stem_session)
 mcp.tool()(align_captures)
 mcp.tool()(drift_preview)

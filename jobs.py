@@ -328,11 +328,22 @@ def _queue_production(
 
 def enqueue_stem_revision(job: str, edits: list[dict]) -> dict:
     """Render an edited copy of a completed job's stem session and queue a comparison to its retained audio. Use mix_stems edits. Stop after two consecutive technical holds. No release approval."""
+    if not edits:
+        raise ValueError("Supply a stem edit")
+    return _stem_revision(job, edits)
+
+
+def stem_balance_review(
+    job: str, lead_track: int, backing_track: int, enqueue: bool = False
+) -> dict:
+    """Check sustained presence-band competition between two one-based tracks in a completed stem job. Optionally queue one conservative full-track trim on a copy. Requires listening."""
+    return _stem_revision(job, None, (lead_track, backing_track), enqueue)
+
+
+def _stem_revision(job, edits, pair=None, enqueue=False):
     from reference_pair import geometry
     from stem_session import mix_stems
 
-    if not edits:
-        raise ValueError("Supply a stem edit")
     with database() as db:
         row = get(db, job)
         if stopped(db):
@@ -367,6 +378,21 @@ def enqueue_stem_revision(job: str, edits: list[dict]) -> dict:
         receipt = base["delivery"]
         root = Path(base["report"]).parent
     session = media(root / receipt["stem_session"])
+    if pair:
+        from stem_advice import confirm, diagnose
+
+        advice = diagnose(session, receipt["stem_session_sha256"], *pair)
+        if previous.get("balance_review") and previous["balance_review"][
+            "tracks"
+        ] == list(pair):
+            advice.update(
+                status="skipped",
+                reason="Review the previous trim before repeating",
+                edits=[],
+            )
+        if not enqueue or not advice["edits"]:
+            return advice
+        edits = advice["edits"]
     version = mix_stems(
         session=str(session),
         edits=edits,
@@ -385,6 +411,8 @@ def enqueue_stem_revision(job: str, edits: list[dict]) -> dict:
         "prior_holds": holds,
         "edits": edits,
     }
+    if pair:
+        origin["balance_review"] = confirm(advice, version)
     queued = _queue_production(
         version["session"],
         spec["paths"].get("reference", ""),

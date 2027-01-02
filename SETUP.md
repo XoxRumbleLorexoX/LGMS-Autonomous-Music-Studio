@@ -67,7 +67,7 @@ The updater refuses to overwrite ignored files such as local provider configurat
 
 If a check fails after the fast-forward, the new source remains in place. Keep Desktop closed, review the first failure and rerun the updater after correcting it. No automatic reset is performed. For a separate provider rebuild, review the bundled changes and use `source ./mac-env.sh && .venv/bin/python install_upstreams.py --reviewed --rebuild-visualfart --rebuild-yuta`. This runs npm scripts and may install missing providers. Existing approvals are retained.
 
-Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `mix_stems` and `verify_stem_session` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
+Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `stem_balance_review`, `mix_stems` and `verify_stem_session` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
 
 If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
 
@@ -436,6 +436,14 @@ The worker uses the saved balance and automation. To change them first, call `mi
 4. Save the manifest hash from `review_result` separately. After moving the complete delivery within the audio root, use `verify_delivery` to check the files and replay the editable copy independently. The receipt lists `stems`, `stem_session`, `stem_session_sha256` and `stem_replay_error` in full-scale units. Use the copied session with `mix_stems` for the next revision.
 
 This path produces an LGMS session. Any original GarageBand package remains separate.
+
+## Check a lead against a backing track
+
+For a completed editable production, try “Check lead track 2 against backing track 1 in job JOB_ID and show me where they compete.” Call `stem_balance_review(job=JOB_ID, lead_track=2, backing_track=1)`. Choose roles explicitly using one-based session order. The default review makes no edits.
+
+LGMS applies the saved gain, automation and balance to each source. It compares the lead’s strongest 1–4.5 kHz band on the same side in quarter-second windows. The lead must exceed −52 dBFS and the backing must exceed it by at least 3 dB. Only runs of two or more windows count. A proposal requires at least four qualifying windows covering 60% of the track. The first twelve intervals are reported in seconds.
+
+With `enqueue=true`, a justified trial lowers the **entire** backing track by up to 2.5 dB on a copy, including quieter sections. It remeasures competition before queueing the revision. The evidence describes the controlled stems before mastering. It cannot establish intelligibility or listener preference. Inspect `stem_revision.balance_review`, check the retained version and audition the matched comparison below. The same pair is skipped on the immediate child to avoid stacking automatic cuts.
 
 ## Compare a stem revision
 

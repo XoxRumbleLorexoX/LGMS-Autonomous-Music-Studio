@@ -82,6 +82,14 @@ def write_report(folder, production, review):
         lines.append(
             f"<p>Stem controls from job {escape(stem_origin['base_job'])} · consecutive technical holds {holds} of 2.</p>"
         )
+        if advice := stem_origin.get("balance_review"):
+            lead, bed = advice["tracks"]
+            lines.append(
+                f"<p>Presence-band trial · lead {int(lead)}, backing {int(bed)}. "
+                f"Sustained competing windows before and after the trial trim "
+                f"{int(advice['competing_windows'])} → {int(advice['trial_competing_windows'])} "
+                f"of {int(advice['windows'])}. Listen to assess clarity.</p>"
+            )
         if holds >= 2:
             lines.append(
                 "<p>Revision chain stopped. Review the retained balance before making further changes.</p>"
