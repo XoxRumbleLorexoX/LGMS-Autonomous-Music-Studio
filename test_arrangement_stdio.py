@@ -60,6 +60,12 @@ class ArrangementTransport(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(proof["garageband_verified"])
             self.assertEqual(template.read_bytes(), prepared())
             session = await invoke("snapshot", project="Chords.band")
+            tools = await client.list_tools()
+            self.assertIn("region_timing_review", {t.name for t in tools.tools})
+            timing = await invoke("region_timing_review", working=session["working"],
+                                  region=1, grid="triplet")
+            self.assertEqual(timing["status"], "insufficient repeated timing")
+            self.assertEqual(timing["grid"], "triplet")
             sketch = await invoke(
                 "region_arrangement",
                 working=session["working"],

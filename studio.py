@@ -19,6 +19,7 @@ from harmonic_map import harmonic_map
 from structure import transition_map
 from transition_preview import transition_preview
 from editable import arrangement_copy, arrangement_pass, arrangement_preflight, verify_arrangement_copy
+from timing_review import region_timing_review
 from accompaniment import ARRANGEMENT_MODES, project_sketch, region_arrangement
 
 import asyncio
@@ -82,6 +83,7 @@ mcp = FastMCP("LGMS Autonomous Music Studio", lifespan=lifespan)
 mcp.tool()(snapshot)
 mcp.tool()(submission_status)
 mcp.tool()(region_harmony)
+mcp.tool()(region_timing_review)
 mcp.tool()(region_arrangement)
 mcp.tool()(arrangement_copy)
 mcp.tool()(arrangement_preflight)

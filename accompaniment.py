@@ -17,6 +17,7 @@ from jobs import studio_preferences
 from listening import _compare, arrangement_preferences
 from projects import fingerprint, local, verify_session
 from scores import arrange_score
+from timing_review import analyse_timing
 
 CHORDS = {
     (0, 4, 7): "major",
@@ -478,14 +479,17 @@ async def project_sketch(working, metadata, key, region, feel, allow_arpeggios=F
     scan = [region] if region else candidates[:8]
     scores = []
     for index in scan:
+        score = {"region": index}
+        scores.append(score)
         try:
             data = await asyncio.to_thread(_read_saved, working, False, index)
+            score["timing"] = analyse_timing(data)
             chart = harmony(data, allow_arpeggios)
         except ValueError as exc:
-            scores.append({"region": index, "skipped": str(exc)})
+            score["skipped"] = str(exc)
             continue
         hits = sum(c["chord"] is not None for c in chart)
-        scores.append({"region": index, "supported": hits, "total": len(chart)})
+        score.update(supported=hits, total=len(chart))
     ranked = [
         s
         for s in scores

@@ -299,6 +299,30 @@ class Studio(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "arrangement key"):
             await studio.project_production_pass("Chords.band", chord_region=1)
 
+    async def test_timing_review(self):
+        events = broken(step=960)
+        events[6]["tick"] += 80
+        events[6]["length"] -= 80
+        source = chords(events)
+        struct.pack_into("<I", source, len(fixture()) - 48 - 36 - 4, 7680)
+        self.path.write_bytes(source)
+        work = studio.snapshot("Chords.band")["working"]
+        report = studio.region_timing_review(work, 1)
+        self.assertEqual(report["findings"][0]["tick"], 5840)
+        self.assertEqual(report["region"], 1)
+        scan = await studio.project_sketch(
+            work, {"regions": [{"index": 1, "notes": 8}]}, "C major", 0, "sparse"
+        )
+        self.assertIn("skipped", scan["scanned"][0])
+        self.assertEqual(scan["scanned"][0]["timing"]["flagged"], 1)
+        self.assertEqual(self.path.read_bytes(), source)
+        with patch("timing_review.fingerprint", side_effect=["before", "after"]):
+            with self.assertRaisesRegex(ValueError, "changed"):
+                studio.region_timing_review(work, 1)
+        self.path.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "Original"):
+            studio.region_timing_review(work, 1)
+
     async def test_arpeggio_sketch(self):
         self.path.write_bytes(chords(broken()))
         work = studio.snapshot("Chords.band")["working"]
