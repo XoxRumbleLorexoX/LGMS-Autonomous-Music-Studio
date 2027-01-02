@@ -693,6 +693,11 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
 
         checkpoint("stem_session")
         report["stem_session_sha256"] = production_session(folder)
+        if retained == folder / "OriginalComparison" / "Dry.wav":
+            from stem_session import save_dry_bundle
+
+            checkpoint("retained_dry_session")
+            report["dry_bundle"] = save_dry_bundle(retained.parent, paths[0], paths[-1])
     checkpoint("production_manifest")
     review_path = Path(result["folder"]) / "Review.json"
     review_hash = digest(review_path)

@@ -65,6 +65,14 @@ class Revision(unittest.TestCase):
         )
         receipt = result["delivery"]
         folder = Path(result["report"]).parent
+        self.assertEqual(receipt["premaster"], "Revision/ParentPremaster.wav")
+        self.assertEqual(receipt["trial_premaster"], "Review/Premaster.wav")
+        baseline = (
+            Path(self.original["report"]).parent
+            / self.original["delivery"]["premaster"]
+        )
+        self.assertEqual(digest(folder / receipt["premaster"]), digest(baseline))
+        self.assertEqual(receipt["premaster_sha256"], digest(baseline))
         self.assertEqual(receipt["stem_session"], "Revision/Editable/MixSession.json")
         self.assertEqual(
             receipt["stem_session_sha256"],
@@ -118,6 +126,10 @@ class Revision(unittest.TestCase):
         self.assertEqual(
             verify_delivery(str(folder))["retained"], "Revision/Parent.wav"
         )
+        self.assertEqual(
+            digest(folder / again["delivery"]["premaster"]),
+            digest(Path(result["report"]).parent / receipt["premaster"]),
+        )
         (folder / "Revision/Parent.wav").write_bytes(b"changed")
         with self.assertRaises(ValueError):
             jobs.review_result(second)
@@ -168,6 +180,8 @@ class Revision(unittest.TestCase):
         result = self.complete(job)
         self.assertTrue(result["recovered_from_master"])
         receipt = result["delivery"]
+        self.assertEqual(receipt["premaster"], "Review/Premaster.wav")
+        self.assertEqual(receipt["previous_premaster"], "Revision/ParentPremaster.wav")
         self.assertEqual(receipt["stem_session"], "Editable/MixSession.json")
         self.assertEqual(
             receipt["previous_stem_session_sha256"],

@@ -487,8 +487,18 @@ New stem revisions include two independently verified sessions. Budget local spa
 | `stem_session` | Controls for the retained balance, including after a technical hold |
 | `previous_stem_session` | Earlier balance in `Revision/Editable/MixSession.json` |
 | `trial_stem_session` | Attempted change in `Editable/MixSession.json` |
+| `premaster` | Unmastered audio corresponding to the retained stem balance |
+| `premaster_sha256` | Checksum of the WAV named by `premaster` |
+| `previous_premaster` | Verified earlier input to mastering in `Revision/ParentPremaster.wav` |
+| `trial_premaster` | Input to the attempted mastering pass in `Review/Premaster.wav` |
 
-Use `verify_delivery` with the original manifest hash. It checks both sets of files, replays each session and checks the recorded edits against the two sets of controls. The session paths are relative to the delivery folder. To start again from the earlier controls, use `enqueue_production` with the previous session path and `expected_session_sha256` set to `previous_stem_session_sha256`. This creates a new production. For exact previous mastered audio, use `Revision/Parent.wav`. Editable sessions reproduce the pre-mastering input. The receipt's `premaster` field always describes the attempted production.
+Use `verify_delivery` with the original manifest hash. It checks both sets of files, replays each session and checks the recorded edits against the two sets of controls. The session paths are relative to the delivery folder. To start again from the earlier controls, use `enqueue_production` with the previous session path and `expected_session_sha256` set to `previous_stem_session_sha256`. This creates a new production. For exact previous mastered audio, use `Revision/Parent.wav`. Editable sessions reproduce the pre-mastering input. Earlier deliveries without `previous_premaster` still point to the attempted premaster. Keep the earlier job available for those revisions.
+
+### When a vocal production keeps the dry balance
+
+If LGMS retains `OriginalComparison/Dry.wav`, that file is already unmastered. New deliveries point `premaster` to it and `stem_session` to `OriginalComparison/Editable/MixSession.json`. This session contains copies of the original backing and lead at their relative levels, with shared trim only when needed for headroom. Verification compares the rebuilt sum with the dry WAV to within 0.0000004 of full scale, allowing for float and 24-bit rounding.
+
+The processed controls remain in the top-level `MixSession.json`. Use `processed_stem_session` and `trial_premaster` to inspect that attempt. Older dry deliveries and retained vocal revisions without a corresponding saved balance cannot start a verified stem revision directly. Keep their originals and use a new production from the verified input copies.
 
 **If a request times out**, repeat the same call with the same parent ID. For requests submitted since this update, `enqueue_stem_revision` and `stem_balance_review(enqueue=true)` reuse the saved job and return `existing=true` when the edits, review evidence and preferences match. Keep the order of edits and numeric values unchanged. A paused job stays paused. Check `review_status` before resuming. Cancelled, failed or interrupted jobs stay stopped unless you deliberately submit the same request with `retry_terminal=true`. That starts a new copy. A crash before the queue transaction commits can leave an unqueued folder. LGMS preserves it.
 

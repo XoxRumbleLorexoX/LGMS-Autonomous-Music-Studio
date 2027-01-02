@@ -139,6 +139,23 @@ def write_report(folder, production, review):
             + link(root / "B.wav", "B · Revised mix")
             + " · Matched within 0.2 LU</p>"
         )
+        if (
+            production["preferences"]
+            .get("stem_revision", {})
+            .get("parent_premaster_sha256")
+        ):
+            lines.append(
+                "<p>"
+                + link(root / "ParentPremaster.wav", "Previous premaster")
+                + " · "
+                + link(review_dir / "Premaster.wav", "Trial premaster")
+                + (
+                    " · Previous premaster retained."
+                    if guard["keep_parent"]
+                    else " · Trial premaster retained."
+                )
+                + "</p>"
+            )
         for reason in guard["reasons"]:
             lines.append("<p>" + escape(reason) + "</p>")
         for event in guard["comparison"]["events"]:
@@ -323,6 +340,15 @@ def write_report(folder, production, review):
                 )
                 + "</p>"
             )
+    if production.get("dry_bundle"):
+        lines.append(
+            "<h3>Retained dry balance</h3><p>"
+            + link(
+                folder / "OriginalComparison" / "Editable" / "MixSession.json",
+                "Open the retained dry session",
+            )
+            + " · Track 1 is the original backing and track 2 is the original lead. The retained dry WAV is the unmastered mix.</p>"
+        )
     if production.get("stem_session_sha256"):
         lines.append(
             "<p>"

@@ -287,6 +287,35 @@ class Production(unittest.TestCase):
         self.assertEqual(jobs.review_status(job)["state"], "failed")
         self.assertFalse(list(self.root.glob("LGMS-Pass-*")))
 
+    @unittest.skipUnless(
+        shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required"
+    )
+    def test_retained_dry_session(self):
+        from delivery_inventory import verify_delivery
+        from stem_session import verify_stem_session
+
+        # Force the decision only. The actual audio, delivery and replay run locally.
+        with patch(
+            "production.compare_sections",
+            return_value=[{"second": 1, "issue": "synthetic hold"}],
+        ):
+            result = production_pass("back.wav", "ref.wav", "voice.wav")
+        root = Path(result["folder"]).rename(self.root / "Copied")
+        receipt = verify_delivery(str(root), result["delivery"]["manifest_sha256"])
+        self.assertEqual(receipt["premaster"], "OriginalComparison/Dry.wav")
+        self.assertEqual(receipt["premaster"], receipt["retained"])
+        self.assertEqual(receipt["trial_premaster"], "Review/Premaster.wav")
+        self.assertEqual(receipt["stem_session"], receipt["dry_stem_session"])
+        verify_stem_session(
+            str(root / receipt["stem_session"]), receipt["stem_session_sha256"]
+        )
+        self.assertLessEqual(receipt["dry_maximum_sample_error"], 4e-7)
+        for file, src in zip(receipt["stems"], ["back.wav", "voice.wav"], strict=True):
+            self.assertEqual((root / file).read_bytes(), (self.root / src).read_bytes())
+        (root / receipt["stems"][0]).write_bytes(b"broken")
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            verify_delivery(str(root))
+
     def test_dry_balance(self):
         import jobs
         import listening

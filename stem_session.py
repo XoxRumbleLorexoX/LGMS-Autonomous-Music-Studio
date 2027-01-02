@@ -438,3 +438,48 @@ def verify_revision_controls(previous, trial, origin):
         or expected != [t["controls"] for t in trial["tracks"]]
     ):
         raise ValueError("Stem revision does not match the saved control edits")
+
+
+def save_dry_bundle(root, backing, lead):
+    """Preserve the unprocessed balance alongside a held vocal production."""
+    target = root / "Editable"
+    target.mkdir(mode=0o700)
+    paths = []
+    for source, name in zip((backing, lead), _names(2), strict=True):
+        path = target / name
+        with source.open("rb") as src, path.open("xb") as dst:
+            shutil.copyfileobj(src, dst)
+        paths.append(path)
+    rate, n, channels = _geometry(root / "Dry.wav")
+    settings = [DEFAULTS, DEFAULTS]
+    samples, trim = _sum(paths, settings, rate, n, channels)
+    mix = target / "Mix.wav"
+    with mix.open("xb") as out:
+        wavfile.write(out, rate, samples)
+    sha = _save(
+        target,
+        _names(2),
+        [digest(path) for path in paths],
+        settings,
+        rate,
+        n,
+        mix,
+        trim,
+    )
+    return pin_bundle(target / NAME, sha)[1]
+
+
+def verify_dry_bundle(root, bundle):
+    """Allow the rounding of a float dry sum converted to 24-bit PCM."""
+    verify_bundle(root, bundle)
+    rate, dry = pcm(root / "Dry.wav")
+    sr, rebuilt = pcm(root / "Editable" / "Mix.wav")
+    if rate != sr or dry.shape != rebuilt.shape:
+        raise ValueError("Dry stem geometry changed")
+    error = max(
+        float(np.max(np.abs(dry[i : i + 65536] - rebuilt[i : i + 65536])))
+        for i in range(0, len(dry), 65536)
+    )
+    if error > 4e-7:
+        raise ValueError("Dry stem balance changed")
+    return error

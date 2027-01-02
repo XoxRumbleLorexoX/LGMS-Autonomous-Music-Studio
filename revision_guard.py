@@ -44,6 +44,15 @@ def backup_parent(folder, origin):
     with parent.open("rb") as src, previous.open("xb") as dst:
         shutil.copyfileobj(src, dst)
     _check(previous, origin["parent_sha256"])
+    if sha := origin.get("parent_premaster_sha256"):
+        source = media(origin["parent_premaster"])
+        _check(source, sha)
+        saved = root / "ParentPremaster.wav"
+        with source.open("rb") as src, saved.open("xb") as dst:
+            shutil.copyfileobj(src, dst)
+        _check(saved, sha)
+        if geometry(saved) != geometry(previous):
+            raise ValueError("Previous premaster geometry mismatch")
     return previous
 
 

@@ -29,6 +29,38 @@ class Stems(unittest.TestCase):
         for name, x in zip(self.paths, self.signals, strict=True):
             wavfile.write(self.root / name, RATE, x)
 
+    @unittest.skipUnless(
+        shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required"
+    )
+    def test_dry_headroom_and_channels(self):
+        from bounce import inspect_audio, standard_pcm
+        from engineering import pcm
+        from production import _write
+        from stem_session import save_dry_bundle, verify_dry_bundle
+
+        root = self.root
+        bed, voice = root / "Stereo.wav", root / "MonoLead.wav"
+        wavfile.write(
+            bed, RATE, np.column_stack((self.signals[0] * 10, self.signals[2] * 11))
+        )
+        wavfile.write(voice, RATE, self.signals[1] * 12)
+        raw = root / "Raw.wav"
+        _write(raw, RATE, pcm(bed)[1] + pcm(voice)[1])
+        standard_pcm(raw, root / "Dry.wav", inspect_audio(raw))
+        bundle = save_dry_bundle(root, bed, voice)
+        self.assertLessEqual(verify_dry_bundle(root, bundle), 4e-7)
+        self.assertLess(
+            json.loads((root / "Editable/MixSession.json").read_text())[
+                "output_trim_db"
+            ],
+            0,
+        )
+        wavfile.write(
+            root / "Dry.wav", RATE, np.zeros((len(self.x), 2), dtype=np.int16)
+        )
+        with self.assertRaisesRegex(ValueError, "balance changed"):
+            verify_dry_bundle(root, bundle)
+
     def test_version(self):
         before = [digest(self.root / n) for n in self.paths]
         mix = mix_stems(

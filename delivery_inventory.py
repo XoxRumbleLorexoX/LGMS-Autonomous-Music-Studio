@@ -75,9 +75,21 @@ def _expected(report, review):
         raise ValueError("Invalid delivery input roles")
     for key, sha in inputs.items():
         items["Inputs/" + key + ".wav"] = sha
-    if bundle := report.get("stem_bundle"):
-        from stem_session import bundle_files
+    from stem_session import bundle_files
 
+    if dry := report.get("dry_bundle"):
+        if "vocal" not in inputs or dry["tracks"] != {
+            "Stem-01.wav": inputs["source"],
+            "Stem-02.wav": inputs["vocal"],
+        }:
+            raise ValueError("Dry stem inputs changed")
+        items.update(
+            {
+                "OriginalComparison/" + name: sha
+                for name, sha in bundle_files(dry, dry["mix_sha256"]).items()
+            }
+        )
+    if bundle := report.get("stem_bundle"):
         if set(inputs) - {"source", "reference"} or "stem_session_sha256" in report:
             raise ValueError("Conflicting session types")
         items.update(bundle_files(bundle, inputs["source"]))
@@ -101,6 +113,8 @@ def _expected(report, review):
     if guard := report.get("revision_check"):
         items["Revision/Parent.wav"] = guard["comparison"]["source_sha256"]
         origin = report.get("preferences", {}).get("stem_revision", {})
+        if sha := origin.get("parent_premaster_sha256"):
+            items["Revision/ParentPremaster.wav"] = sha
         if prior := origin.get("parent_bundle"):
             if (
                 not report.get("stem_bundle")
@@ -198,6 +212,7 @@ def inventory(root, report):
                     raise ValueError("Truncated delivery audio")
         files[name] = info
     session = {}
+    premaster = "Review/Premaster.wav"
     if bundle := report.get("stem_bundle"):
         from stem_session import verify_bundle
 
@@ -227,6 +242,13 @@ def inventory(root, report):
                 previous_stem_session="Revision/Editable/MixSession.json",
                 previous_stem_session_sha256=prior["session_sha256"],
             )
+            if origin.get("parent_premaster_sha256"):
+                session.update(
+                    previous_premaster="Revision/ParentPremaster.wav",
+                    trial_premaster=premaster,
+                )
+                if held:
+                    premaster = session["previous_premaster"]
             if held:
                 stems = [
                     "Revision/Editable/" + name for name in sorted(prior["tracks"])
@@ -244,6 +266,25 @@ def inventory(root, report):
             "stem_session": "MixSession.json",
             "stem_session_sha256": files["MixSession.json"]["sha256"],
         }
+    if dry := report.get("dry_bundle"):
+        from stem_session import verify_dry_bundle
+
+        if retained != "OriginalComparison/Dry.wav":
+            raise ValueError("Unexpected dry stem selection")
+        error = verify_dry_bundle(root / "OriginalComparison", dry)
+        path = "OriginalComparison/Editable/MixSession.json"
+        session.update(
+            processed_stem_session="MixSession.json",
+            dry_stem_session=path,
+            stem_session=path,
+            stem_session_sha256=dry["session_sha256"],
+            dry_maximum_sample_error=error,
+            trial_premaster=premaster,
+        )
+        premaster = retained
+        stems = [
+            "OriginalComparison/Editable/" + name for name in sorted(dry["tracks"])
+        ]
     candidate = (
         retained == "Review/Candidate.wav" and report["technical_status"] == "pass"
     )
@@ -251,7 +292,7 @@ def inventory(root, report):
         "version": 1,
         **session,
         "retained": retained,
-        "premaster": "Review/Premaster.wav",
+        "premaster": premaster,
         "candidate": "Review/Candidate.wav" if candidate else None,
         "technical_status": report["technical_status"],
         "release_approved": False,
@@ -276,6 +317,7 @@ def receipt(root, report):
     return {
         "manifest": str(manifest),
         "manifest_sha256": hashlib.sha256(raw).hexdigest(),
+        "premaster_sha256": result["files"][result["premaster"]]["sha256"],
         "verified_files": len(result["files"]),
         "verified_bytes": sum(i["bytes"] for i in result["files"].values()),
         **{k: v for k, v in result.items() if k != "files"},

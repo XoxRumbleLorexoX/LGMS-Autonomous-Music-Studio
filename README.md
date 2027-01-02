@@ -31,6 +31,7 @@ With the [local plugin enabled](SETUP.md#chatgpt-desktop), put two aligned PCM W
 | **OriginalComparison/A.wav** and **B.wav** | A sums the supplied stems at their original balance. B includes vocal processing, backing adjustments and the selected mastering result. Levels are matched within 0.2 LU. |
 | **[ReferenceComparison/](SETUP.md#compare-with-a-local-reference)** | Supply an authorised reference WAV to hear it alongside the retained mix, matched within 0.2 LU. |
 | **[MixSession.json](SETUP.md#edit-a-local-stem-mix)** | Change levels, balance, mutes and volume automation on the processed stems. Save a new mix and verify it sample by sample. |
+| **[OriginalComparison/Editable/](SETUP.md#when-a-vocal-production-keeps-the-dry-balance)** | When the dry balance wins, reopen it with the original backing and lead. The processed mix remains available separately. |
 | **Lead.wav** and **Backing.wav** in the output folder | Solo the processed parts or sum them at unity to rebuild **VocalMix.wav**. |
 | **Mono.wav**, **Quiet.wav**, **SmallSpeaker.wav** | Check the retained version for disappearing layers, buried vocals and weak midrange. |
 | **[Playback/](SETUP.md#playback-checks-and-listener-notes)** | Hear the same passage through six simulated playback conditions. Record real device observations separately with `playback_feedback`. |

@@ -432,12 +432,20 @@ def _stem_revision(
     if sha != result["playback"]["source_sha256"]:
         raise ValueError("Retained mix changed")
     base_job = previous["base_job"] if holds else job
-    if holds and not receipt.get("trial_stem_session"):
+    if holds and not receipt.get("previous_premaster"):
         base = review_result(base_job)
         if base["playback"]["source_sha256"] != sha:
             raise ValueError("Earlier retained balance changed")
         receipt = base["delivery"]
         root = Path(base["report"]).parent
+    if receipt["retained"] == "OriginalComparison/Dry.wav" and not receipt.get(
+        "dry_stem_session"
+    ):
+        raise ValueError("This older session has no editable dry balance")
+    if receipt["retained"] == "Revision/Parent.wav" and not receipt.get(
+        "previous_premaster"
+    ):
+        raise ValueError("Previous balance lacks a verified premaster and controls")
     session = media(root / receipt["stem_session"])
     advice = None
     if pair:
@@ -485,7 +493,10 @@ def _stem_revision(
     from stem_session import pin_bundle
 
     _, parent_bundle = pin_bundle(session, receipt["stem_session_sha256"])
+    premaster = media(root / receipt["premaster"])
     origin = {
+        "parent_premaster": str(premaster),
+        "parent_premaster_sha256": receipt["premaster_sha256"],
         "parent_session": str(session),
         "parent_bundle": parent_bundle,
         "parent_job": job,
@@ -1306,6 +1317,8 @@ def _saved_assets(spec, report, result):
     ]
     if spec["preferences"].get("stem_revision"):
         names.append("Revision/Parent.wav")
+        if spec["preferences"]["stem_revision"].get("parent_premaster_sha256"):
+            names.append("Revision/ParentPremaster.wav")
         if prior := spec["preferences"]["stem_revision"].get("parent_bundle"):
             from stem_session import bundle_files
 
