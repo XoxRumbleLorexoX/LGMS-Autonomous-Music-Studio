@@ -178,6 +178,10 @@ class Resume(unittest.TestCase):
                 self.assertEqual(jobs.digest(new / name), sha)
         result = jobs.review_result(self.job)
         self.assertTrue(result["recovered_from_master"])
+        self.assertIn("replay_vocal", [x["stage"] for x in result["history"]])
+        self.assertLessEqual(
+            max(result["vocal_replay"]["maximum_sample_error"].values()), 2e-7
+        )
         self.assertEqual(result["diagnosis"]["vocal_review"]["basis"], "guide")
         self.assertEqual(
             result["input_backups"]["guide"], jobs.digest(self.root / "guide.wav")

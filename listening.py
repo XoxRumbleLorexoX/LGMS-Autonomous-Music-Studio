@@ -658,6 +658,7 @@ def freeze_policy(prefs, override):
     policy = {
         "requested": requested,
         "deess_mode": "level_aware",
+        "render_check": 1,
         "processor": "selective",
         "origin": "instruction"
         if override

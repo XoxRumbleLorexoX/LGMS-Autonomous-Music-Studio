@@ -192,6 +192,81 @@ def _check_stems(folder, rate):
     return residual
 
 
+def _matches_controls(actual, expected):
+    if isinstance(expected, dict):
+        return (
+            isinstance(actual, dict)
+            and actual.keys() == expected.keys()
+            and all(_matches_controls(actual[k], v) for k, v in expected.items())
+        )
+    if isinstance(expected, list):
+        return (
+            isinstance(actual, list)
+            and len(actual) == len(expected)
+            and all(
+                _matches_controls(a, b) for a, b in zip(actual, expected, strict=True)
+            )
+        )
+    if isinstance(expected, float):
+        return type(actual) in (int, float) and abs(actual - expected) <= 1e-6
+    return type(actual) is type(expected) and actual == expected
+
+
+def replay_vocal(folder, report):
+    """Rebuild the proposed vocal balance from verified copies, never from the exported stems."""
+    policy = report["preferences"]["vocal_policy"]
+    if (
+        policy.get("render_check") != 1
+        or policy.get("deess_mode") != "level_aware"
+        or policy.get("processor") != "selective"
+        or policy.get("mode") not in ("adaptive", "dry")
+    ):
+        raise ValueError("Unsupported vocal replay policy")
+    paths = verify_inputs(folder / "Inputs", report["input_backups"])
+    rate, voice = _load(paths["vocal"])
+    adaptive = policy["mode"] == "adaptive"
+    if adaptive:
+        voice, ess = deess(voice, rate, level_aware=True)
+    else:
+        ess = {"bypass_reason": "dry vocal chain", "peak_cut_db": 0}
+    if not _matches_controls(report.get("deess"), ess):
+        raise ValueError("De-essing evidence differs from input replay")
+    sr, bed = _load(paths["source"])
+    if sr != rate or len(bed) != len(voice):
+        raise ValueError("Vocal replay inputs are misaligned")
+    stems = {}
+    mix, controls = _vocal_mix(bed, voice, rate, stems, adaptive=adaptive)
+    del bed, voice
+    if not _matches_controls(report.get("vocal"), controls):
+        raise ValueError("Vocal balance controls differ from input replay")
+    stems["VocalMix"] = mix
+    errors = {}
+    for name, expected in stems.items():
+        path = folder / (name + ".wav")
+        if path.resolve() != path or not path.is_file() or path.stat().st_nlink != 1:
+            raise ValueError("Missing or linked vocal render")
+        sr, samples = wavfile.read(path, mmap=True)
+        if samples.ndim == 1:
+            samples = samples[:, None]
+        if sr != rate or samples.dtype != np.int32 or samples.shape != expected.shape:
+            raise ValueError("Vocal replay format mismatch for " + name)
+        error = 0.0
+        for offset in range(0, len(mix), rate):
+            section = slice(offset, offset + rate)
+            delta = samples[section].astype(np.float64) / 2**31 - expected[section]
+            error = max(error, float(np.max(abs(delta))))
+        if error > 2e-7:
+            raise ValueError(name + " differs from input replay")
+        errors[path.name] = error
+    return {
+        "version": 1,
+        "frames": len(mix),
+        "sample_rate": rate,
+        "channels": mix.shape[1],
+        "maximum_sample_error": errors,
+    }
+
+
 def _compare_mix(folder, paths, selected, checkpoint, report):
     checkpoint("dry_sum")
     root = folder / "OriginalComparison"
@@ -565,6 +640,9 @@ def finish_delivery(
     originals = paths
     if "input_backups" in report:
         paths = list(verify_inputs(folder / "Inputs", report["input_backups"]).values())
+    if vocal and "render_check" in prefs.get("vocal_policy", {}):
+        checkpoint("replay_vocal")
+        report["vocal_replay"] = replay_vocal(folder, report)
     checkpoint("playback")
     selected = Path(result["folder"]) / result["selected_file"]
     status = result["technical_status"]
@@ -737,6 +815,7 @@ def finish_delivery(
         "vocal_policy": prefs.get("vocal_policy"),
         "vocal": report.get("vocal"),
         "deess": report.get("deess"),
+        "vocal_replay": report.get("vocal_replay"),
         "diagnosis": report["diagnosis"],
         "outcomes": report.get("outcomes"),
         "playback": report["playback"],

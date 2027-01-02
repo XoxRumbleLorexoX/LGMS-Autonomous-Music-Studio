@@ -379,6 +379,16 @@ def write_report(folder, production, review):
         lines.append(
             f"<p>Maximum de-essing cut {cut:.2f} dB · maximum backing reduction {vocal['maximum_backing_reduction_db']:.2f} dB · common stem gain {vocal['bus_gain_db']:.2f} dB.</p>"
         )
+        if replay := production.get("vocal_replay"):
+            errors = replay["maximum_sample_error"]
+            lines.append(
+                f"<h3>Vocal render verification</h3><p>Rebuilt the proposed mix from the input backups and compared all {int(replay['frames']):,} frames per channel. Maximum absolute sample error relative to full scale</p><ul>"
+            )
+            for name in ("Lead.wav", "Backing.wav", "VocalMix.wav"):
+                lines.append(f"<li>{name} · {errors[name]:.3g}</li>")
+            lines.append(
+                "</ul><p>This checks reproducibility. Follow the retained version above for the listening decision.</p>"
+            )
         ess = production["deess"]
         if "near_body_threshold_db" in ess:
             lines.append(

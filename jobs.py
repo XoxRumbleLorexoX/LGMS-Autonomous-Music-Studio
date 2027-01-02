@@ -1119,6 +1119,8 @@ def verify_output(row, details=None, *, verified_review=None):
                     raise ValueError("Vocal review basis does not match queued inputs")
             policy = spec["preferences"].get("vocal_policy", {})
             vocal = production.get("vocal", {})
+            if policy.get("render_check") and not production.get("vocal_replay"):
+                raise ValueError("Missing vocal replay evidence")
             pitch_requested = (
                 spec.get("report_version", 0) >= 7
                 and "guide" in hashes
@@ -1298,6 +1300,7 @@ def verify_output(row, details=None, *, verified_review=None):
                 retained=production["retained"],
                 vocal_policy=spec["preferences"].get("vocal_policy"),
                 deess=production.get("deess"),
+                vocal_replay=production.get("vocal_replay"),
             )
     if spec and (spec.get("report_version", 0) >= 2 or "playback" in production):
         from playback import verify_checks

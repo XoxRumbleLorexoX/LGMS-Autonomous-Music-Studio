@@ -348,7 +348,7 @@ def receipt(root, report):
 
 
 def verify_delivery(folder: str = "", expected_sha256: str = "", job: str = "") -> dict:
-    """Check a production folder locally. Supply job to use the completed worker's saved hash, even when the originals are offline. Omit folder for the job's original location. A separately supplied Production.json hash must also match. No source verification, edits or release approval."""
+    """Check a production folder locally. Supply job to use the completed worker's saved hash, even when the originals are offline. Omit folder for the job's original location. A separately supplied Production.json hash must also match. Replays supported vocal mixes from archived WAVs. No original source verification, edits or release approval."""
     pinned = None
     if job:
         from jobs import (
@@ -387,7 +387,19 @@ def verify_delivery(folder: str = "", expected_sha256: str = "", job: str = "") 
         raise ValueError("Delivery inputs differ from the queue")
     if inventory(root, report) != report["delivery"]:
         raise ValueError("Delivery inventory changed")
+    replay = None
+    if (
+        "render_check" in report.get("preferences", {}).get("vocal_policy", {})
+        or "vocal_replay" in report
+    ):
+        from production import _matches_controls, replay_vocal
+
+        replay = replay_vocal(root, report)
+        if not _matches_controls(report.get("vocal_replay"), replay):
+            raise ValueError("Vocal replay record changed")
     result = receipt(root, report)
+    if replay:
+        result["vocal_replay"] = replay
     if result["manifest_sha256"] != sha:
         raise ValueError("Production manifest changed during verification")
     return {

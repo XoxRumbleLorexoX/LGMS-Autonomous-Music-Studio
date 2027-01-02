@@ -89,6 +89,45 @@ class Production(unittest.TestCase):
     @unittest.skipUnless(
         shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required"
     )
+    def test_stereo_replay_last_frame(self):
+        from bounce import digest
+        from input_copies import snapshot_inputs
+        from listening import freeze_policy
+        from production import _load, _write, replay_vocal
+
+        backing = self.root / "stereo.wav"
+        wavfile.write(
+            backing,
+            self.rate,
+            (np.column_stack((self.x, self.x * 0.4)) * 32767).astype("int16"),
+        )
+        src = {"source": backing, "vocal": self.root / "voice.wav"}
+        hashes = {k: digest(p) for k, p in src.items()}
+        snapshot_inputs(self.root, src, hashes)
+        stems = {}
+        mix, controls = _vocal_mix(
+            _load(backing)[1], _load(src["vocal"])[1], self.rate, stems, adaptive=False
+        )
+        for name, data in {**stems, "VocalMix": mix}.items():
+            _write(self.root / (name + ".wav"), self.rate, data)
+        report = {
+            "preferences": freeze_policy({}, "dry"),
+            "input_backups": hashes,
+            "vocal": controls,
+            "deess": {"bypass_reason": "dry vocal chain", "peak_cut_db": 0},
+        }
+        result = replay_vocal(self.root, report)
+        self.assertEqual(result["channels"], 2)
+        self.assertEqual(
+            set(result["maximum_sample_error"]),
+            {"Backing.wav", "Lead.wav", "VocalMix.wav"},
+        )
+        mix[-1, 1] += 0.001
+        (self.root / "VocalMix.wav").rename(self.root / "saved.wav")
+        _write(self.root / "VocalMix.wav", self.rate, mix)
+        with self.assertRaisesRegex(ValueError, "VocalMix differs"):
+            replay_vocal(self.root, report)
+
     def test_quiet_ess_delivery(self):
         t = np.arange(len(self.y)) / self.rate
         voice = self.y * 0.2 + 0.02 * np.sin(2 * np.pi * 6600 * t) * (
@@ -100,6 +139,33 @@ class Production(unittest.TestCase):
         result = production_pass("back.wav", "ref.wav", "quiet.wav")
         self.assertGreater(result["deess"]["trial_high_reduction_db"], 2)
         self.assertTrue(result["deess"]["applied"])
+        self.assertEqual(result["vocal_replay"]["frames"], len(voice))
+        from delivery_inventory import verify_delivery
+        from production import replay_vocal
+
+        moved = self.root / "moved"
+        Path(result["folder"]).rename(moved)
+        result["folder"] = str(moved)
+        (self.root / "quiet.wav").rename(self.root / "offline.wav")
+        self.assertEqual(
+            verify_delivery("moved")["vocal_replay"], result["vocal_replay"]
+        )
+        self.assertIn("Vocal render verification", (moved / "Report.html").read_text())
+        report = json.loads((moved / "Production.json").read_text())
+        report["deess"]["applied"] = False
+        with self.assertRaisesRegex(ValueError, "De-essing evidence"):
+            replay_vocal(moved, report)
+        report["deess"]["applied"] = True
+        report["vocal"]["bus_gain_db"] += 1
+        with self.assertRaisesRegex(ValueError, "balance controls"):
+            replay_vocal(moved, report)
+        report["vocal"]["bus_gain_db"] -= 1
+        lead, bed = moved / "Lead.wav", moved / "Backing.wav"
+        lead.rename(moved / "swap.wav")
+        bed.rename(lead)
+        (moved / "swap.wav").rename(bed)
+        with self.assertRaisesRegex(ValueError, "Lead differs"):
+            replay_vocal(moved, report)
         self.assertIn(
             "De-essing trial", (Path(result["folder"]) / "Report.html").read_text()
         )
