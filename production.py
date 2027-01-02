@@ -2,6 +2,7 @@
 
 import itertools
 import json
+import os
 import shutil
 import tempfile
 import wave
@@ -253,6 +254,7 @@ def _produce(
     preferences=None,
     baseline=None,
     mixer=None,
+    save_review=None,
 ):
     history = []
     hook = checkpoint
@@ -365,13 +367,34 @@ def _produce(
         result = existing or _audition(str(stem_mix), target, None, checkpoint)
     else:
         result = _audition(str(stem_mix), target, folder / "Review", checkpoint)
-    checkpoint("playback")
+    report["history"] = history
+    if save_review:
+        save_review(report, result)
     if existing:
         manifest = json.loads((Path(existing["folder"]) / "Review.json").read_text())
         if manifest["source_sha256"] != hashes[0] or manifest[
             "selected_sha256"
         ] != digest(Path(existing["folder"]) / existing["selected_file"]):
             raise ValueError("Existing review files changed")
+    return finish_delivery(folder, paths, report, result, hook, mixer)
+
+
+def finish_delivery(folder, paths, report, result, hook, mixer=None):
+    """Finish a new or verified checkpointed production without re-running mastering."""
+    hashes = report["input_sha256"]
+    prefs = report["preferences"]
+    vocal = "stem_files" in report
+    baseline = mixer is not None
+
+    def checkpoint(stage):
+        hook(stage)
+        report["history"].append(
+            {"stage": stage, "at": datetime.now(UTC).isoformat(timespec="milliseconds")}
+        )
+
+    if report.get("recovered_from_master"):
+        checkpoint("restored_master")
+    checkpoint("playback")
     selected = Path(result["folder"]) / result["selected_file"]
     status = result["technical_status"]
     retained = selected
@@ -417,7 +440,6 @@ def _produce(
     )
     checkpoint("production_manifest")
     review_path = Path(result["folder"]) / "Review.json"
-    report["history"] = history
     review_hash = digest(review_path)
     report["report_sha256"] = write_report(
         folder, report, json.loads(review_path.read_text())
@@ -425,8 +447,7 @@ def _produce(
     if digest(review_path) != review_hash:
         raise ValueError("Review changed during delivery")
     report["review_sha256"] = review_hash
-    with (folder / "Production.json").open("x") as stream:
-        json.dump(report, stream, indent=2, allow_nan=False)
+    publish_manifest(folder, report)
     return {
         "folder": str(folder),
         "report": str(folder / "Report.html"),
@@ -438,3 +459,12 @@ def _produce(
         "priorities": report["priorities"],
         "release_approved": False,
     }
+
+
+def publish_manifest(folder, report):
+    """Make a complete manifest visible in one step. Never replace an existing entry."""
+    with tempfile.NamedTemporaryFile(dir=folder, mode="w", encoding="utf-8") as stream:
+        json.dump(report, stream, indent=2, allow_nan=False)
+        stream.flush()
+        os.fsync(stream.fileno())
+        os.link(stream.name, folder / "Production.json")

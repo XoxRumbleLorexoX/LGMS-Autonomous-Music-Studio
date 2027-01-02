@@ -1,0 +1,135 @@
+"""Crash a disposable child immediately after the durable mastering checkpoint."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+from scipy.io import wavfile
+
+import jobs
+
+CRASH = """
+import os,sys
+import jobs,production
+def interrupt(folder,*args):
+    (folder/"Mono.wav").write_bytes(b"incomplete")
+    os._exit(79)
+production.finish_delivery=interrupt
+jobs.child(sys.argv[1],os.getppid())
+"""
+
+
+@unittest.skipUnless(
+    shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required"
+)
+class Resume(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(
+            patch.dict(os.environ, HOME=str(self.root), LGMS_AUDIO_ROOT=str(self.root))
+        )
+        t = np.arange(72000) / 24000
+        for name, hz in (("back", 1250), ("voice", 1500)):
+            wavfile.write(
+                self.root / (name + ".wav"),
+                24000,
+                (np.sin(2 * np.pi * hz * t) * 3000).astype("int16"),
+            )
+
+    def crash(self, vocal=""):
+        self.job = jobs.enqueue_production("back.wav", vocal=vocal)["job"]
+        with jobs.database() as db:
+            db.execute("UPDATE jobs SET attempts=1 WHERE id=?", (self.job,))
+            jobs.mark(db, self.job, "running", "preflight")
+        run = subprocess.run(
+            [sys.executable, "-c", CRASH, self.job],
+            cwd=Path(jobs.__file__).parent,
+            start_new_session=True,
+            timeout=120,
+            check=False,
+        )
+        self.assertEqual(run.returncode, 79)
+        snapshot = jobs.review_status(self.job)
+        self.assertEqual(snapshot["stage"], "master_checkpoint")
+        return Path(snapshot["folder"])
+
+    def test_recover_voice_and_pause(self):
+        old = self.crash("voice.wav")
+        saved = {
+            p.relative_to(old): jobs.digest(p) for p in old.rglob("*") if p.is_file()
+        }
+        jobs.control_review(self.job, "pause")
+        self.assertFalse(jobs.worker())
+        self.assertEqual(jobs.review_status(self.job)["state"], "paused")
+        jobs.control_review(self.job, "resume")
+        self.assertTrue(jobs.worker())
+        status = jobs.review_status(self.job)
+        self.assertEqual(status["state"], "complete", status)
+        self.assertEqual(status["attempts"], 2)
+        new = Path(status["folder"])
+        self.assertNotEqual(old, new)
+        self.assertEqual((old / "Mono.wav").read_bytes(), b"incomplete")
+        for name, sha in saved.items():
+            self.assertEqual(jobs.digest(old / name), sha)
+            if name.name != "Mono.wav":
+                self.assertEqual(jobs.digest(new / name), sha)
+        result = jobs.review_result(self.job)
+        self.assertTrue(result["recovered_from_master"])
+        self.assertIn("Delivery resumed", Path(result["report"]).read_text())
+        stages = [event["stage"] for event in status["history"]]
+        self.assertEqual(stages.count("master"), 1)
+        self.assertIn("restored_master", stages)
+        self.assertEqual(
+            json.loads((new / "Production.json").read_text())["history"][-1]["stage"],
+            "production_manifest",
+        )
+        with jobs.database() as db:
+            self.assertFalse(
+                db.execute("SELECT * FROM delivery_checkpoints").fetchall()
+            )
+
+    def test_changed_preview(self):
+        old = self.crash()
+        (old / "Review/A.wav").write_bytes(b"altered")
+        self.assertFalse(jobs.worker())
+        self.assertEqual(jobs.review_status(self.job)["state"], "interrupted")
+        self.assertFalse(old.with_name(old.name + "-recovered").exists())
+
+    def test_stop_wins(self):
+        old = self.crash()
+        jobs.stop_reviews()
+        self.assertFalse(jobs.worker())
+        self.assertEqual(jobs.review_status(self.job)["state"], "cancelled")
+        self.assertTrue(jobs.review_status()["emergency_stop"])
+        self.assertFalse(old.with_name(old.name + "-recovered").exists())
+
+    def test_no_second_retry(self):
+        old = self.crash()
+        with jobs.database() as db:
+            db.execute("UPDATE jobs SET attempts=2 WHERE id=?", (self.job,))
+        self.assertFalse(jobs.worker())
+        self.assertEqual(jobs.review_status(self.job)["state"], "interrupted")
+        self.assertTrue(old.exists())
+
+
+class Manifest(unittest.TestCase):
+    def test_atomic_and_exclusive(self):
+        from production import publish_manifest
+
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            path = parent / "Production.json"
+            with self.assertRaises(ValueError):
+                publish_manifest(parent, {"invalid": float("nan")})
+            self.assertFalse(path.exists())
+            publish_manifest(parent, {"saved": 1})
+            with self.assertRaises(FileExistsError):
+                publish_manifest(parent, {"overwrite": 2})
+            self.assertEqual(json.loads(path.read_text()), {"saved": 1})

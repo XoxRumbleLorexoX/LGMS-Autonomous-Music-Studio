@@ -218,7 +218,7 @@ The worker polls for authorised WAV and AIFF reviews. It runs separately from Ch
 2. Use review_status without arguments to see the last 25 jobs and worker lock. Pass job to inspect one job's history and output location. A queue state of complete means the manifest and output hashes verified. Inspect detail for pass, review or fail. No listening approval is implied.
 3. Use control_review with job and action pause, resume or cancel. Pause waits for the next processing stage and can take a full render. An already finishing job may complete first. Cancellation can leave partial files in the job directory. Inspect those before starting another job.
 4. Use stop_reviews or `.venv/bin/python jobs.py --stop` to stop this queue. This requests interruption of the active render process group, pauses queued jobs and blocks new submissions. It does not control live GarageBand actions or independent synchronous calls. Check `.venv/bin/python jobs.py --status` until worker_locked is false. Only the local command `.venv/bin/python jobs.py --reset-stop` clears the latch. Restart the worker and explicitly resume wanted queued jobs.
-5. After interruption, a worker checks the input hash, target, report and four audio digests. Complete outputs are reconciled. Other active jobs are marked interrupted and need inspection. Partial renders are not silently repeated. Only transient source read errors receive up to two retries.
+5. After interruption, the worker checks the input fingerprints, target, report and output digests. Complete outputs are reconciled. Queued production jobs can [resume delivery after mastering](#resume-delivery-after-mastering). Jobs without usable evidence need inspection. Transient source read errors get up to two retries.
 
 The SQLite queue resides under ~/Library/Application Support/LGMS/Queues in a directory keyed by audio root. It includes paths, job states and optional listening notes. Keep this folder private. The render directory is created beside the input. The worker never requests microphone or GarageBand access. Review storage requires space for several copies.
 
@@ -387,3 +387,17 @@ Do not use an older worker for new project_mix_pass jobs. Stop an idle worker be
 Mixer.jsonl holds the requested and original controls, UTC epoch times, export hashes and job ID. The ordinary actions.jsonl journal covers provider calls. If interrupted, inspect both and review_status before attempting another operation. Preserve the original and backup. Use restore_copy with the working path for a fresh duplicate. An unresolved session is never replayed automatically.
 
 The per-user writer lock coordinates LGMS processes on this Mac. It cannot prevent someone changing GarageBand manually. Do not touch project controls during the run. The queue emergency stop applies to local audio jobs and cannot interrupt live GarageBand actions.
+
+
+## Resume delivery after mastering
+
+After processing a queued production, LGMS records a local SQLite checkpoint at `master_checkpoint`. This stores the job instructions fingerprint, production analysis, decisions and hashes for the review manifest, premaster, candidate, matched previews and any processed stems. It stores no audio in the database.
+
+If delivery stops before Production.json is published, the next worker checks the original inputs and checkpoint files. A valid checkpoint permits one delivery retry under the same job ID. The background worker picks it up automatically. When using `--once`, another invocation may be needed. A paused job remains paused until explicitly resumed. Cancellation and emergency stop take precedence.
+
+- The recovery folder ends in `-recovered`. It contains fresh, hash-checked copies of the completed audio and a new report. Keep both folders until you finish listening.
+- The worker repeats the post-master comparison and delivery checks. It never replays a GarageBand edit or starts a second mastering trial during this recovery.
+- Check `review_status` for attempts and stage history. A successful recovery includes `restored_master` and `review_result` returns `recovered_from_master=true`. Verify the technical decision and listen before accepting a candidate.
+- If a checkpoint is missing, an input or saved asset has changed, the recovery folder is occupied, or a final manifest already exists, automatic delivery retry is withheld. Inspect the original output and queue history. Never overwrite a partial session.
+
+This checkpoint covers the worker stage of enqueue_production and project_mix_pass. Standalone reviews can reconcile a completed output. An interrupted GarageBand action or unfinished mastering render still requires inspection. The recovery tests interrupt a real local audio child process on synthetic WAVs. Mac login and real project recovery require separate validation.

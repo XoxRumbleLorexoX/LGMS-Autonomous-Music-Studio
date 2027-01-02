@@ -52,6 +52,8 @@ def database():
                 choice TEXT, reason TEXT, decided REAL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS productions(
                 job TEXT PRIMARY KEY REFERENCES jobs(id), spec TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS delivery_checkpoints(
+                job TEXT PRIMARY KEY REFERENCES jobs(id), payload TEXT NOT NULL)""")
             db.execute("BEGIN IMMEDIATE")
             yield db
     finally:
@@ -84,7 +86,8 @@ def mark(db, job, state, stage, detail=""):
 
 def folder(row):
     prefix = "LGMS-Pass-" if row["sha"].startswith("pass:") else "LGMS-Review-"
-    return Path(row["source"]).parent / (prefix + row["id"])
+    suffix = "-recovered" if row["attempts"] > 1 else ""
+    return Path(row["source"]).parent / (prefix + row["id"] + suffix)
 
 
 def production_spec(row):
@@ -520,6 +523,9 @@ def verify_output(row, details=None):
             if details is not None:
                 details["report"] = str(page)
                 details["history"] = production["history"]
+                details["recovered_from_master"] = production.get(
+                    "recovered_from_master", False
+                )
                 details["retained"] = production["retained"]
             if (
                 not spec.get("whole_mix")
@@ -656,6 +662,107 @@ def monitor_parent(pid):
     os.killpg(os.getpid(), signal.SIGTERM)
 
 
+def _saved_assets(spec):
+    names = [
+        "Review/" + name
+        for name in ("Review.json", "Premaster.wav", "Candidate.wav", "A.wav", "B.wav")
+    ]
+    if "vocal" in spec["paths"]:
+        names.extend(["VocalMix.wav", "Backing.wav", "Lead.wav"])
+    return names
+
+
+def _asset_hash(root, name):
+    path = root / name
+    if path.resolve() != path or not path.is_file():
+        raise ValueError("Invalid checkpoint file")
+    return digest(path)
+
+
+def save_delivery_checkpoint(row, spec, report, result):
+    root = folder(row)
+    hashes = {name: _asset_hash(root, name) for name in _saved_assets(spec)}
+    review = json.loads((root / "Review" / "Review.json").read_text())
+    if (
+        hashes["Review/Premaster.wav"] != review["source_sha256"]
+        or hashes["Review/Candidate.wav"] != review["candidate_sha256"]
+        or any(
+            hashes[f"Review/{label}.wav"] != review["previews"][label]["sha256"]
+            for label in ("A", "B")
+        )
+        or review["input_sha256"]
+        != hashes.get("VocalMix.wav", spec["hashes"]["source"])
+        or review["selected_file"] != result["selected_file"]
+    ):
+        raise ValueError("Cannot checkpoint unverified master")
+    payload = json.dumps(
+        {"spec": row["sha"], "report": report, "result": result, "assets": hashes},
+        allow_nan=False,
+    )
+    with database() as db:
+        current = get(db, row["id"])
+        if stopped(db) or current["state"] not in ("running", "pausing"):
+            raise RuntimeError("Stopped")
+        db.execute("INSERT INTO delivery_checkpoints VALUES(?,?)", (row["id"], payload))
+        mark(db, row["id"], current["state"], "master_checkpoint")
+
+
+def validated_checkpoint(row, spec):
+    check_source(row)
+    root = folder({**row, "attempts": 1})
+    target = folder({**row, "attempts": 2})
+    if target.exists() or target.is_symlink():
+        raise ValueError("Recovery destination occupied")
+    if (root / "Production.json").exists() or (root / "Production.json").is_symlink():
+        raise ValueError("Existing final manifest requires inspection")
+    with database() as db:
+        saved = db.execute(
+            "SELECT payload FROM delivery_checkpoints WHERE job=?", (row["id"],)
+        ).fetchone()
+    if not saved:
+        raise ValueError("No master checkpoint")
+    data = json.loads(saved[0])
+    if data["result"]["selected_file"] not in ("Candidate.wav", "Premaster.wav"):
+        raise ValueError("Unexpected checkpoint selection")
+    if data["spec"] != row["sha"] or any(
+        _asset_hash(root, name) != data["assets"][name] for name in _saved_assets(spec)
+    ):
+        raise ValueError("Master checkpoint changed")
+    return root, data
+
+
+def resume_delivery(row, spec, checkpoint):
+    from production import finish_delivery
+
+    root, data = validated_checkpoint(row, spec)
+    destination = folder(row)
+    destination.mkdir(mode=0o700)
+    (destination / "Review").mkdir(mode=0o700)
+    for name in _saved_assets(spec):
+        with (
+            (root / name).open("rb") as source,
+            (destination / name).open("xb") as target,
+        ):
+            shutil.copyfileobj(source, target)
+        if _asset_hash(destination, name) != data["assets"][name]:
+            raise ValueError("Changed while copying checkpoint")
+    data["result"]["folder"] = str(destination / "Review")
+    paths = [
+        media(spec["paths"][key])
+        for key in ("source", "reference", "vocal", "baseline")
+        if key in spec["paths"]
+    ]
+    data["report"]["recovered_from_master"] = True
+    finish_delivery(
+        destination,
+        paths,
+        data["report"],
+        data["result"],
+        checkpoint,
+        spec.get("mixer"),
+    )
+
+
 def child(job, parent):
     if os.getpgrp() != os.getpid() or parent is None or parent != os.getppid():
         raise RuntimeError("Use --once or --watch to run the queue")
@@ -683,6 +790,9 @@ def child(job, parent):
     if spec:
         from production import _produce
 
+        if row["attempts"] == 2:
+            resume_delivery(row, spec, checkpoint)
+            return
         paths = spec["paths"]
         _produce(
             paths["source"],
@@ -695,6 +805,9 @@ def child(job, parent):
             preferences=spec["preferences"],
             baseline=paths.get("baseline"),
             mixer=spec.get("mixer"),
+            save_review=lambda report, result: save_delivery_checkpoint(
+                row, spec, report, result
+            ),
         )
     else:
         _audition(row["source"], row["target"], folder(row), checkpoint)
@@ -714,6 +827,8 @@ def finish(job, recovery=False):
         if current["state"] == "cancelling" or stopped(db):
             state, detail = "cancelled", "Check for partial output"
         mark(db, job, state, current["stage"], detail)
+        if state == "complete":
+            db.execute("DELETE FROM delivery_checkpoints WHERE job=?", (job,))
 
 
 def recover():
@@ -721,7 +836,38 @@ def recover():
         rows = db.execute("""SELECT * FROM jobs WHERE stage!='pending'
             AND state IN ('running','paused','pausing','cancelling')""").fetchall()
     for row in rows:
-        finish(row["id"], True)
+        if not retry_delivery(row):
+            finish(row["id"], True)
+
+
+def retry_delivery(row):
+    if (
+        row["attempts"] == 1
+        and row["sha"].startswith("pass:")
+        and row["state"] != "cancelling"
+    ):
+        try:
+            validated_checkpoint(row, production_spec(row))
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            pass
+        else:
+            with database() as db:
+                current = get(db, row["id"])
+                if not stopped(db) and current["state"] in (
+                    "running",
+                    "paused",
+                    "pausing",
+                ):
+                    state = "queued" if current["state"] == "running" else "paused"
+                    mark(
+                        db,
+                        row["id"],
+                        state,
+                        "pending",
+                        "Verified master available for one delivery retry",
+                    )
+                    return True
+    return False
 
 
 def terminate(proc):
@@ -795,6 +941,11 @@ def run_one(lock):
                 "Preflight or worker error: " + type(exc).__name__,
             )
         return True
+    if proc.returncode:
+        with database() as db:
+            current = get(db, job)
+        if retry_delivery(current):
+            return True
     finish(job)
     return True
 

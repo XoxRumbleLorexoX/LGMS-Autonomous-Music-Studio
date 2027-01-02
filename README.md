@@ -45,7 +45,7 @@ With the [local plugin enabled](SETUP.md#chatgpt-desktop), put two aligned PCM W
 | A saved GarageBand project | [`snapshot`](SETUP.md#first-trial) | Create and verify backup and edit copies. Test live controls on the edit copy only. |
 | A disposable mixer test | [`project_mix_pass`](SETUP.md#verify-a-mixer-change-after-reopening) | Check a mixer edit after reopening the duplicate. Compare the final render with the pre-edit bounce using `mixer_comparison`. Live Mac validation pending. |
 | A saved MIDI region | [`region_harmony`](SETUP.md#saved-projects-and-local-harmony-layers) | Explore complementary parts as separate MIDI files. Audition them before arranging. |
-| Several local exports | [`enqueue_production`](SETUP.md#queue-a-full-audio-production-pass) | Queue WAV jobs, follow their history, pause or cancel them and recheck output hashes. |
+| Several local exports | [`enqueue_production`](SETUP.md#queue-a-full-audio-production-pass) | Queue WAV jobs, pause or cancel them and [recover interrupted delivery](SETUP.md#resume-delivery-after-mastering) from a verified master. |
 
 ## Get running on macOS
 
