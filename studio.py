@@ -5,6 +5,7 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 from mcp.server.fastmcp import FastMCP
 from audio_metrics import measure
+from alignment import align_captures
 
 import asyncio
 import time
@@ -19,6 +20,7 @@ from review import audition
 from acceptance import acceptance_status
 from production import diagnose_audio, production_pass, _produce
 from listening import blind_compare, blind_choice, listening_history, playback_feedback, mixer_comparison, vocal_comparison, vocal_preferences
+from input_copies import restore_inputs
 from jobs import (queue_health, enqueue_review, enqueue_production, review_status, control_review, stop_reviews,
                   studio_preferences, save_preference, review_decision, review_result)
 from mix_check import checked_mix, checked_track
@@ -65,6 +67,7 @@ mcp.tool()(audition)
 mcp.tool()(acceptance_status)
 mcp.tool()(diagnose_audio)
 mcp.tool()(production_pass)
+mcp.tool()(align_captures)
 mcp.tool()(blind_compare)
 mcp.tool()(blind_choice)
 mcp.tool()(listening_history)
@@ -72,7 +75,7 @@ mcp.tool()(playback_feedback)
 mcp.tool()(mixer_comparison)
 mcp.tool()(vocal_comparison)
 mcp.tool()(vocal_preferences)
-for action in (enqueue_review, enqueue_production, review_status, control_review, stop_reviews,
+for action in (restore_inputs, enqueue_review, enqueue_production, review_status, control_review, stop_reviews,
                studio_preferences, save_preference, review_decision, review_result):
     mcp.tool()(action)
 mcp.tool()(save_version)

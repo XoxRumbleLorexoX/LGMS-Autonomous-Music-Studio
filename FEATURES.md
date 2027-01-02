@@ -12,8 +12,8 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 6 | Project | Save as | tested | save_version saved package only |
 | 7 | Project | Close | Mac untested | visualfart:gb_close_project save on close, discard prohibited |
 | 8 | Project | List projects | tested | list_projects top-level folders |
-| 9 | Project | Backup | tested | snapshot  |
-| 10 | Project | Restore | tested | restore_copy  |
+| 9 | Project | Backup | tested | snapshot for projects, verified Inputs/ WAVs for new production passes |
+| 10 | Project | Restore | tested | restore_copy for projects, restore_inputs for queued production WAVs on synthetic fixtures |
 | 11 | Transport | Play | Mac untested | visualfart:gb_play  |
 | 12 | Transport | Stop | Mac untested | visualfart:gb_stop  |
 | 13 | Transport | Record | pending | -  |
@@ -85,7 +85,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 79 | Analysis | Loudness | tested | loudness  |
 | 80 | Analysis | Spectrum | tested | profile  |
 | 81 | Engineering | Dynamics | tested | profile  |
-| 82 | Engineering | Phase | partial | profile / audition / diagnose_audio synthetic mono and inter-stem cancellation windows, no automatic alignment |
+| 82 | Engineering | Phase | partial | profile / audition / diagnose_audio / align_captures synthetic cancellation checks and stable whole-sample delay correction on paired captures, no drift correction |
 | 83 | Engineering | Masking | partial | compare_versions / diagnose_audio timed vocal band overlap with backing, intelligibility unverified |
 | 84 | Engineering | Reference comparison | tested | compare_versions / production_pass relative band levels on synthetic WAV inputs |
 | 85 | Engineering | Stem separation | partial | separate_components harmonic and percussive only |

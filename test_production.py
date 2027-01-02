@@ -111,6 +111,17 @@ class Production(unittest.TestCase):
         from urllib.parse import unquote
 
         page = Path(result["report"]).read_text()
+        self.assertIn("Verified input copies", page)
+        for key, basename in (
+            ("source", "back"),
+            ("reference", "ref"),
+            ("vocal", "voice"),
+        ):
+            backup = folder / "Inputs" / (key + ".wav")
+            self.assertEqual(
+                backup.read_bytes(), initial[self.root / (basename + ".wav")]
+            )
+            self.assertIn(key, result["input_backups"])
         self.assertNotIn(str(self.root), page)
         self.assertNotIn("<script", page)
         self.assertEqual(page.count("<audio"), 2)
@@ -184,6 +195,12 @@ class Production(unittest.TestCase):
             json.loads(entry["detail"])["sha256"], details["playback"]["source_sha256"]
         )
         self.assertEqual(len(listening.listening_history()), 1)
+        backup = root / "Inputs" / "vocal.wav"
+        self.assertEqual(details["input_backups"], manifest["input_backups"])
+        backup.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "backup changed"):
+            jobs.review_result(job)
+        backup.write_bytes((self.root / "voice.wav").read_bytes())
         phone = root / "Playback" / "Mobile.wav"
         saved_phone = phone.read_bytes()
         phone.write_bytes(b"changed")

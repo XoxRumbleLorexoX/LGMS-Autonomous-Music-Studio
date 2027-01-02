@@ -31,6 +31,7 @@ With the [local plugin enabled](SETUP.md#chatgpt-desktop), put two aligned PCM W
 | **Mono.wav**, **Quiet.wav**, **SmallSpeaker.wav** | Check the retained version for disappearing layers, buried vocals and weak midrange. |
 | **[Playback/](SETUP.md#playback-checks-and-listener-notes)** | Hear the same passage through six simulated playback conditions. Record real device observations separately with `playback_feedback`. |
 | **[Report.html](SETUP.md#local-production-report)** | Play matched previews locally, compare delivery measurements and find the retained audio, decisions and rollback instructions. |
+| **[Inputs/](SETUP.md#recover-production-inputs)** | Find verified, untouched WAV copies. For a queued production, use `restore_inputs` to recover them to a fresh folder. |
 | **Production.json** | Inspect the technical decision, timestamps, input fingerprints and the version retained for comparison. |
 
 **Prefer a blind test?** Give `blind_compare` two aligned exports. Open the local player, switch between randomised versions and record A, B, tie or neither with `blind_choice`. [Listening guide →](SETUP.md#blind-listening)
@@ -43,6 +44,7 @@ With the [local plugin enabled](SETUP.md#chatgpt-desktop), put two aligned PCM W
 | --- | --- | --- |
 | A finished stereo bounce | [`audition`](SETUP.md#export-and-master-a-copy) | Measure loudness and true peak, render a candidate, check for regressions and keep the premaster available. |
 | An isolated vocal and backing | [`production_pass`](SETUP.md#one-pass-production-checks) | Reduce short sibilant bursts, gently lower competing backing parts and export separate stems. |
+| Two simultaneous captures of one performance | [`align_captures`](SETUP.md#align-two-captures) | Check for a stable delay and audition an aligned pair with both tails intact. |
 | A saved GarageBand project | [`snapshot`](SETUP.md#first-trial) | Create and verify backup and edit copies. Test live controls on the edit copy only. |
 | A disposable mixer test | [`project_mix_pass`](SETUP.md#verify-a-mixer-change-after-reopening) | Check a mixer edit after reopening the duplicate. Compare the final render with the pre-edit bounce using `mixer_comparison`. Live Mac validation pending. |
 | A saved MIDI region | [`region_harmony`](SETUP.md#saved-projects-and-local-harmony-layers) | Explore complementary parts as separate MIDI files. Audition them before arranging. |

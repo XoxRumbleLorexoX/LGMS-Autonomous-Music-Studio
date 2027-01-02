@@ -213,6 +213,15 @@ def write_report(folder, production, review):
     lines.append(
         "<h2>Return to the previous version</h2><p>Keep the original inputs unchanged. To undo processing, return to those inputs. For mastering alone, use Premaster.wav. For a GarageBand session, close the edit copy and use restore_copy on that working path to create a fresh duplicate from the verified backup.</p>"
     )
+    if "input_backups" in production:
+        lines.append(
+            "<h3>Verified input copies</h3><p>Use a fresh copy for further edits. These files share the production disk. Keep the entire folder private.</p>"
+        )
+        for role, sha in production["input_backups"].items():
+            audio = folder / "Inputs" / (role + ".wav")
+            lines.append(
+                f"<p>{link(audio, role.title())} · SHA-256 <code>{escape(sha)}</code></p>"
+            )
     lines.append("<details><summary>Processing history · UTC</summary><ol>")
     for entry in production["history"]:
         lines.append(

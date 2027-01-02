@@ -259,6 +259,20 @@ For a standalone integer PCM WAV, call production_pass with source. If source is
 
 The pass estimates tempo and key over the first minute, reports changes between eight-second energy windows and compares relative band power against the reference. Energy changes are cues for listening, not inferred verse or chorus labels. The vocal path measures overlapping 1–4.5 kHz energy and attenuates the backing by up to 2.5 dB with smoothing. This cannot assess pronunciation, correct tuning or isolate a voice from a stereo mix. Check the resulting balance by ear. Mono.wav, Quiet.wav and SmallSpeaker.wav provide mono, reduced-level and 300–4000 Hz limited-band checks. See [playback checks and listener notes](#playback-checks-and-listener-notes) for short previews under additional conditions. Production.json records the selection, measurements and output hashes. A failed pass may leave partial files. Treat a missing report as incomplete.
 
+## Align two captures
+
+Use `align_captures` for two simultaneous recordings of the **same performance**, such as a direct feed and a second capture of that feed. Do not use it to time a vocal against a backing track. Use equal-length mono or stereo PCM WAVs with matching channel counts and sample rates. The tool searches within 20 ms in up to twelve 250 ms windows. A positive delay means the second recording arrives later.
+
+On consistent evidence the tool delays the earlier recording with silence, extends both files to preserve tails, checks decoded samples and remeasures the delay. Audition **First.wav** and **Second.wav** together before adopting the alternative. Some spacing between microphones is intentional. The tool leaves ambiguous offsets, changing delay, already aligned signals and reversed polarity alone. **Alignment.json** records the observations. Ignore incomplete folders without that file. No project is changed.
+
+## Recover production inputs
+
+New production passes save byte-for-byte WAV copies in **Inputs/** before processing. The same folder may include an isolated vocal, local reference or pre-edit bounce. Reserve space for the input files as well as the mix, previews and recovery copies. Keep this folder private. A same-disk copy protects against edits but cannot protect against disk failure.
+
+For a queued production, ask LGMS to run `restore_inputs` with the job ID. The tool checks each file against the hashes recorded at submission, then writes a fresh **LGMS-Restored-…/Inputs/** folder alongside the production. It works if the originals move or change and the production folder and queue still exist. It never overwrites the originals. If a backup fails verification, keep all files for inspection. A restored input does not change the old job’s result. Submit a new job for further work.
+
+For a direct `production_pass`, use the input links in **Report.html**, compare each file with its SHA-256 value and duplicate it before further work. Earlier jobs, standalone reviews and analysis-only calls have no registered input backups. For GarageBand project recovery use `restore_copy` on the working project. WAV copies contain audio only.
+
 ## Blind listening
 
 Call blind_compare with first and second set to two aligned local PCM WAV or AIFF paths. Use identical sample rate, channel count and frame count. The tool checks those fields but cannot align content. It creates two new 24-bit listening files at matched integrated loudness in a private LGMS-Listen folder under the audio root. The original exports stay unchanged. Open the returned Listen.html locally or play A.wav and B.wav directly. Do not change device volume between versions.

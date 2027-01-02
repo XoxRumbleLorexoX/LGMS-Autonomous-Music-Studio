@@ -17,6 +17,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from bounce import digest, inspect_audio
+from input_copies import verify_inputs
 from projects import media
 
 
@@ -222,7 +223,7 @@ def enqueue_production(
         {
             "paths": paths,
             "whole_mix": "vocal" in paths,
-            "report_version": 2,
+            "report_version": 3,
             "hashes": {k: digest(Path(v)) for k, v in paths.items()},
             "target": float(target),
             "preferences": prefs,
@@ -254,7 +255,7 @@ def enqueue_mixer_revision(
             "paths": paths,
             "hashes": hashes,
             "whole_mix": True,
-            "report_version": 2,
+            "report_version": 3,
             "target": float(target),
             "preferences": studio_preferences(),
             "mixer": {"before": before, "after": after, "working_sha256": project_hash},
@@ -511,6 +512,12 @@ def verify_output(row, details=None):
         ):
             raise ValueError("Incomplete production")
         production = json.loads(manifest.read_text())
+        if spec.get("report_version", 0) >= 3 or "input_backups" in production:
+            if production.get("input_backups") != spec["hashes"]:
+                raise ValueError("Input backup registration mismatch")
+            verify_inputs(parent / "Inputs", spec["hashes"])
+            if details is not None:
+                details["input_backups"] = spec["hashes"]
         if spec.get("report_version") or "report_sha256" in production:
             page = parent / "Report.html"
             if (
@@ -668,13 +675,17 @@ def monitor_parent(pid):
     os.killpg(os.getpid(), signal.SIGTERM)
 
 
-def _saved_assets(spec):
+def _saved_assets(spec, report):
     names = [
         "Review/" + name
         for name in ("Review.json", "Premaster.wav", "Candidate.wav", "A.wav", "B.wav")
     ]
     if "vocal" in spec["paths"]:
         names.extend(["VocalMix.wav", "Backing.wav", "Lead.wav"])
+    if spec.get("report_version", 0) >= 3 or "input_backups" in report:
+        if report.get("input_backups") != spec["hashes"]:
+            raise ValueError("Input backup registration mismatch")
+        names.extend("Inputs/" + key + ".wav" for key in spec["hashes"])
     return names
 
 
@@ -687,7 +698,9 @@ def _asset_hash(root, name):
 
 def save_delivery_checkpoint(row, spec, report, result):
     root = folder(row)
-    hashes = {name: _asset_hash(root, name) for name in _saved_assets(spec)}
+    if "input_backups" in report:
+        verify_inputs(root / "Inputs", spec["hashes"])
+    hashes = {name: _asset_hash(root, name) for name in _saved_assets(spec, report)}
     review = json.loads((root / "Review" / "Review.json").read_text())
     if (
         hashes["Review/Premaster.wav"] != review["source_sha256"]
@@ -731,7 +744,8 @@ def validated_checkpoint(row, spec):
     if data["result"]["selected_file"] not in ("Candidate.wav", "Premaster.wav"):
         raise ValueError("Unexpected checkpoint selection")
     if data["spec"] != row["sha"] or any(
-        _asset_hash(root, name) != data["assets"][name] for name in _saved_assets(spec)
+        _asset_hash(root, name) != data["assets"][name]
+        for name in _saved_assets(spec, data["report"])
     ):
         raise ValueError("Master checkpoint changed")
     return root, data
@@ -744,7 +758,9 @@ def resume_delivery(row, spec, checkpoint):
     destination = folder(row)
     destination.mkdir(mode=0o700)
     (destination / "Review").mkdir(mode=0o700)
-    for name in _saved_assets(spec):
+    if "input_backups" in data["report"]:
+        (destination / "Inputs").mkdir(mode=0o700)
+    for name in _saved_assets(spec, data["report"]):
         with (
             (root / name).open("rb") as source,
             (destination / name).open("xb") as target,

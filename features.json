@@ -59,15 +59,15 @@
     "group": "Project",
     "name": "Backup",
     "status": "tested",
-    "route": "snapshot",
-    "scope": ""
+    "route": "snapshot / production_pass",
+    "scope": "verified project duplicates and production WAV copies"
   },
   {
     "group": "Project",
     "name": "Restore",
     "status": "tested",
-    "route": "restore_copy",
-    "scope": ""
+    "route": "restore_copy / restore_inputs",
+    "scope": "recover project and queued production inputs to fresh folders"
   },
   {
     "group": "Transport",
@@ -570,8 +570,8 @@
     "group": "Engineering",
     "name": "Phase",
     "status": "partial",
-    "route": "profile / audition",
-    "scope": "global correlation and one-second mono cancellation checks on synthetic PCM"
+    "route": "profile / audition / diagnose_audio / align_captures",
+    "scope": "synthetic cancellation checks and stable whole-sample delay correction on paired captures, no drift correction"
   },
   {
     "group": "Engineering",

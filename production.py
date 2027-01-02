@@ -19,6 +19,7 @@ from delivery import write_report
 from diagnosis import diagnose
 from dynamics import deess
 from engineering import db, pcm
+from input_copies import ROLES, snapshot_inputs, verify_inputs
 from jobs import studio_preferences
 from listening import freeze_policy
 from playback import render_checks
@@ -28,7 +29,7 @@ from review import _audition, matched_previews
 from vendor.svedki.analysis.gbanalyze import rhythm, tonality
 
 
-def _load(path):
+def _geometry(path):
     if path.suffix.lower() != ".wav" or not path.is_file():
         raise ValueError("Supply a standalone integer WAV")
     with wave.open(str(path)) as f:
@@ -41,6 +42,11 @@ def _load(path):
             raise ValueError(
                 "Use at least 1 s, 16 kHz or higher and up to 32 million channel samples"
             )
+    return rate, f.getnframes()
+
+
+def _load(path):
+    _geometry(path)
     return pcm(path)
 
 
@@ -280,8 +286,27 @@ def _produce(
         raise ValueError("Provide distinct sources")
     hashes = [digest(p) for p in paths]
     checkpoint("analysis")
+    geometry = [_geometry(p) for p in paths]
+    if vocal and geometry[0] != geometry[-1]:
+        raise ValueError(
+            "Use time-aligned vocal and backing at the same rate and length"
+        )
+    if destination is None:
+        folder = Path(tempfile.mkdtemp(prefix="LGMS-Pass-", dir=paths[0].parent))
+    else:
+        folder = destination
+        folder.mkdir(mode=0o700)
+    checkpoint("backup_inputs")
+    roles = [
+        k for k, v in zip(ROLES, (source, reference, vocal, baseline), strict=True) if v
+    ]
+    originals = dict(zip(roles, paths, strict=True))
+    backup = dict(zip(roles, hashes, strict=True))
+    copies = snapshot_inputs(folder, originals, backup)
+    paths = list(copies.values())
     rate, mix = _load(paths[0])
     report = {
+        "input_backups": backup,
         "input_sha256": hashes,
         "target_lufs": target,
         "release_approved": False,
@@ -348,11 +373,6 @@ def _produce(
                     {"audition_band": key, "relative_to_reference_db": value}
                 )
     checkpoint("mix")
-    if destination is None:
-        folder = Path(tempfile.mkdtemp(prefix="LGMS-Pass-", dir=paths[0].parent))
-    else:
-        folder = destination
-        folder.mkdir(mode=0o700)
     if vocal:
         stem_mix = folder / "VocalMix.wav"
         _write(stem_mix, rate, mix)
@@ -364,10 +384,9 @@ def _produce(
     else:
         stem_mix = paths[0]
     del mix
-    if destination is None:
-        result = existing or _audition(str(stem_mix), target, None, checkpoint)
-    else:
-        result = _audition(str(stem_mix), target, folder / "Review", checkpoint)
+    result = existing or _audition(str(stem_mix), target, folder / "Review", checkpoint)
+    if hashes != [digest(p) for p in originals.values()]:
+        raise ValueError("An input changed. Discard this production pass")
     report["history"] = history
     if save_review:
         save_review(report, result)
@@ -377,7 +396,9 @@ def _produce(
             "selected_sha256"
         ] != digest(Path(existing["folder"]) / existing["selected_file"]):
             raise ValueError("Existing review files changed")
-    return finish_delivery(folder, paths, report, result, hook, mixer)
+    return finish_delivery(
+        folder, list(originals.values()), report, result, hook, mixer
+    )
 
 
 def finish_delivery(folder, paths, report, result, hook, mixer=None):
@@ -395,6 +416,9 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None):
 
     if report.get("recovered_from_master"):
         checkpoint("restored_master")
+    originals = paths
+    if "input_backups" in report:
+        paths = list(verify_inputs(folder / "Inputs", report["input_backups"]).values())
     checkpoint("playback")
     selected = Path(result["folder"]) / result["selected_file"]
     status = result["technical_status"]
@@ -435,7 +459,9 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None):
     checkpoint("playback_profiles")
     report["playback"] = render_checks(folder, final, rate, retained)
     del final
-    if hashes != [digest(p) for p in paths]:
+    if "input_backups" in report:
+        verify_inputs(folder / "Inputs", report["input_backups"])
+    if hashes != [digest(p) for p in originals]:
         raise ValueError("An input changed. Discard this production pass")
     report.update(
         review=result,
@@ -456,6 +482,7 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None):
     return {
         "folder": str(folder),
         "report": str(folder / "Report.html"),
+        "input_backups": report.get("input_backups"),
         "selected": str(selected),
         "technical_status": status,
         "retained": str(retained),
