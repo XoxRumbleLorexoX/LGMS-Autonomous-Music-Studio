@@ -89,6 +89,21 @@ class Production(unittest.TestCase):
     @unittest.skipUnless(
         shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required"
     )
+    def test_quiet_ess_delivery(self):
+        t = np.arange(len(self.y)) / self.rate
+        voice = self.y * 0.2 + 0.02 * np.sin(2 * np.pi * 6600 * t) * (
+            (t > 2) & (t < 2.2)
+        )
+        wavfile.write(
+            self.root / "quiet.wav", self.rate, (voice * 32767).astype("int16")
+        )
+        result = production_pass("back.wav", "ref.wav", "quiet.wav")
+        self.assertGreater(result["deess"]["trial_high_reduction_db"], 2)
+        self.assertTrue(result["deess"]["applied"])
+        self.assertIn(
+            "De-essing trial", (Path(result["folder"]) / "Report.html").read_text()
+        )
+
     def test_end_to_end(self):
         initial = {p: p.read_bytes() for p in self.root.glob("*.wav")}
         result = production_pass("back.wav", "ref.wav", "voice.wav")
@@ -187,6 +202,7 @@ class Production(unittest.TestCase):
         self.assertFalse(jobs.review_result(job)["release_approved"])
         root = Path(status["folder"])
         manifest = json.loads((root / "Production.json").read_text())
+        self.assertEqual(jobs.review_result(job)["deess"], manifest["deess"])
         from delivery_inventory import verify_delivery
 
         receipt = jobs.review_result(job)["delivery"]

@@ -39,6 +39,56 @@ class Dynamics(unittest.TestCase):
             np.argmax(np.correlate(output[:1200, 0], self.x[:1200, 0], "full")), 1199
         )
 
+    def test_quiet_stereo(self):
+        quiet = np.column_stack((self.x * 0.08, self.x * 0.04))
+        legacy, _ = deess(quiet, self.rate, level_aware=False)
+        np.testing.assert_array_equal(legacy, quiet)
+        out, stats = deess(quiet, self.rate)
+        self.assertGreater(stats["applied_peak_cut_db"], 2.9)
+        self.assertGreater(stats["trial_high_reduction_db"], 2)
+
+        # Check the centre of the burst independently of the detector.
+        def spectrum(x):
+            return abs(np.fft.rfft(x[26400:31200, 0]))
+
+        ratio = spectrum(out)[[260, 1320]] / spectrum(quiet)[[260, 1320]]
+        self.assertAlmostEqual(ratio[0], 1, places=3)
+        self.assertLess(ratio[1], 0.8)
+        self.assertLess(abs(stats["trial_body_delta_db"]), 0.05)
+        np.testing.assert_allclose(out[:, 1], out[:, 0] * 0.5, atol=1e-7)
+
+    def test_unrelated_quiet_burst(self):
+        quiet = self.x * 0.08
+        quiet[self.rate // 2 :] = (self.ess[self.rate // 2 :] * 0.08)[:, None]
+        out, stats = deess(quiet, self.rate)
+        self.assertLess(stats["near_body_threshold_db"], -40)
+        np.testing.assert_array_equal(out, quiet)
+
+    def test_trial_guard(self):
+        for changes in [(-2, -1), (-0.1, 0)]:
+            with patch("dynamics._trial_delta", side_effect=changes):
+                out, stats = deess(self.x, self.rate)
+            self.assertFalse(stats["applied"])
+            self.assertEqual(stats["applied_peak_cut_db"], 0)
+            np.testing.assert_array_equal(out, self.x)
+
+    def test_16k_noise(self):
+        rate = 16000
+        t = np.arange(3 * rate) / rate
+        from scipy import signal
+
+        burst = signal.sosfilt(
+            signal.butter(4, [5600, 6900], btype="bandpass", fs=rate, output="sos"),
+            np.random.default_rng(42).normal(size=len(t)),
+        )
+        voice = 0.008 * np.sin(2 * np.pi * 900 * t) + 0.04 * burst * (
+            (t > 1) & (t < 1.25)
+        )
+        out, stats = deess(voice.astype("float32")[:, None], rate)
+        self.assertTrue(stats["applied"])
+        self.assertGreater(stats["trial_high_reduction_db"], 1.5)
+        self.assertTrue(np.isfinite(out).all())
+
     def test_sustained_bypass(self):
         tone = np.sin(2 * np.pi * 6500 * np.arange(self.rate * 2) / self.rate).astype(
             "float32"

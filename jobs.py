@@ -1297,6 +1297,7 @@ def verify_output(row, details=None, *, verified_review=None):
                 whole_mix=production["whole_mix"],
                 retained=production["retained"],
                 vocal_policy=spec["preferences"].get("vocal_policy"),
+                deess=production.get("deess"),
             )
     if spec and (spec.get("report_version", 0) >= 2 or "playback" in production):
         from playback import verify_checks

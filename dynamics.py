@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from scipy import signal
 from scipy.io import wavfile
+from scipy.ndimage import maximum_filter1d
 
 from bounce import digest
 from engineering import db, pcm
@@ -34,7 +35,25 @@ def _band(x, rate, lo, hi):
     return out
 
 
-def process(x, rate, bands, attack_ms=8.0, release_ms=100.0, sibilance=False):
+def _trial_delta(output, rate, hop, active, before, low, high):
+    after = _energy(_band(output, rate, low, high), hop)
+
+    def power(values):
+        return np.mean(10 ** (values[active] / 10))
+
+    return float(10 * np.log10(power(after) / power(before)))
+
+
+def process(
+    x,
+    rate,
+    bands,
+    attack_ms=8.0,
+    release_ms=100.0,
+    sibilance=False,
+    *,
+    level_aware=False,
+):
     if not (
         1 <= len(bands) <= 5 and 1 <= attack_ms <= 200 and 10 <= release_ms <= 2000
     ):
@@ -74,6 +93,27 @@ def process(x, rate, bands, attack_ms=8.0, release_ms=100.0, sibilance=False):
         previous = hi
         component = _band(x, rate, lo, hi)
         levels = _energy(component, hop)
+        calibration = {}
+        if sibilance and level_aware:
+            body = _energy(_band(x, rate, 150, 4000), hop)
+            supported = (body > -60) & (body > levels + 6)
+            seconds = float(supported.sum() * hop / rate)
+            local_threshold = threshold
+            if seconds >= 0.1:
+                local_threshold = float(
+                    np.clip(np.percentile(body[supported], 75) - 8, -48, threshold)
+                )
+                near = maximum_filter1d(
+                    supported, size=2 * round(0.12 * rate / hop) + 1
+                )
+                # Strong consonants can obscure the calibration margin mid-burst.
+                # Keep tracking while the underlying vocal body remains present.
+                near |= body > local_threshold - 4
+                threshold = np.where(near, local_threshold, threshold)
+            calibration = {
+                "near_body_threshold_db": local_threshold,
+                "body_support_seconds": seconds,
+            }
         desired = np.clip((levels - threshold) * (1 - 1 / ratio), 0, limit)
         if sibilance:
             # Gate action on high-band dominance as well as absolute level.
@@ -98,9 +138,20 @@ def process(x, rate, bands, attack_ms=8.0, release_ms=100.0, sibilance=False):
         windows = np.flatnonzero(
             np.diff(np.r_[False, control > 0.5, False].astype(int))
         ).reshape(-1, 2)
+        active = control > 0.5
+        if calibration and active.any():
+            calibration["trial_high_reduction_db"] = -_trial_delta(
+                output, rate, hop, active, levels, lo, hi
+            )
+            calibration["trial_body_delta_db"] = (
+                _trial_delta(output, rate, hop, active, body, 150, 4000)
+                if body[active].max() > -60
+                else None
+            )
         evidence.append(
             {
                 **settings,
+                **calibration,
                 "peak_cut_db": float(control.max()),
                 "active_seconds": min(
                     len(x), int(np.count_nonzero(control > 0.5)) * hop
@@ -121,7 +172,7 @@ def process(x, rate, bands, attack_ms=8.0, release_ms=100.0, sibilance=False):
     return output, evidence
 
 
-def deess(x, rate):
+def deess(x, rate, *, level_aware=True):
     settings = {
         "low_hz": 5000,
         "high_hz": min(10500, rate * 0.46),
@@ -129,14 +180,22 @@ def deess(x, rate):
         "ratio": 2.5,
         "max_cut_db": 3.0,
     }
-    y, details = process(x, rate, [settings], 4, 70, True)
+    y, details = process(x, rate, [settings], 4, 70, True, level_aware=level_aware)
     stats = details[0]
     # Sustained upper-band energy may be intentional or a misidentified stem.
+    reason = None
     if stats["active_seconds"] > 0.35 * len(x) / rate or stats["longest_seconds"] > 0.8:
+        reason = "sustained high-band activity"
+    elif level_aware and stats["peak_cut_db"] > 0:
+        if stats.get("trial_high_reduction_db", 0) < 0.2:
+            reason = "insufficient measured high-band reduction"
+        elif abs(stats.get("trial_body_delta_db") or 0) > 0.5:
+            reason = "excessive vocal body change"
+    if reason:
         return x, {
             **stats,
             "applied": False,
-            "bypass_reason": "sustained high-band activity",
+            "bypass_reason": reason,
             "applied_peak_cut_db": 0.0,
         }
     return y, {

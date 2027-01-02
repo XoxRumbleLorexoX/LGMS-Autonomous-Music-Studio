@@ -379,6 +379,21 @@ def write_report(folder, production, review):
         lines.append(
             f"<p>Maximum de-essing cut {cut:.2f} dB · maximum backing reduction {vocal['maximum_backing_reduction_db']:.2f} dB · common stem gain {vocal['bus_gain_db']:.2f} dB.</p>"
         )
+        ess = production["deess"]
+        if "near_body_threshold_db" in ess:
+            lines.append(
+                f"<p>De-essing threshold near vocal activity {ess['near_body_threshold_db']:.1f} dBFS. Elsewhere {ess['threshold_db']:.1f} dBFS.</p>"
+            )
+            if "trial_high_reduction_db" in ess:
+                body = ess["trial_body_delta_db"]
+                change = (
+                    "below measurement floor" if body is None else f"{body:+.2f} dB"
+                )
+                lines.append(
+                    f"<p>De-essing trial during active intervals · high-band reduction {ess['trial_high_reduction_db']:.2f} dB · vocal body change {change}.</p>"
+                )
+            if ess.get("bypass_reason"):
+                lines.append(f"<p>Trial bypassed · {escape(ess['bypass_reason'])}.</p>")
         if vocal.get("processor") == "selective":
             lines.append(
                 "<h3>Vocal space</h3><p>The vocal controls the backing in four bands. Times show the first three reductions of at least 0.5 dB per band.</p>"

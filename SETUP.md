@@ -669,6 +669,10 @@ For an instrumental backing and a separate aligned vocal, both production_pass a
 
 The vocal path detects bursts of high-frequency energy relative to the 1–4 kHz band on the isolated vocal. Reduction is limited to 3 dB in the 5–10.5 kHz band, with the upper edge capped at 46% of sample rate. It bypasses de-essing when reduction above 0.5 dB would occupy over 35% of the file or last over 800 ms continuously. These are conservative heuristics. Check breath sounds and consonants by ear. Production.json contains the proposed and applied peak reductions, activity times and stem_sum_max_error. After updating an existing worker, restart it to load the new checks.
 
+For new adaptive vocal jobs, the normal −30 dBFS threshold can fall to −48 dBFS within 120 ms of a qualifying vocal window. The lower threshold also applies when body energy exceeds that threshold minus 4 dB. Calibration requires at least 100 ms of 150 Hz–4 kHz activity above −60 dBFS and 6 dB above the high band. The threshold follows the 75th percentile of those windows minus 8 dB. The vocal gain stays unchanged outside the filter. Older queued policies retain their fixed threshold.
+
+In Report.html, compare the peak control setting with the measured trial. LGMS measures the filtered signal again in 5 ms windows where the proposed cut exceeds 0.5 dB. It restores the untreated vocal if high-band reduction is under 0.2 dB, there are no qualifying windows for a proposed cut, or measured body level changes by more than 0.5 dB. A missing body measurement means the signal was too faint. The `deess` result describes this stage of the proposed mix. Check the retained file before assuming the processed mix won.
+
 For direct control, call dynamic_eq on an integer mono or stereo WAV under the audio root. Use a fresh WAV output. This example attenuates only when the selected bands exceed their thresholds.
 
 ```json

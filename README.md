@@ -93,7 +93,13 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 
 ## Get running on macOS
 
-**Already installed?** Finish active jobs, stop the local worker and quit Desktop. Run `bash update-macos.sh` from the same checkout and reopen Desktop. The plugin points to that folder. [First update and troubleshooting](SETUP.md#update-an-existing-installation).
+**Already installed? Keep the plugin.** The ZIP launches the code in your local checkout. For routine updates, finish active jobs, [stop the worker](SETUP.md#update-an-existing-installation) and quit ChatGPT Desktop. From the same installation folder run
+
+```bash
+bash update-macos.sh
+```
+
+Reopen Desktop and ask LGMS to run `studio_health` with `inventory=true`. Check that `startup_revision` and `checkout_revision` both match the installed commit printed by the updater. [Older installations, worker restart and when to replace the ZIP](SETUP.md#update-an-existing-installation).
 
 For a new installation, start with the [prerequisites](SETUP.md#mac-setup-and-recovery) and check your Mac before installing anything.
 

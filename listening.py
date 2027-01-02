@@ -657,6 +657,7 @@ def freeze_policy(prefs, override):
         raise ValueError("Choose dry, adaptive or learn for vocal_chain")
     policy = {
         "requested": requested,
+        "deess_mode": "level_aware",
         "processor": "selective",
         "origin": "instruction"
         if override

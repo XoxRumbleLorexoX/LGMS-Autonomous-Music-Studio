@@ -449,12 +449,17 @@ def _produce(
             report["timing_requested"] = include_timing
             report["context_requested"] = include_context
         if adaptive:
-            voice, report["deess"] = deess(voice, rate)
+            voice, report["deess"] = deess(
+                voice,
+                rate,
+                level_aware=prefs.get("vocal_policy", {}).get("deess_mode")
+                == "level_aware",
+            )
         else:
             report["deess"] = {"bypass_reason": "dry vocal chain", "peak_cut_db": 0}
         if adaptive and report["deess"].get("bypass_reason"):
             report["priorities"].append(
-                "Review sustained upper-band energy. Automatic de-essing bypassed"
+                f"Automatic de-essing bypassed due to {report['deess']['bypass_reason']}"
             )
         stems = {}
         processor = prefs.get("vocal_policy", {}).get("processor", "broadband")
@@ -731,6 +736,7 @@ def finish_delivery(
         "retained": str(retained),
         "vocal_policy": prefs.get("vocal_policy"),
         "vocal": report.get("vocal"),
+        "deess": report.get("deess"),
         "diagnosis": report["diagnosis"],
         "outcomes": report.get("outcomes"),
         "playback": report["playback"],
