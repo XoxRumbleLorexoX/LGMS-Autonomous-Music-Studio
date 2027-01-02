@@ -571,14 +571,14 @@
     "name": "Phase",
     "status": "partial",
     "route": "profile / audition / diagnose_audio / align_captures",
-    "scope": "synthetic cancellation checks and stable whole-sample delay correction on paired captures, no drift correction"
+    "scope": "stem cancellation and mono regression fallback on synthetic mixes, paired delay correction without drift tracking"
   },
   {
     "group": "Engineering",
     "name": "Masking",
     "status": "partial",
-    "route": "compare_versions / production_pass",
-    "scope": "spectral overlap and vocal/backing energy proxy only"
+    "route": "compare_versions / diagnose_audio / production_pass",
+    "scope": "same-band vocal overlap remeasured on rendered stems, intelligibility unverified"
   },
   {
     "group": "Engineering",

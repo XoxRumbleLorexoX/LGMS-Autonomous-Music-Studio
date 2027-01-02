@@ -91,6 +91,18 @@ class Diagnosis(unittest.TestCase):
             with self.assertRaises(ValueError):
                 diagnose_audio("../outside.wav")
 
+    def test_rank_before_display_limit(self):
+        x = np.zeros((self.rate * 35, 2), np.float32)
+        x[: self.rate * 32, 0].reshape(-1, 8000)[:, :4] = 1
+        x[-self.rate :, 0] = self.tone(800, 1)[:, 0] * 0.1
+        x[-self.rate :, 1] = -x[-self.rate :, 0]
+        report = diagnose(x, self.rate)
+        self.assertEqual(len(report["findings"]), 60)
+        order = report["listening_order"]
+        self.assertEqual(len(set(order)), 3)
+        self.assertEqual(report["findings"][order[0]]["issue"], "mono_loss")
+        self.assertEqual(report["findings"][order[1]]["issue"], "near_full_scale")
+
     def test_bound(self):
         x = np.zeros((self.rate * 32, 1), np.float32)
         x.reshape(-1, 8000)[:, :4] = 1

@@ -22,6 +22,7 @@ from engineering import db, pcm
 from input_copies import ROLES, snapshot_inputs, verify_inputs
 from jobs import studio_preferences
 from listening import freeze_policy
+from outcome import HOLD, mix_review, stem_review
 from playback import render_checks
 from projects import media
 from reference_pair import render_reference
@@ -170,13 +171,23 @@ def _check_stems(folder, rate):
     return residual
 
 
-def _compare_mix(folder, paths, selected, checkpoint):
+def _compare_mix(folder, paths, selected, checkpoint, report):
     checkpoint("dry_sum")
     root = folder / "OriginalComparison"
     root.mkdir(mode=0o700)
     dry = root / "Dry.wav"
     rate, backing = _load(paths[0])
     _, voice = _load(paths[-1])
+    if all("strongest_frame" in f for f in report["diagnosis"]["findings"]):
+        checkpoint("recheck_stems")
+        report["outcomes"] = stem_review(
+            folder,
+            report["diagnosis"],
+            rate,
+            backing,
+            voice,
+            report["vocal"]["bus_gain_db"],
+        )
     samples = backing + voice
     del backing, voice
     peak = float(np.max(np.abs(samples)))
@@ -450,7 +461,11 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
             check = _compare_pair(comparison, original, selected, checkpoint, 0.0)
         else:
             original = comparison / "Dry.wav"
-            check = _compare_mix(folder, paths, selected, checkpoint)
+            check = _compare_mix(folder, paths, selected, checkpoint, report)
+            if report.get("outcomes", {}).get("alert_count"):
+                check["review"].append(HOLD)
+                if check["technical_status"] == "pass":
+                    check["technical_status"] = "review"
         report["whole_mix"] = check
         if check["technical_status"] != "pass" or (baseline and status != "pass"):
             retained = original
@@ -458,6 +473,12 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
                 "fail" if "fail" in (status, check["technical_status"]) else "review"
             )
             report["priorities"].extend(check["failures"] + check["review"])
+    if not vocal and all(
+        "strongest_frame" in f for f in report["diagnosis"]["findings"]
+    ):
+        checkpoint("recheck_mix")
+        rate, length = _geometry(paths[0])
+        report["outcomes"] = mix_review(selected, report["diagnosis"], rate, length)
     report["retained"] = str(retained)
     report["technical_status"] = status
     rate, final = _load(retained)
@@ -509,6 +530,7 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
         "retained": str(retained),
         "vocal_policy": prefs.get("vocal_policy"),
         "diagnosis": report["diagnosis"],
+        "outcomes": report.get("outcomes"),
         "playback": report["playback"],
         "reference_comparison": report.get("reference_comparison"),
         "priorities": report["priorities"],

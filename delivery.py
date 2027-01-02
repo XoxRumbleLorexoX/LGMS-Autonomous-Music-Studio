@@ -249,10 +249,42 @@ def write_report(folder, production, review):
     lines.append(
         "<p>Times are seconds from the start of the input. Up to 60 findings are shown. These are listening cues, not confirmed defects.</p>"
     )
-    for item in cues["findings"]:
+    outcomes = production.get("outcomes")
+    if outcomes:
         lines.append(
-            f"<details><summary>{item['start_s']:.2f}–{item['end_s']:.2f} s · {escape(item['track'])} · {escape(item['issue'].replace('_', ' '))}</summary>"
+            f"<p>Rechecked on the {escape(outcomes['stage'])} at the strongest original window. A lower reading cannot establish that distortion was repaired or words are clearer.</p>"
         )
+        if outcomes["alert_count"]:
+            lines.append(
+                f"<h3>Original balance retained · {outcomes['alert_count']} stem warnings</h3><ul>"
+            )
+            for event in outcomes["alerts"]:
+                channel = f" · channel {event['channel']}" if event["channel"] else ""
+                lines.append(
+                    f"<li>{event['start_s']:.3f}–{event['end_s']:.3f} s · {escape(event['issue'].replace('_', ' '))}{channel} · {event['before_db']:.2f} to {event['after_db']:.2f} dB</li>"
+                )
+            lines.append("</ul>")
+    order = cues.get("listening_order", [])
+    if order:
+        lines.append("<h3>Listen here first</h3><ol>")
+        for index in order:
+            item = cues["findings"][index]
+            lines.append(
+                f'<li><a href="#cue-{index}">{item["strongest_window_s"]:.3f} s · {escape(item["track"])} · {escape(item["issue"].replace("_", " "))}</a> — {escape(item["suggested_check"])}</li>'
+            )
+        lines.append("</ol>")
+    for index, item in enumerate(cues["findings"]):
+        lines.append(
+            f"<details id='cue-{index}'><summary>{item['start_s']:.2f}–{item['end_s']:.2f} s · {escape(item['track'])} · {escape(item['issue'].replace('_', ' '))}</summary>"
+        )
+        if outcomes:
+            result = outcomes["windows"][index]
+            value = "unavailable" if result["after"] is None else str(result["after"])
+            band = item["evidence"].get("band_hz")
+            detail = f" · {band[0]}–{band[1]} Hz" if band else ""
+            lines.append(
+                f"<p><strong>{escape(result['status'].capitalize())}</strong> · {result['start_s']:.3f}–{result['end_s']:.3f} s{detail} · {result['before']} → {escape(value)} {escape(result['unit'])}</p>"
+            )
         lines.append(
             f"<p>Priority {escape(item['severity'])} · confidence {escape(item['confidence'])}</p><p>{escape(item['possible_cause'])}</p><strong>{escape(item['suggested_check'])}</strong></details>"
         )

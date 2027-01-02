@@ -16,7 +16,7 @@ Take a vocal and a backing track, make a new mix, then hear exactly what changed
 
 > Run `diagnose_audio` on `Mix.wav`. Give me the three most important places to listen, the evidence for each and what to check. Leave the audio untouched.
 
-For separate stems, supply the backing as `source` and the isolated lead as `vocal`. [Timestamped findings](SETUP.md#timestamped-input-diagnosis) also appear in each new production report.
+For separate stems, supply the backing as `source` and the isolated lead as `vocal`. Open **Listen here first** in the production report for up to three priority timestamps. [Compare before and after](SETUP.md#check-what-changed) in the same passage and frequency band.
 
 ## Try a mix in one request
 

@@ -213,8 +213,31 @@ def diagnose(source, rate, voice=None):
     eligible.sort(
         key=lambda e: (("high", "medium", "low").index(GUIDE[e["kind"]][0]), e["start"])
     )
+    # Rank by severity and duration. Prefer one example per issue and track
+    # within each severity so repeated peaks cannot hide other high-risk cues.
+    levels = ("high", "medium", "low")
+    ranked = sorted(
+        range(len(eligible)),
+        key=lambda i: (
+            levels.index(GUIDE[eligible[i]["kind"]][0]),
+            levels.index(GUIDE[eligible[i]["kind"]][1]),
+            eligible[i]["start"] - eligible[i]["end"],
+            i,
+        ),
+    )
+    groups = set()
+    priority_order = {}
+    for index in ranked:
+        item = eligible[index]
+        group = item["kind"], item["track"]
+        priority_order[index] = levels.index(GUIDE[item["kind"]][0]), group in groups
+        groups.add(group)
+    priorities = sorted(ranked, key=priority_order.__getitem__)[:3]
+    remaining = (i for i in range(len(eligible)) if i not in priorities)
+    shown = sorted(priorities + list(itertools.islice(remaining, 60 - len(priorities))))
     findings = []
-    for e in eligible[:60]:
+    for index in shown:
+        e = eligible[index]
         severity, confidence, cause, action, benefit = GUIDE[e["kind"]]
         findings.append(
             {
@@ -222,6 +245,7 @@ def diagnose(source, rate, voice=None):
                 "issue": e["kind"],
                 "start_s": round(e["start"] / rate, 4),
                 "end_s": round(e["end"] / rate, 4),
+                "strongest_frame": e["peak"],
                 "strongest_window_s": round(e["peak"] / rate, 4),
                 "severity": severity,
                 "confidence": confidence,
@@ -235,5 +259,6 @@ def diagnose(source, rate, voice=None):
         "stage": "before_processing",
         "event_count": len(eligible),
         "findings": findings,
+        "listening_order": [shown.index(i) for i in priorities],
         "listening_required": True,
     }

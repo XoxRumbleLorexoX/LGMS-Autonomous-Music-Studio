@@ -450,6 +450,16 @@ The same input analysis runs before vocal treatment and mastering in new product
 
 These are listening cues. Severity sets the review order and confidence is qualitative. A flagged frequency alone never triggers a notch, polarity flip or repair. A clear report cannot certify a recording as distortion-free or release-ready.
 
+## Check what changed
+
+Open **Report.html** and follow the links in **Listen here first**. Up to three windows are chosen from all input findings before the 60-item display limit. LGMS prioritises severity, then distinct issue and track combinations within a severity level, confidence, duration and earlier starts. The returned `diagnosis.listening_order` contains zero-based indices into `findings`. A track with no findings has no suggested timestamps.
+
+For each displayed finding, `outcomes.windows` remeasures the original strongest window at its exact sample position. For a mix this checks the selected master or premaster. For an isolated lead and backing this checks the rendered stems before mastering, even if the listening recommendation later reverts to the original balance. The display identifies the measurement stage. Older reports may lack rechecks.
+
+- For overlap the comparison uses the original lead band. Lead energy too low to evaluate yields an inconclusive result. A smaller gap cannot prove clearer words.
+- Lower near-limit sample counts can result from gain reduction alone. They cannot establish that previous clipping was repaired. The 50 or 60 Hz reading still requires listening to determine whether the tone belongs.
+- A separate scan of the processed stems checks quarter-second windows across the recording, including windows absent from the input findings. It skips final fragments shorter than 125 ms. A loss of over 6 dB in a stem channel originally above −55 dBFS after accounting for shared gain, or more than 1 dB of additional cancellation or mono loss taking total loss beyond 6 dB, holds the mix for review. The report shows up to 60 warnings. **OriginalComparison/Dry.wav** is retained and the processed files remain available for investigation.
+
 ## Local production report
 
 For a completed production pass, open the local file returned as `report`. A queued production returns the path from `review_result` after checking the job. For a GarageBand production pass, look under `production.report`. The page does not need a web server. Keep the production folder and associated review folder in their original relative locations. If browser audio playback is unavailable, open the linked WAVs in a local player.

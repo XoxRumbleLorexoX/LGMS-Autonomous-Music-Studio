@@ -223,7 +223,7 @@ def enqueue_production(
         {
             "paths": paths,
             "whole_mix": "vocal" in paths,
-            "report_version": 4,
+            "report_version": 5,
             "hashes": {k: digest(Path(v)) for k, v in paths.items()},
             "target": float(target),
             "preferences": prefs,
@@ -593,6 +593,20 @@ def verify_output(row, details=None, *, verified_review=None):
                 or digest(asset) != production["checks"][name]
             ):
                 raise ValueError("Playback or mix changed")
+        if spec.get("report_version", 0) >= 5 or "outcomes" in production:
+            from outcome import HOLD
+
+            outcomes = production.get("outcomes")
+            if not outcomes or len(outcomes["windows"]) != len(
+                production["diagnosis"]["findings"]
+            ):
+                raise ValueError("Missing measurement outcomes")
+            if len(outcomes["alerts"]) != min(60, outcomes["alert_count"]) or bool(
+                outcomes["alert_count"]
+            ) != (HOLD in production.get("whole_mix", {}).get("review", [])):
+                raise ValueError("Inconsistent stem safety decision")
+            if details is not None:
+                details["outcomes"] = outcomes
         if details is not None and "diagnosis" in production:
             details["diagnosis"] = production["diagnosis"]
         expected_input = production["checks"].get("VocalMix.wav", hashes["source"])

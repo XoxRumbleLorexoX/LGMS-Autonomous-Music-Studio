@@ -126,10 +126,15 @@ class Production(unittest.TestCase):
         self.assertNotIn("<script", page)
         self.assertEqual(page.count("<audio"), 4)
         self.assertIn("Local reference comparison", page)
+        self.assertIn("Rechecked on the processed stems", page)
+        self.assertEqual(result["outcomes"], data["outcomes"])
         self.assertEqual(result["reference_comparison"], data["reference_comparison"])
         self.assertIn("Matched listening comparison", page)
         for uri in re.findall(r'(?:href|src)="([^"]+)"', page):
-            self.assertTrue((folder / unquote(uri)).is_file(), uri)
+            if uri.startswith("#"):
+                self.assertIn(f"id='{uri[1:]}'", page)
+            else:
+                self.assertTrue((folder / unquote(uri)).is_file(), uri)
         self.assertEqual(data["history"][0]["stage"], "analysis")
         self.assertEqual(data["history"][-1]["stage"], "production_manifest")
         self.assertTrue(Path(result["selected"]).is_file())
@@ -181,6 +186,8 @@ class Production(unittest.TestCase):
         details = jobs.review_result(job)
         report = Path(details["report"])
         self.assertEqual(details["history"], manifest["history"])
+        self.assertEqual(details["outcomes"], manifest["outcomes"])
+        self.assertEqual(details["outcomes"]["alert_count"], 0)
         self.assertEqual(details["playback"]["kind"], "simulation")
         with self.assertRaisesRegex(ValueError, "Timestamp"):
             listening.playback_feedback(job, "headphones", "fixture", second=88)
