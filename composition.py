@@ -11,7 +11,9 @@ def vlq(n):
         out.insert(0,(n & 127)|128)
     return bytes(out)
 
-def render(notes, destination, bpm=120):
+def render(notes, destination, bpm=120, *, ppq=480, end_tick=None):
+    if type(ppq) is not int or not 1 <= ppq <= 32767:
+        raise ValueError("Invalid MIDI resolution")
     if not 20 <= bpm <= 300:
         raise ValueError("Tempo out of range")
     events=[]
@@ -25,8 +27,12 @@ def render(notes, destination, bpm=120):
     for tick,_,event in sorted(events):
         track.extend(vlq(tick-previous)+event)
         previous=tick
-    track.extend(b"\x00\xff\x2f\x00")
-    data=b"MThd"+struct.pack(">IHHH",6,0,1,480)+b"MTrk"+struct.pack(">I",len(track))+track
+    if end_tick is None:
+        end_tick = previous
+    if type(end_tick) is not int or end_tick < previous:
+        raise ValueError("Invalid MIDI end tick")
+    track.extend(vlq(end_tick - previous) + b"\xff\x2f\x00")
+    data=b"MThd"+struct.pack(">IHHH",6,0,1,ppq)+b"MTrk"+struct.pack(">I",len(track))+track
     with Path(destination).open("xb") as f:
         f.write(data)
-    return {"notes":len(notes),"ticks_per_quarter":480,"output":str(destination)}
+    return {"notes":len(notes),"ticks_per_quarter":ppq,"output":str(destination)}

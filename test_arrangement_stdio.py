@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import struct
 import sys
 import tempfile
 import unittest
@@ -13,7 +14,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from engineering import loudness
-from test_accompaniment import chords
+from test_accompaniment import chords, notes
 from test_editable import prepared
 
 ROOT = Path(__file__).resolve().parent
@@ -66,6 +67,26 @@ class ArrangementTransport(unittest.IsolatedAsyncioTestCase):
                                   region=1, grid="triplet")
             self.assertEqual(timing["status"], "insufficient repeated timing")
             self.assertEqual(timing["grid"], "triplet")
+            unchanged = await invoke("region_timing_alternative",
+                                     working=session["working"], region=1)
+            self.assertEqual(unchanged["status"], "no eligible moves")
+            self.assertNotIn("folder", unchanged)
+            take = root / "Take.band" / relative
+            take.parent.mkdir(parents=True)
+            phrase = chords([notes([60], 960 * i + (91 if i == 9 else 11), 401)[0]
+                             for i in range(16)])
+            struct.pack_into("<I", phrase, len(phrase) - (16 * 32 + 16) - 40, 15360)
+            take.write_bytes(phrase)
+            copy = await invoke("snapshot", project="Take.band")
+            pair = await invoke("region_timing_alternative", working=copy["working"], region=1)
+            self.assertEqual(pair["moves"][0]["to_tick"], 960 * 9 + 51)
+            self.assertFalse(pair["imported"])
+            folder = Path(pair["folder"])
+            self.assertEqual(json.loads((folder / "Timing.json").read_text()), pair)
+            self.assertNotEqual((folder / "Original.mid").read_bytes(),
+                                (folder / "Alternative.mid").read_bytes())
+            self.assertEqual(take.read_bytes(), phrase)
+            self.assertFalse((await invoke("verify_session", working=copy["working"]))["changed"])
             sketch = await invoke(
                 "region_arrangement",
                 working=session["working"],

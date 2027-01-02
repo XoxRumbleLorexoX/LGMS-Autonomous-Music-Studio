@@ -55,7 +55,7 @@ With the [local plugin enabled](SETUP.md#chatgpt-desktop), put two aligned PCM W
 
 Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own key and region number. LGMS checks sustained chords beat by beat, leaves unclear passages empty and builds separate bass, plucked and drum parts where supported. It creates two editable MIDI alternatives and a level-matched comparison using synthetic sounds. [How to audition and personalise arrangements →](SETUP.md#compare-accompaniment-ideas)
 
-**Check a performance before quantising.** Ask “Run `region_timing_review` on MIDI region 1 of the verified working copy. Show me the largest timing differences and where to audition them.” Use `grid="triplet"` for triplets. [How LGMS distinguishes repeated feel from isolated deviations](docs/timing-review.md)
+**Check a performance before quantising.** Ask “Run `region_timing_review` on MIDI region 1 of the verified working copy. Show me the largest timing differences and where to audition them.” Use `grid="triplet"` for triplets. For an editable comparison, ask `region_timing_alternative` to move isolated outliers halfway towards your usual timing. [How to audition the MIDI pair](docs/timing-review.md#audition-a-timing-alternative)
 
 **Working with broken chords?** Set `allow_arpeggios=true` for repeated four-note figures. Review the [inferred chords and limits](docs/swing.md#repeated-arpeggios) before editing a copy.
 

@@ -55,7 +55,7 @@ def analyse_timing(data, grid="sixteenth"):
             findings.append({
                 "tick": tick, "region_s": round(tick * ms / 1000, 4),
                 "channel": channel + 1, "phase_ticks": phase,
-                "difference_ms": round(shift * ms, 2),
+                "difference_ticks": shift, "difference_ms": round(shift * ms, 2),
                 "usual_offset_ms": round(centre * ms, 2),
                 "median_absolute_deviation_ms": round(mad * ms, 2),
                 "observations": len(events),
