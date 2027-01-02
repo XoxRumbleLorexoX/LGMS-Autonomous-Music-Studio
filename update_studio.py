@@ -52,27 +52,95 @@ def check_update():
         print("Local changes present. Preserve them before updating.")
 
 
+def validate_candidate(latest, tmp):
+    """Exercise the exact commit and dependency wheels before touching installed files."""
+    root = Path(tmp).resolve()
+    checkout = root / "candidate"
+    wheels = root / "wheels"
+    home = root / "home"
+    home.mkdir()
+    wheels.mkdir()
+    subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+    for args in (
+        ["fetch", "--depth=1", str(Path.cwd()), latest],
+        ["checkout", "--detach", latest],
+    ):
+        subprocess.run(["git", *args], cwd=checkout, check=True)
+    python = root / "env" / "bin" / "python"
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("LGMS_", "PYTHON", "GIT_", "PIP_"))
+    }
+    env.update(
+        HOME=str(home),
+        LGMS_AUDIO_ROOT=str(home),
+        PIP_CONFIG_FILE=os.devnull,
+        PIP_DISABLE_PIP_VERSION_CHECK="1",
+        PATH=str(python.parent) + os.pathsep + os.environ["PATH"],
+    )
+    env.pop("VIRTUAL_ENV", None)
+    for args in (
+        [sys.executable, "-m", "venv", str(root / "env")],
+        [python, "fetch_upstreams.py"],
+        [
+            python,
+            "-m",
+            "pip",
+            "download",
+            "--only-binary=:all:",
+            "-d",
+            str(wheels),
+            "-r",
+            "requirements.txt",
+        ],
+        [
+            python,
+            "-m",
+            "pip",
+            "install",
+            "--no-index",
+            "--find-links",
+            str(wheels),
+            "-r",
+            "requirements.txt",
+        ],
+        [python, "-m", "pip", "check"],
+        [python, "-m", "unittest", "discover"],
+        [python, "desktop.py", "--diagnose"],
+    ):
+        subprocess.run(args, check=True, cwd=checkout, env=env)
+    return wheels
+
+
+def ensure_unchanged(before):
+    if (
+        git("rev-parse", "HEAD") != before
+        or git("status", "--porcelain")
+        or git("branch", "--show-current") != BRANCH
+    ):
+        raise SystemExit("Checkout changed during update. No merge attempted.")
+
+
 def update():
     if git("branch", "--show-current") != BRANCH:
         raise SystemExit("Expected branch " + BRANCH)
     if git("status", "--porcelain"):
         raise SystemExit("Preserve local changes before updating. No files changed.")
     before = git("rev-parse", "HEAD")
-    with idle_studio():
+    with idle_studio(), tempfile.TemporaryDirectory() as stage:
         print("Previous revision", before, flush=True)
         subprocess.run(["git", "fetch", "origin", "refs/heads/" + BRANCH], check=True)
         latest = git("rev-parse", "FETCH_HEAD")
-        if (
-            git("rev-parse", "HEAD") != before
-            or git("status", "--porcelain")
-            or git("branch", "--show-current") != BRANCH
-        ):
-            raise SystemExit("Checkout changed during fetch. No merge attempted.")
+        ensure_unchanged(before)
         if subprocess.run(
             ["git", "merge-base", "--is-ancestor", before, latest], check=False
         ).returncode:
             raise SystemExit("Local history diverges. No reset or merge attempted.")
         changes = git("diff", "--name-only", before, latest).splitlines()
+        print("Testing candidate before installation", latest, flush=True)
+        wheels = validate_candidate(latest, stage)
+        ensure_unchanged(before)
         if before != latest:
             subprocess.run(
                 ["git", "merge", "--ff-only", "--no-overwrite-ignore", latest],
@@ -86,17 +154,20 @@ def update():
             )
         for args in (
             ["fetch_upstreams.py"],
-            ["-m", "pip", "install", "-r", "requirements.txt"],
+            [
+                "-m",
+                "pip",
+                "install",
+                "--no-index",
+                "--find-links",
+                str(wheels),
+                "-r",
+                "requirements.txt",
+            ],
             ["-m", "pip", "check"],
-            ["-m", "unittest", "discover"],
             ["desktop.py", "--diagnose"],
         ):
-            if "unittest" in args:
-                with tempfile.TemporaryDirectory() as tmp:
-                    env = {**os.environ, "HOME": tmp, "LGMS_AUDIO_ROOT": tmp}
-                    subprocess.run([sys.executable, *args], check=True, env=env)
-            else:
-                subprocess.run([sys.executable, *args], check=True)
+            subprocess.run([sys.executable, *args], check=True)
     print(
         "Local checks finished. Review provider errors above. Reopen Desktop. No plugin ZIP was replaced."
     )

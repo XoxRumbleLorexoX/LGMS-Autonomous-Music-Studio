@@ -104,7 +104,7 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 bash update-macos.sh
 ```
 
-Reopen Desktop and ask LGMS to run `studio_health` with `inventory=true`. Check that `startup_revision` and `checkout_revision` both match the installed commit printed by the updater. [Older installations, worker restart and when to replace the ZIP](SETUP.md#update-an-existing-installation).
+Once this updater is installed, future updates test the fetched commit in a temporary checkout before changing your installation. Reopen Desktop and ask LGMS to run `studio_health` with `inventory=true`. Check that `startup_revision` and `checkout_revision` both match the installed commit printed by the updater. [Older installations, worker restart and when to replace the ZIP](SETUP.md#update-an-existing-installation).
 
 For a new installation, start with the [prerequisites](SETUP.md#mac-setup-and-recovery) and check your Mac before installing anything.
 
