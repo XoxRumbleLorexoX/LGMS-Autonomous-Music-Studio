@@ -97,6 +97,19 @@ class ArrangementPass(unittest.IsolatedAsyncioTestCase):
             "Test.band", 1, ["Bass", "Pluck", "Drums"], "driving"
         )
 
+    async def test_request_replay(self):
+        args = ("Test.band", 1, ["Bass", "Pluck", "Drums"], "driving")
+        result = await studio.project_arrangement_pass(*args, request_id="arrange-1")
+        with patch.object(studio, "request", side_effect=AssertionError("unexpected replay")):
+            recovered = await studio.project_arrangement_pass(*args, request_id="arrange-1")
+            self.assertTrue(recovered["existing"])
+            self.assertEqual(result["job"], recovered["job"])
+            self.assertEqual(len(self.opens), 3)
+            with self.assertRaisesRegex(ValueError, "different instructions"):
+                await studio.project_arrangement_pass(*args, target_lufs=-18, request_id="arrange-1")
+            with self.assertRaisesRegex(ValueError, "different instructions"):
+                await studio.project_mix_pass("Test.band", [], request_id="arrange-1")
+
     async def test_workflow(self):
         result = await self.production()
         self.assertEqual(len(self.opens), 3)

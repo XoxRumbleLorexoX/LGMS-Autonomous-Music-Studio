@@ -113,10 +113,12 @@ def arrangement_preflight(
     }
 
 
-def _build(project, region, parts, feel):
+def _build(project, region, parts, feel, bind=None):
     _validate(region, parts, feel)
     session = snapshot(project)
     work = Path(session["working"])
+    if bind is not None:
+        bind(work)
     backup = Path(session["backup"])
     notes, raw, details = _plan(work, region, parts, feel)
     if verify_session(str(work))["changed"] or (work / DATA).stat().st_nlink != 1:
@@ -173,7 +175,7 @@ def _verify(work, backup, region, notes, details):
 
 
 async def arrangement_pass(
-    project, region, parts, feel, target, config, front, dispatch
+    project, region, parts, feel, target, config, front, dispatch, bind=None
 ):
     """Caller holds the single-writer lock throughout the two disposable exports."""
     required = {
@@ -196,7 +198,7 @@ async def arrangement_pass(
     await ready()
     if await asyncio.to_thread(front) is not None:
         raise ValueError("Save and close open projects first")
-    built = await asyncio.to_thread(_build, project, region, parts, feel)
+    built = await asyncio.to_thread(_build, project, region, parts, feel, bind)
     work = Path(built["working"])
     root = work.parent
     journal = root / "ArrangementPass.jsonl"

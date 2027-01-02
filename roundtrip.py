@@ -67,7 +67,54 @@ def decode(path, output):
     return {k: spec[k] for k in ("rate", "frames", "channels")}
 
 
-async def mix_pass(project, tracks, target, config, front, dispatch):
+def _project_request(request_id, signature=None, working=None):
+    """Resolve a local request or bind it once, before any edit or provider action."""
+    from jobs import database
+    from submissions import _token
+
+    token = _token(request_id)
+    with database() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS project_requests(
+            token TEXT PRIMARY KEY, signature TEXT NOT NULL, working TEXT NOT NULL)""")
+        saved = db.execute(
+            "SELECT signature,working FROM project_requests WHERE token=?", (token,)
+        ).fetchone()
+        if saved:
+            if signature is not None and signature != saved["signature"]:
+                raise ValueError("Project request ID already used with different instructions")
+            if working is not None:
+                raise ValueError("Project request already started. Check project_pass_status")
+            return saved["working"]
+        if working is not None:
+            db.execute(
+                "INSERT INTO project_requests VALUES(?,?,?)", (token, signature, str(working))
+            )
+    return None
+
+
+async def run_project_pass(gate, kind, arguments, start):
+    """An exact retry only inspects the original pass, even after provider failure."""
+    import hashlib
+
+    request_id = arguments["request_id"]
+    if not request_id:
+        async with exclusive_session(gate):
+            return await start(None)
+    payload = json.dumps([kind, arguments], sort_keys=True, allow_nan=False)
+    signature = hashlib.sha256(payload.encode()).hexdigest()
+
+    def bind(work):
+        _project_request(request_id, signature, work)
+
+    async with exclusive_session(gate):
+        prior = await asyncio.to_thread(_project_request, request_id, signature)
+        if prior is None:
+            return await start(bind)
+    # Status performs its own writer-lock check. Never nest the two locks.
+    return await asyncio.to_thread(project_pass_status, request_id=request_id)
+
+
+async def mix_pass(project, tracks, target, config, front, dispatch, bind=None):
     validate(tracks)
     tracks = sorted(tracks, key=lambda edit: edit["track"])
     if not -30 <= target <= -10:
@@ -92,6 +139,8 @@ async def mix_pass(project, tracks, target, config, front, dispatch):
         raise ValueError("Close open projects before starting")
     session = await asyncio.to_thread(snapshot, project)
     work = Path(session["working"])
+    if bind is not None:
+        await asyncio.to_thread(bind, work)
     root = work.parent
     journal = root / "Mixer.jsonl"
 
@@ -272,11 +321,24 @@ def _action_state(root):
     return {"state": "returned", "tool": last} if last else {"state": "unavailable"}
 
 
-def project_pass_status(working: str = "") -> dict:
-    """Find the last ten mixer or arrangement sessions, or check one saved Edit.band after disconnection. Never opens GarageBand, edits files, submits a job or resumes transport."""
+def project_pass_status(working: str = "", request_id: str = "") -> dict:
+    """Find the last ten mixer or arrangement sessions, or check a saved Edit.band by working path or project request_id after disconnection. Never opens GarageBand, edits files, submits a job or resumes transport."""
     from jobs import check_source, database, production_spec, review_status
     from projects import local
 
+    if request_id:
+        if working:
+            raise ValueError("Choose a working copy or project request ID")
+        working = _project_request(request_id)
+        if not working:
+            return {"found": False, "automatic_replay": False}
+        root = local(working).parent
+        if not any((root / name).exists() for name in ("Mixer.jsonl", "ArrangementPass.jsonl")):
+            return {
+                "found": True, "working": working, "existing": True,
+                "handoff": "unconfirmed", "automatic_replay": False,
+                "next": "inspect_project_and_exports", "release_approved": False,
+            }
     sessions = local() / "LGMS-Sessions"
     if sessions.is_symlink():
         raise ValueError("Unexpected session location")
@@ -320,6 +382,7 @@ def project_pass_status(working: str = "") -> dict:
                 "Conflicting queue and journal records. Inspect locally before retrying"
             )
         result = {
+            **({"found": True, "working": working, "existing": True} if request_id else {}),
             "kind": kind,
             "last_stage": last,
             "provider_log": _action_state(root),

@@ -46,7 +46,7 @@ from change_history import production_history
 from jobs import (stem_balance_review, enqueue_stem_revision, queue_health, enqueue_review, enqueue_production, review_status, control_review, stop_reviews,
                   studio_preferences, save_preference, review_decision, review_result)
 from mix_check import checked_mix, checked_track
-from roundtrip import exclusive_session, mix_pass, project_pass_status
+from roundtrip import exclusive_session, mix_pass, project_pass_status, run_project_pass
 from connectivity import permission_status, window_probe
 from inspection import inspect_project, sound_inventory
 from session_music import region_harmony, compare_session, new_from_template
@@ -314,25 +314,36 @@ async def _dispatch(provider, tool, arguments, working, *, expected_rows=None):
 
 @mcp.tool()
 async def project_arrangement_pass(project: str, region: int, parts: list[str], feel: str = "sparse",
-                                   target_lufs: float | None = None) -> dict:
+                                   target_lufs: float | None = None, request_id: str = "") -> dict:
     """Experimental Mac test on a closed disposable 4/4 .band with prepared LGMS slots.
     Create two protected copies, export baseline, save and reopen the arranged copy, export
     and queue a production comparison. Leaves arranged copy open. No publication.
+    Supply a unique request_id before starting. Exact retries return status only.
     """
-    target = target_lufs if target_lufs is not None else studio_preferences().get("target_lufs",-16)
-    async with exclusive_session(gate):
-        return await arrangement_pass(project,region,parts,feel,target,providers(),front,_dispatch)
+    arguments = locals().copy()
+
+    async def start(bind):
+        target = target_lufs if target_lufs is not None else studio_preferences().get("target_lufs", -16)
+        return await arrangement_pass(project, region, parts, feel, target, providers(), front, _dispatch, bind)
+
+    return await run_project_pass(gate, "arrangement", arguments, start)
 
 
 @mcp.tool()
-async def project_mix_pass(project: str, tracks: list[dict], target_lufs: float | None = None) -> dict:
+async def project_mix_pass(project: str, tracks: list[dict], target_lufs: float | None = None,
+                           request_id: str = "") -> dict:
     """On a closed saved project, create verified copies, bounce baseline, apply explicit mixer settings,
     save, close, reopen, check and export, then queue WAV production. Leaves Edit.band open.
     Use one-based track numbers with volume 0–233 or pan 0–127. Test on disposable projects first.
+    Supply a unique request_id before starting. Exact retries return status only.
     """
-    target = target_lufs if target_lufs is not None else studio_preferences().get("target_lufs", -16)
-    async with exclusive_session(gate):
-        return await mix_pass(project, tracks, target, providers(), front, _dispatch)
+    arguments = locals().copy()
+
+    async def start(bind):
+        target = target_lufs if target_lufs is not None else studio_preferences().get("target_lufs", -16)
+        return await mix_pass(project, tracks, target, providers(), front, _dispatch, bind)
+
+    return await run_project_pass(gate, "mixer", arguments, start)
 
 
 @mcp.tool()

@@ -271,7 +271,7 @@ jobs.child(sys.argv[1],os.getppid())
             patch.object(roundtrip, "enqueue_mixer_revision", side_effect=interrupted),
             self.assertRaises(asyncio.CancelledError),
         ):
-            await studio.project_mix_pass("test.band", self.tracks)
+            await studio.project_mix_pass("test.band", self.tracks, request_id="lost-mix")
         recent = studio.project_pass_status()
         self.assertEqual(recent["working_copies"], [str(self.active)])
         journal = self.active.parent / "Mixer.jsonl"
@@ -280,7 +280,9 @@ jobs.child(sys.argv[1],os.getppid())
         with patch.object(
             studio, "request", side_effect=AssertionError("unexpected replay")
         ):
-            result = studio.project_pass_status(str(self.active))
+            result = await studio.project_mix_pass("test.band", self.tracks, request_id="lost-mix")
+            self.assertTrue(result["existing"])
+            self.assertEqual(result["working"], str(self.active))
             self.assertEqual(result["handoff"], "recovered_from_queue")
             self.assertTrue(result["partial_journal_line"])
             self.assertTrue(result["project_pinned"])
@@ -293,7 +295,7 @@ jobs.child(sys.argv[1],os.getppid())
             )
             jobs.control_review(result["job"], "cancel")
             self.assertEqual(
-                studio.project_pass_status(str(self.active))["state"], "cancelled"
+                studio.project_pass_status(request_id="lost-mix")["state"], "cancelled"
             )
             self.assertEqual((self.opens, self.edits), (2, 1))
 
@@ -331,12 +333,27 @@ jobs.child(sys.argv[1],os.getppid())
         self.assertEqual(jobs.review_status(result["job"])["state"], "failed")
         self.assertFalse(list(self.active.parent.glob("LGMS-Pass-*")))
 
+    async def test_request_before_journal(self):
+        from projects import snapshot
+
+        self.assertFalse(studio.project_pass_status(request_id="pending")["found"])
+        work = snapshot("test.band")["working"]
+        roundtrip._project_request("pending", "fixture", work)
+        recovered = studio.project_pass_status(request_id="pending")
+        self.assertTrue(recovered["existing"])
+        self.assertEqual(recovered["handoff"], "unconfirmed")
+        self.assertFalse(recovered["automatic_replay"])
+        with self.assertRaisesRegex(ValueError, "different instructions"):
+            await studio.project_mix_pass("test.band", self.tracks, request_id="pending")
+        self.assertEqual(self.opens, 0)
+
     async def test_reopen_drift(self):
         self.failure = "reopen"
         with self.assertRaisesRegex(RuntimeError, "differs after reopen"):
-            await studio.project_mix_pass("test.band", self.tracks)
+            await studio.project_mix_pass("test.band", self.tracks, request_id="drift")
+        with patch.object(studio, "request", side_effect=AssertionError("unexpected replay")):
+            status = await studio.project_mix_pass("test.band", self.tracks, request_id="drift")
         self.assertEqual(self.edits, 1)
-        status = studio.project_pass_status(str(self.active))
         self.assertEqual(status["handoff"], "unconfirmed")
         self.assertIsNone(status["job"])
         self.assertFalse(jobs.review_status()["jobs"])

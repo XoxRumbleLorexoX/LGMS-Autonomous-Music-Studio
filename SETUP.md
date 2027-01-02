@@ -1044,6 +1044,10 @@ Keep all evidence files private. The HTML uses relative links and contains no sc
 
 ## Recover a disconnected GarageBand pass
 
+For a disposable project test, give `project_mix_pass` or `project_arrangement_pass` a unique `request_id` before starting. Both tools share one project ID namespace per local audio root. Project IDs are separate from audio queue IDs. Ask `project_pass_status` with that ID after a disconnect. Leave `working` empty. Once the ID is bound, an exact retry returns a status report and never sends another edit or export. Changed arguments are rejected. Cancelled jobs remain cancelled.
+
+LGMS records the path after the protective snapshot and before changing the working copy or sending a provider command. A crash during snapshot creation can leave an extra copy without a recorded ID. If lookup reports `found=false`, check recent working copies and confirm the audio root and queue database before starting again. If the journal is missing, the result is unconfirmed. Inspect the copy and exports locally. The protection depends on preserving the original queue database. It does not cover standalone export commands. Live Mac testing remains outstanding.
+
 If Desktop disconnects during `project_mix_pass` or `project_arrangement_pass`, leave the saved files in place. Do not repeat the edit or export. Ask LGMS to locate the existing job.
 
 > Call project_pass_status with no arguments. Find the matching working copy among the ten most recent mixer and arrangement sessions. Call it again with that Edit.band path as working. Report the last recorded stage, any uncertain provider call, the job ID and queue state. Do not change the project.
