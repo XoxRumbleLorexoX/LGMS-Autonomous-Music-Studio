@@ -143,6 +143,26 @@ class Pitch(unittest.TestCase):
         self.assertIn("Pitch/Alternative.wav", Path(result["report"]).read_text())
         self.assertIn("Timing/Alternative.wav", Path(result["report"]).read_text())
         self.assertEqual(result["timing_preview"]["edits"][0]["after_ms"], 40)
+        from listening import vocal_edit_comparison
+
+        for edit in ("pitch", "timing"):
+            ctx = result[edit + "_preview"]["context"]
+            self.assertEqual(ctx["status"], "preview", ctx)
+            a, b = (ctx["previews"][key] for key in "AB")
+            self.assertLessEqual(abs(a["lufs"] - b["lufs"]), 0.2)
+            path = edit.title() + "/Context/B.wav"
+            self.assertIn(path, Path(result["report"]).read_text())
+            trial = vocal_edit_comparison(job, edit)
+            self.assertTrue(Path(trial["player"]).is_file())
+            self.assertNotIn("order", trial)
+            audio = folder / path
+            data = audio.read_bytes()
+            audio.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "comparison audio changed"):
+                vocal_edit_comparison(job, edit)
+            audio.write_bytes(data)
+        with self.assertRaisesRegex(ValueError, "pitch or timing"):
+            vocal_edit_comparison(job, "../guide")
         timing = folder / "Timing/Alternative.wav"
         original_copy = timing.read_bytes()
         timing.write_bytes(b"changed")

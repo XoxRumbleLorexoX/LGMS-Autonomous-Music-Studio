@@ -626,8 +626,8 @@
     "group": "Engineering",
     "name": "Pitch transcription",
     "status": "partial",
-    "route": "pitch_trace / vocal_review / pitch_preview / timing_preview / production_pass",
-    "scope": "monophonic pitch estimates and guide-based pitch and phrase timing alternatives on synthetic PCM, real voices unverified"
+    "route": "pitch_trace / vocal_review / pitch_preview / timing_preview / vocal_edit_comparison / production_pass",
+    "scope": "monophonic pitch estimates and guide-based pitch and phrase timing alternatives with matched dry backing comparisons on synthetic PCM, real voices unverified"
   },
   {
     "group": "Workflow",

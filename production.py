@@ -31,6 +31,7 @@ from release import release_check
 from review import _audition, matched_previews
 from timing_preview import render_timing, verify_timing
 from vendor.svedki.analysis.gbanalyze import rhythm, tonality
+from vocal_context import KINDS, render_context, verify_context
 from vocal_review import analyse_lead
 from vocal_space import make_space
 
@@ -302,6 +303,7 @@ def _produce(
     guide="",
     include_pitch=True,
     include_timing=True,
+    include_context=True,
 ):
     history = []
     hook = checkpoint
@@ -376,6 +378,7 @@ def _produce(
         if guide and adaptive and include_pitch:
             report["pitch_requested"] = True
             report["timing_requested"] = include_timing
+            report["context_requested"] = include_context
         if adaptive:
             voice, report["deess"] = deess(voice, rate)
         else:
@@ -549,6 +552,12 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
             folder, copies, report["diagnosis"]["vocal_review"], checkpoint
         )
         verify_timing(folder, report["input_backups"], report["timing_preview"])
+    if report.get("context_requested"):
+        for kind in KINDS:
+            edit = report.get(kind + "_preview", {})
+            if edit.get("status") == "preview":
+                edit["context"] = render_context(folder, kind, report, checkpoint)
+                verify_context(folder, kind, report)
     if "reference" in report.get("input_backups", {}):
         report["reference_comparison"] = render_reference(
             folder,

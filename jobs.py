@@ -235,7 +235,7 @@ def enqueue_production(
         {
             "paths": paths,
             "whole_mix": "vocal" in paths,
-            "report_version": 8,
+            "report_version": 9,
             "hashes": {k: digest(Path(v)) for k, v in paths.items()},
             "target": float(target),
             "preferences": prefs,
@@ -632,6 +632,12 @@ def verify_output(row, details=None, *, verified_review=None):
                 verify_timing(parent, hashes, production["timing_preview"])
                 if details is not None:
                     details["timing_preview"] = production["timing_preview"]
+            if timing_requested and spec["report_version"] >= 9:
+                from vocal_context import KINDS, verify_context
+
+                for kind in KINDS:
+                    if production[kind + "_preview"]["status"] == "preview":
+                        verify_context(parent, kind, production)
             if "processor" in policy:
                 expected = "dry" if policy["mode"] == "dry" else policy["processor"]
                 if vocal.get("processor") != expected:
@@ -943,6 +949,7 @@ def child(job, parent):
             guide=paths.get("guide", ""),
             include_pitch=spec.get("report_version", 0) >= 7,
             include_timing=spec.get("report_version", 0) >= 8,
+            include_context=spec.get("report_version", 0) >= 9,
             baseline=paths.get("baseline"),
             mixer=spec.get("mixer"),
             arrangement=spec.get("arrangement"),

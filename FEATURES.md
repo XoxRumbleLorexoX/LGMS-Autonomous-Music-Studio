@@ -93,7 +93,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 87 | Engineering | True peak | tested | loudness  |
 | 88 | Engineering | Tempo detection | tested | profile  |
 | 89 | Engineering | Key detection | partial | profile key estimate, accuracy unvalidated |
-| 90 | Engineering | Pitch transcription | partial | pitch_trace / vocal_review / pitch_preview / timing_preview / production_pass monophonic pitch estimates and guide-based pitch and phrase timing alternatives on synthetic PCM, real voices unverified |
+| 90 | Engineering | Pitch transcription | partial | pitch_trace / vocal_review / pitch_preview / timing_preview / vocal_edit_comparison / production_pass monophonic pitch estimates and guide-based pitch and phrase timing alternatives with matched dry backing comparisons on synthetic PCM, real voices unverified |
 | 91 | Workflow | Export WAV | tested | render_audio  |
 | 92 | Workflow | Export MP3 | tested | render_audio  |
 | 93 | Workflow | Export AIFF | tested | render_audio  |

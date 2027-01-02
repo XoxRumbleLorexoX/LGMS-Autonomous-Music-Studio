@@ -353,6 +353,23 @@ def write_report(folder, production, review):
             lines.append(
                 "<p>No alternative saved. " + escape(timing["reason"]) + ".</p>"
             )
+    for kind in ("Pitch", "Timing"):
+        context = production.get(kind.lower() + "_preview", {}).get("context")
+        if context:
+            lines.append(f"<h3>{kind} with the original backing</h3>")
+            root = folder / kind / "Context"
+            if context["status"] == "preview":
+                lines.append(
+                    "<p>Matched dry mixes · "
+                    + link(root / "A.wav", "Original lead")
+                    + " · "
+                    + link(root / "B.wav", "Alternative lead")
+                    + "</p>"
+                )
+            else:
+                lines.append(
+                    "<p>Comparison unavailable. " + escape(context["reason"]) + ".</p>"
+                )
     outcomes = production.get("outcomes")
     if outcomes:
         lines.append(

@@ -67,7 +67,7 @@ The updater refuses to overwrite ignored files such as local provider configurat
 
 If a check fails after the fast-forward, the new source remains in place. Keep Desktop closed, review the first failure and rerun the updater after correcting it. No automatic reset is performed. For a separate provider rebuild, review the bundled changes and use `source ./mac-env.sh && .venv/bin/python install_upstreams.py --reviewed --rebuild-visualfart --rebuild-yuta`. This runs npm scripts and may install missing providers. Existing approvals are retained.
 
-Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `mastering_comparison` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
+Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `vocal_edit_comparison` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
 
 If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
 
@@ -465,6 +465,18 @@ New `production_pass` and `enqueue_production` jobs try this automatically when 
 The processor checks up to 40 flagged entrances and considers offsets of 60–160 ms. It groups audio activity separated by less than about 250 ms, then checks for a single sustained entry per phrase, comparable durations and silent boundaries. Phrases must last 0.3–12 seconds. Moves are 40–100 ms toward the guide and must leave at least 80 ms of digital silence around the moved region. Room tone and bleed can prevent safe movement.
 
 The processor copies all channels together without time stretching. It verifies the moved samples, checks the full sequence of detected entrances and reads back the exported PCM. Failed remeasurement discards the proposed changes. The output must pass peak and loudness checks before delivery. The detector follows periodic sound, so a breath or consonant can precede its estimated entrance. Listen against the backing to judge phrasing. These checks have been tested on synthetic signals only.
+
+## Hear a vocal edit with the backing
+
+Supply a backing, an isolated lead and a time-aligned guide to a new adaptive production job. Each eligible edit gets its own comparison. Pitch and timing changes are auditioned separately. The main mix stays unchanged.
+
+For a blind listen, use the job ID from `enqueue_production` once the job completes. Open the returned Listen.html before checking the labelled report.
+
+> Run `vocal_edit_comparison` for my completed job with edit set to pitch. Give me the player without revealing the order. Wait for my choice.
+
+Repeat with `timing` if available. Only use `blind_choice` after listening. A vote records a preference for the pair. It does not apply the edit or train the vocal effects chain.
+
+For a labelled listen, open Report.html. Under Pitch or Timing, **Context/A.wav** uses the original lead and **Context/B.wav** uses the alternative. Both use the raw backing at the same relative gain, with peak protection and measured loudness matching within 0.2 LU. Neither contains the guide, reference, mastering or effects from the processed mix. If the sum cancels, the levels cannot be verified or free space is insufficient, check the reason in the report. Standalone previews and older jobs only provide the isolated comparison.
 
 ## Make room for the lead
 

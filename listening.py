@@ -82,6 +82,30 @@ def mixer_comparison(job: str) -> dict:
     )
 
 
+def vocal_edit_comparison(job: str, edit: str) -> dict:
+    """Randomise a completed job's pitch or timing alternative against the original lead with the same dry backing. No automatic vote."""
+    from vocal_context import KINDS
+
+    if edit not in KINDS:
+        raise ValueError("Choose pitch or timing")
+    with database() as db:
+        row = get(db, job)
+    spec = production_spec(row)
+    if row["state"] != "complete" or not spec or spec.get("report_version", 0) < 9:
+        raise ValueError("Choose a completed production with vocal comparisons")
+    details = {}
+    verify_output(row, details)
+    ctx = details.get(edit + "_preview", {}).get("context", {})
+    if ctx.get("status") != "preview":
+        raise ValueError("No verified comparison for this edit")
+    root = folder(row) / KINDS[edit] / "Context"
+    return _compare(
+        root / "A.wav",
+        root / "B.wav",
+        mixer_hashes=[ctx["previews"][label]["sha256"] for label in "AB"],
+    )
+
+
 def _compare(first, second, context=None, *, mixer_hashes=None, arrangement=None):
     sources = [media(first), media(second)]
     if sources[0].samefile(sources[1]):

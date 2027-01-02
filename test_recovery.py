@@ -145,6 +145,9 @@ class Resume(unittest.TestCase):
         steps = [x["stage"] for x in result["history"]]
         self.assertEqual(steps.count("pitch_alternative"), 1)
         self.assertEqual(steps.count("timing_alternative"), 1)
+        for kind in ("pitch", "timing"):
+            self.assertEqual(steps.count(kind + "_context"), 1)
+            self.assertEqual(result[kind + "_preview"]["context"]["status"], "preview")
         timing = result["timing_preview"]
         self.assertEqual(timing["status"], "preview")
         self.assertEqual(timing["edits"][0]["after_ms"], 40)
