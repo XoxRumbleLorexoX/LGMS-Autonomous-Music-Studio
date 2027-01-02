@@ -82,6 +82,25 @@ class Delivery(unittest.TestCase):
             2,
         )
 
+    def test_preference_fallback(self):
+        self.report["preferences"] = {
+            "vocal_policy": {
+                "mode": "adaptive",
+                "requested": "learn",
+                "recommendation": None,
+                "trial_ids": ["private1", "private2"],
+                "repeated": 3,
+                "unverified": 1,
+                "legacy_unpinned": 1,
+            }
+        }
+        write_report(self.root, self.report, self.stats)
+        page = (self.root / "Report.html").read_text()
+        self.assertIn("Default used", page)
+        self.assertIn("Comparisons counted at submission · 2", page)
+        self.assertIn("1 unverified and 3 repeated", page)
+        self.assertNotIn("private1", page)
+
     def test_unmatched(self):
         self.report["whole_mix"]["previews"]["B"]["lufs"] = -15
         with self.assertRaisesRegex(ValueError, "Unmatched"):

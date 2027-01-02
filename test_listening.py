@@ -52,6 +52,71 @@ class Listening(unittest.TestCase):
         self.assertNotEqual(original[0], original[1])
         self.assertFalse(list(self.root.glob("LGMS-Replay-*")))
 
+    def test_personal_replay_excludes_duplicates_and_changed_evidence(self):
+        # Disposable local signals and simulated responses never enter a real cohort.
+        paths = []
+        for i in range(2):
+            rate, x = wavfile.read(self.root / f"secret{i}.wav")
+            wavfile.write(self.root / f"wide{i}.wav", rate, x.astype(np.int32) << 16)
+        for i, prefix in enumerate(("secret", "wide")):
+            sources = [self.root / f"{prefix}{j}.wav" for j in range(2)]
+            context = {
+                "expected": [listening.digest(p) for p in sources],
+                "style": "fixture",
+                "inputs": [prefix + "-bed", prefix + "-voice"],
+                "processor": "selective",
+            }
+            with patch("listening.secrets.randbelow", return_value=i):
+                pair = listening._compare(*sources, context)
+            listening.blind_choice(pair["trial"], "A", "synthetic")
+            paths.append(pair)
+        first, latest = paths
+        result = listening.vocal_preferences("Fixture")
+        self.assertEqual(result["counts"]["adaptive"], 1)
+        self.assertEqual(result["repeated"], 1)
+        self.assertEqual(result["legacy_unpinned"], 0)
+        self.assertEqual(result["trial_ids"], [latest["trial"]])
+        with listening.database() as db:
+            db.execute("UPDATE listening SET choice='B' WHERE id=?", (latest["trial"],))
+        result = listening.vocal_preferences("fixture")
+        self.assertEqual(result["unverified"], 1)
+        self.assertEqual(result["trial_ids"], [first["trial"]])
+        self.assertEqual(result["counts"]["dry"], 1)
+        Path(first["player"]).with_name("A.wav").write_bytes(b"changed")
+        prefs = listening.freeze_policy({"style": "fixture"}, "learn")["vocal_policy"]
+        self.assertEqual(prefs["unverified"], 2)
+        self.assertEqual(prefs["trial_ids"], [])
+        self.assertEqual(prefs["mode"], "adaptive")
+        self.assertFalse(list(self.root.glob("LGMS-Replay-*")))
+
+    def test_legacy_and_concurrent_vote(self):
+        sources = [self.root / f"secret{j}.wav" for j in range(2)]
+        context = {
+            "expected": [listening.digest(p) for p in sources],
+            "style": "fixture",
+            "inputs": ["bed", "voice"],
+            "processor": "selective",
+        }
+        trial = listening._compare(*sources, context)["trial"]
+        listening.blind_choice(trial, "neither", "synthetic")
+        with listening.database() as db:
+            db.execute("DELETE FROM preference_receipts WHERE trial=?", (trial,))
+        legacy = listening.vocal_preferences("fixture")
+        self.assertEqual(legacy["legacy_unpinned"], 1)
+        self.assertEqual(legacy["counts"]["neither"], 1)
+        replay = listening.replay_pair
+
+        def concurrent(evidence):
+            decoded = replay(evidence)
+            with listening.database() as db:
+                db.execute("UPDATE listening SET choice='tie' WHERE id=?", (trial,))
+            return decoded
+
+        with patch("listening.replay_pair", side_effect=concurrent):
+            summary = listening.vocal_preferences("fixture")
+        self.assertEqual(summary["unverified"], 1)
+        self.assertEqual(summary["trial_ids"], [])
+
     def test_blind(self):
         pair = self.pair()
         pending = listening.listening_history()[0]

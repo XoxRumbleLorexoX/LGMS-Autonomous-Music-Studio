@@ -68,6 +68,8 @@ def database():
             db.execute("""CREATE TABLE IF NOT EXISTS listening(
                 id TEXT PRIMARY KEY, evidence TEXT NOT NULL, created REAL,
                 choice TEXT, reason TEXT, decided REAL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS preference_receipts(
+                trial TEXT PRIMARY KEY REFERENCES listening(id), sha TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS productions(
                 job TEXT PRIMARY KEY REFERENCES jobs(id), spec TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS delivery_checkpoints(

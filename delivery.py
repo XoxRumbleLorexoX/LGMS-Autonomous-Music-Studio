@@ -88,6 +88,21 @@ def write_report(folder, production, review):
         lines.append(
             f"<p>Listener-selected {escape(revision['edit'])} alternative · parent job {escape(revision['parent_job'])} · blind trial {escape(revision['trial'])} · choice {escape(revision['choice'])}. The original mix remains available.</p>"
         )
+    vocal_policy = production.get("preferences", {}).get("vocal_policy", {})
+    if vocal_policy.get("requested") == "learn":
+        counted = len(vocal_policy["trial_ids"])
+        reason = (
+            "Personal recommendation"
+            if vocal_policy.get("recommendation")
+            else "Default used because no preference met the threshold"
+        )
+        lines.append(
+            f"<h3>Vocal treatment · {escape(vocal_policy['mode'])}</h3><p>{reason}. Comparisons counted at submission · {counted}.</p>"
+        )
+        if "unverified" in vocal_policy:
+            lines.append(
+                f"<p>Skipped · {int(vocal_policy['unverified'])} unverified and {int(vocal_policy['repeated'])} repeated. Counted without an original decision checksum · {int(vocal_policy['legacy_unpinned'])}.</p>"
+            )
     if policy := production.get("preferences", {}).get("balance_policy"):
         lines.append(
             f"<p>Personal balance setting · {len(policy['trial_ids'])} verified comparisons · section dips capped at {float(policy['maximum_cut_db']):g} dB. Listening is still required.</p>"

@@ -163,6 +163,43 @@ class Ledger(unittest.TestCase):
             self.assertEqual(status["valid_sessions"], 0)
             self.assertEqual(status["registered"], 2)
 
+    def test_listener_codes(self):
+        def fixture(work, job, trial):
+            return (
+                "src" + job,
+                work,
+                "out" + job,
+                trial,
+                "hash" + job,
+                "second",
+                "edited",
+                {"decoded": [job + "-A", job + "-B"], "ballot": trial},
+            )
+
+        with (
+            patch("acceptance.platform.system", return_value="Darwin"),
+            patch("acceptance.proof", side_effect=fixture),
+        ):
+            acceptance.record("w1", "1", "t1", "  Panel  １２ ", 0, "fixture")
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "Listener code"):
+                acceptance.record("w2", "2", "t2", "PANEL\u200b 12", 0, "fixture")
+            with self.assertRaises(ValueError):
+                acceptance.record("w2", "2", "t2", "\u200b", 0, "fixture")
+            acceptance.record("w2", "2", "t2", "panel 13", 0, "fixture")
+            self.assertEqual(acceptance.acceptance_status()["valid_sessions"], 2)
+            with acceptance.database() as db:
+                db.execute(
+                    "UPDATE acceptance SET listener='panel  １２' WHERE trial='t2'"
+                )
+            status = acceptance.acceptance_status()
+            self.assertEqual(status["repeated_listener_sessions"], 2)
+            self.assertEqual(
+                status["unverified_by_stage"], {"repeated_listener_code": 2}
+            )
+            self.assertEqual(status["candidate_preferences"], 0)
+            self.assertEqual(status["valid_sessions"], 0)
+            self.assertNotIn("panel", json.dumps(status))
+
     def test_order(self):
         work = self.root / "Edit.band"
         log = work.parent / "actions.jsonl"

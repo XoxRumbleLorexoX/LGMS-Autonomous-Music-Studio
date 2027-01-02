@@ -1,5 +1,6 @@
 """Level-matched blind comparison with one persistent listener choice per pair."""
 
+import hashlib
 import json
 import secrets
 import shutil
@@ -11,6 +12,7 @@ from pathlib import Path
 from bounce import digest, inspect_audio, standard_pcm
 from engineering import loudness
 from jobs import (
+    VERIFY_ERRORS,
     database,
     folder,
     get,
@@ -338,6 +340,15 @@ def _verify_listening_files(evidence):
             raise ValueError("Preview changed")
 
 
+def _vote_hash(row):
+    fields = {
+        k: row[k] for k in ("id", "evidence", "created", "choice", "reason", "decided")
+    }
+    return hashlib.sha256(
+        json.dumps(fields, sort_keys=True, allow_nan=False).encode()
+    ).hexdigest()
+
+
 def _record_choice(trial, choice, reason, verified):
     with database() as db:
         count = db.execute(
@@ -346,9 +357,13 @@ def _record_choice(trial, choice, reason, verified):
         ).rowcount
         if count != 1:
             raise ValueError("Choice already recorded or trial changed")
-        return _summary(
-            db.execute("SELECT * FROM listening WHERE id=?", (trial,)).fetchone()
-        )
+        row = db.execute("SELECT * FROM listening WHERE id=?", (trial,)).fetchone()
+        evidence = json.loads(verified)
+        if "vocal_trial" in evidence or "arrangement_trial" in evidence:
+            db.execute(
+                "INSERT INTO preference_receipts VALUES(?,?)", (trial, _vote_hash(row))
+            )
+        return _summary(row)
 
 
 def enqueue_vocal_choice(trial: str) -> dict:
@@ -521,39 +536,68 @@ def vocal_comparison(job: str) -> dict:
     )
 
 
-def _pattern(rows, style, *, arrangement=False, processor="broadband"):
+def _pattern(rows, style, *, arrangement=False, processor="broadband", verify=False):
     seen = set()
+    audio = set()
     options = ("sparse", "driving") if arrangement else ("dry", "adaptive")
     counts = dict.fromkeys((*options, "tie", "neither"), 0)
     trials = []
+    invalid = repeated = legacy = 0
     for row in rows:
-        evidence = json.loads(row["evidence"])
-        context = evidence.get("arrangement_trial" if arrangement else "vocal_trial")
-        if (
-            not arrangement
-            and context
-            and context.get("processor", "broadband") != processor
-        ):
-            continue
-        if arrangement and context and tuple(context["pair"]) != options:
-            continue
-        if (
-            not context
-            or context["style"] != style
-            or context["expected"] != evidence["sha"]
-        ):
-            continue
-        pair = context["inputs"]
-        if seen.intersection(pair):
-            continue
-        seen.update(pair)
-        choice = row["choice"]
-        if choice in ("A", "B"):
-            choice = options[evidence["order"][int(choice == "B")]]
-        counts[choice] += 1
-        trials.append(row["id"])
-        if len(trials) == 12:
-            break
+        try:
+            evidence = json.loads(row["evidence"])
+            context = evidence.get(
+                "arrangement_trial" if arrangement else "vocal_trial"
+            )
+            if not context or context["style"] != style:
+                continue
+            if arrangement:
+                if tuple(context["pair"]) != options:
+                    continue
+            elif context.get("processor", "broadband") != processor:
+                continue
+            if context["expected"] != evidence["sha"]:
+                raise ValueError("Comparison sources changed")
+            inputs = context["inputs"]
+            if (
+                not isinstance(inputs, list)
+                or not inputs
+                or not all(isinstance(k, str) and k for k in inputs)
+            ):
+                raise ValueError("Invalid trial inputs")
+            choice = row["choice"]
+            if choice not in ("A", "B", "tie", "neither"):
+                raise ValueError("Invalid trial decision")
+            if verify:
+                if not 0 < row["created"] <= row["decided"] <= time.time():
+                    raise ValueError("Invalid trial time")
+                if row["receipt"] is not None and row["receipt"] != _vote_hash(row):
+                    raise ValueError("Recorded decision changed")
+            if seen.intersection(inputs):
+                repeated += 1
+                continue
+            if verify:
+                decoded = replay_pair(evidence)
+                with database() as db:
+                    current = db.execute(
+                        _PERSONAL_ROWS + " WHERE l.id=?", (row["id"],)
+                    ).fetchone()
+                if not current or dict(current) != dict(row):
+                    raise ValueError("Trial changed during replay")
+                if audio.intersection(decoded):
+                    repeated += 1
+                    continue
+                audio.update(decoded)
+                legacy += int(row["receipt"] is None)
+            if choice in ("A", "B"):
+                choice = options[evidence["order"][int(choice == "B")]]
+            seen.update(inputs)
+            counts[choice] += 1
+            trials.append(row["id"])
+            if len(trials) == 12:
+                break
+        except (*VERIFY_ERRORS, AttributeError):
+            invalid += 1
     winner = next(
         (k for k in options if counts[k] >= 3 and counts[k] * 4 >= 3 * len(trials)),
         None,
@@ -563,34 +607,48 @@ def _pattern(rows, style, *, arrangement=False, processor="broadband"):
         "counts": counts,
         "trial_ids": trials,
         "recommendation": winner,
+        "unverified": invalid,
+        "repeated": repeated,
+        "legacy_unpinned": legacy,
     }
 
 
-def vocal_preferences(style: str | None = None, processor: str = "selective") -> dict:
-    """Summarise personal trials for the current selective processor or earlier broadband processing."""
-    if processor not in ("selective", "broadband"):
-        raise ValueError("Choose selective or broadband")
+_PERSONAL_ROWS = """SELECT l.*,p.sha AS receipt FROM listening l
+    LEFT JOIN preference_receipts p ON p.trial=l.id"""
+
+
+def _personal(style, *, arrangement=False, processor="selective"):
     if style is None:
         style = studio_preferences().get("style", "")
+    marker = '"arrangement_trial"' if arrangement else '"vocal_trial"'
     with database() as db:
         rows = db.execute(
-            "SELECT id, evidence, choice FROM listening WHERE choice IS NOT NULL ORDER BY decided DESC, rowid DESC"
-        )
-        return {
-            **_pattern(rows, style.strip().casefold(), processor=processor),
-            "processor": processor,
-        }
+            _PERSONAL_ROWS
+            + """
+           WHERE l.choice IS NOT NULL AND instr(l.evidence,?)>0
+           ORDER BY l.decided DESC,l.rowid DESC""",
+            (marker,),
+        ).fetchall()
+    # Release SQLite's writer lock before running any external decoders.
+    return _pattern(
+        rows,
+        style.strip().casefold(),
+        arrangement=arrangement,
+        processor=processor,
+        verify=True,
+    )
+
+
+def vocal_preferences(style: str | None = None, processor: str = "selective") -> dict:
+    """Reproduce and count up to 12 distinct personal vocal comparisons. Skip changed or unavailable trials and repeated decoded audio."""
+    if processor not in ("selective", "broadband"):
+        raise ValueError("Choose selective or broadband")
+    return {**_personal(style, processor=processor), "processor": processor}
 
 
 def arrangement_preferences(style: str | None = None) -> dict:
-    """Summarise explicit sparse versus driving guide choices for this style. No inference from technical scores."""
-    if style is None:
-        style = studio_preferences().get("style", "")
-    with database() as db:
-        rows = db.execute(
-            "SELECT id, evidence, choice FROM listening WHERE choice IS NOT NULL ORDER BY decided DESC, rowid DESC"
-        )
-        return _pattern(rows, style.strip().casefold(), arrangement=True)
+    """Replay up to 12 distinct personal sparse versus driving comparisons. Verify guide audio and saved MIDI before counting."""
+    return _personal(style, arrangement=True)
 
 
 def freeze_policy(prefs, override):

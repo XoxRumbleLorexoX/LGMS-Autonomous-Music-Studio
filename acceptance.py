@@ -7,6 +7,7 @@ import platform
 import sqlite3
 import subprocess
 import time
+import unicodedata
 import wave
 from collections import Counter
 
@@ -136,15 +137,19 @@ def proof(working, job, trial):
     )
 
 
+def _listener_code(value):
+    """Compare anonymous codes consistently across keyboards and imported records."""
+    if not isinstance(value, str):
+        return ""
+    text = unicodedata.normalize("NFKC", value).casefold()
+    return " ".join("".join(c for c in text if unicodedata.category(c) != "Cf").split())
+
+
 def record(working, job, trial, listener, prompts, device):
     if platform.system() != "Darwin":
         raise ValueError("Live registration is limited to the local Mac")
-    if (
-        not listener.strip()
-        or type(prompts) is not int
-        or prompts < 0
-        or not device.strip()
-    ):
+    listener = _listener_code(listener)
+    if not listener or type(prompts) is not int or prompts < 0 or not device.strip():
         raise ValueError(
             "Provide an anonymous listener code, prompt count and real playback device"
         )
@@ -158,8 +163,10 @@ def record(working, job, trial, listener, prompts, device):
         schema(db)
         if db.execute("SELECT count(*) FROM acceptance").fetchone()[0] >= 100:
             raise ValueError("Cohort full")
-        for prior in db.execute("SELECT notes FROM acceptance"):
-            pinned = json.loads(prior[0]).get("evidence")
+        for prior in db.execute("SELECT notes,listener FROM acceptance"):
+            if _listener_code(prior["listener"]) == listener:
+                raise sqlite3.IntegrityError("Listener code already enrolled")
+            pinned = json.loads(prior["notes"]).get("evidence")
             if pinned and set(pinned["decoded"]).intersection(evidence["decoded"]):
                 raise sqlite3.IntegrityError("Decoded audio already enrolled")
         db.execute(
@@ -170,7 +177,7 @@ def record(working, job, trial, listener, prompts, device):
                 output,
                 trial,
                 sha,
-                listener.strip().casefold(),
+                listener,
                 time.time(),
                 prompts,
                 outcome,
@@ -189,17 +196,21 @@ def acceptance_status() -> dict:
     verified = []
     uses = Counter()
     problems = Counter()
+    codes = Counter(_listener_code(row["listener"]) for row in rows)
     for row in rows:
         stage = "registration"
         try:
             notes = json.loads(row["notes"])
             if (
                 not notes["device"].strip()
-                or not row["listener"].strip()
+                or not _listener_code(row["listener"])
                 or type(row["prompts"]) is not int
                 or row["prompts"] < 0
             ):
                 raise ValueError("Missing owner attestation")
+            if codes[_listener_code(row["listener"])] > 1:
+                stage = "repeated_listener_code"
+                raise ValueError("Listener code repeated")
             expected = (
                 row["original"],
                 row["session"],
@@ -250,6 +261,7 @@ def acceptance_status() -> dict:
     return {
         "unverified_by_stage": dict(problems),
         "repeated_audio_sessions": repeated,
+        "repeated_listener_sessions": problems["repeated_listener_code"],
         "legacy_unpinned_sessions": legacy,
         "registered": len(rows),
         "valid_sessions": sum(counts.values()),

@@ -238,7 +238,7 @@ Run `region_arrangement` with the working path, one-based region, key signature 
 
 **Backing.mid** contains only the new parts. In compare mode **Driving/Backing.mid** holds the second alternative. **Arrangement.json** records chord evidence, timestamps, MIDI events, fingerprints and trial details. Ignore incomplete folders without that manifest. The project stays unchanged. For MIDI alone, set `preview=false` with any feel except compare.
 
-The local **Listen.html** player uses synthetic WAV guides matched within 0.2 LU. It cannot reproduce your GarageBand instruments. Keep the real listener’s answer private until they choose A, B, tie or neither. Record their explicit decision once with `blind_choice`. Use personal trials only for your own preferences. `arrangement_preferences` counts up to 12 recent comparisons of sparse against driving for the same style, excluding repeated project fingerprints and repeated region data. A recommendation requires at least three wins and 75% of counted trials. No unanswered trial is a vote. These tests do not count towards GarageBand release acceptance.
+The local **Listen.html** player uses synthetic WAV guides matched within 0.2 LU. It cannot reproduce your GarageBand instruments. Keep the real listener’s answer private until they choose A, B, tie or neither. Record their explicit decision once with `blind_choice`. Use personal trials only for your own preferences. `arrangement_preferences` counts up to 12 recent comparisons of sparse against driving for the same style, excluding repeated project fingerprints, region data or decoded guide audio. The guide previews and MIDI are checked again before a choice is counted. A recommendation requires at least three wins and 75% of counted trials. No unanswered trial is a vote. These tests do not count towards GarageBand release acceptance.
 
 For a combined pass on a disposable saved project, supply `arrangement_key` to `project_production_pass`. Set `chord_region` to a known index or leave it at zero. Automatic selection scans up to eight regions with 3–10,000 notes in saved order, requires at least 75% supported beats, and favours the largest number of supported beats. The export contains the existing project sound. The separate sketch is never imported automatically. When no region qualifies the audio result remains available.
 
@@ -407,6 +407,21 @@ Both options require a completed job with a recorded worker hash. LGMS checks th
 To continue editing, call `mix_stems` with the returned `session` and its `session_sha256` as `expected_sha256`. The old job stays attached to its original location. The recovered session contains LGMS mixer controls and audio. GarageBand regions, plug-ins and MIDI require the separate project backup.
 
 For a direct `production_pass`, use the input links in **Report.html**, compare each file with its SHA-256 value and duplicate it before further work. Earlier jobs, standalone reviews and analysis-only calls have no registered input backups. For GarageBand project recovery use `restore_copy` on the working project. WAV copies contain audio only.
+
+## How personal comparisons are checked
+
+The vocal and arrangement preference tools replay eligible comparisons locally before using them. Keep the source renders, original A/B files, player and any associated MIDI. LGMS recreates the pair with the recorded random order, verifies the levels and file hashes, then checks that the decision stayed unchanged during the replay. New personal choices also have a separate checksum in SQLite. Replay requires FFmpeg, temporary storage and time. An unavailable file or a different decoder result can prevent a choice from counting.
+
+The newest eligible choice wins when comparisons share either a recorded input or identical decoded audio, including an equivalent PCM export at a different bit depth. This cannot identify every re-encoding, alternate mix or related song. The search ends after 12 eligible choices. Counts reflect the rows examined.
+
+| Result | Meaning |
+| --- | --- |
+| `trial_ids` | Comparisons used for this recommendation. |
+| `unverified` | Comparisons skipped because evidence was missing, changed or could not be reproduced. |
+| `repeated` | Comparisons skipped for reused inputs or decoded audio. |
+| `legacy_unpinned` | Counted decisions that predate separate decision checksums. Their audio still passed replay. |
+
+For a learned vocal mix, **Report.html** shows the selected treatment and whether the default was needed. Rechecking preferences only affects future choices. It does not revise a queued production, submit a vote or count as independent listening.
 
 ## Blind listening
 
@@ -580,6 +595,8 @@ Use acceptance_status for the local counts. It re-reads files and may take time 
   --listener "$LISTENER_CODE" --prompts "$PROMPT_COUNT" --device "$PLAYBACK_DEVICE" \
   --attest-real-independent-listening
 ```
+
+Use the same anonymous code for the same person. LGMS rejects duplicate codes after Unicode compatibility normalisation, case folding, removal of format characters and whitespace cleanup. When older codes collide, both entries are withheld from the totals and appear under `repeated_listener_sessions`. Distinct codes cannot prove independent listeners. Only register genuine independent comparisons.
 
 Only a retained Candidate.wav with a passing technical review can count as the second source. Registration and each status check repeat the local comparison. Budget time and temporary disk space for FFmpeg. A missing decoder, changed file or different rendering result after a toolchain update can leave a session unverified. Preserve the original evidence and recheck with the original toolchain. Never replace a listener’s answer to resolve an error.
 
@@ -823,7 +840,7 @@ For a backing and isolated vocal, LGMS can use your previous choices to decide w
 1. Set an optional style with `save_preference` before queueing. Run `enqueue_production` with the instrumental as source, the aligned lead as vocal and `vocal_chain="adaptive"`. Check the completed job with `review_result`.
 2. Call `vocal_comparison` with that job ID. It checks the production files and creates a randomised pair from the dry stem sum and the processed premaster. Both previews are measured within 0.2 LU. Failed productions, dry runs and untreated pairs are ineligible.
 3. Open Listen.html locally. Use `blind_choice` once with the actual listener's A, B, tie or neither. Record your own preferences only. Never have the agent choose for you. The answer reveals the treatment. Ordinary `blind_compare` votes and unfinished trials are excluded from personalisation.
-4. Read `vocal_preferences` for the saved style or specify a style. The newest 12 eligible decisions are considered, skipping repeated backing or lead file hashes. This checks identical files only. Three wins and at least 75% of all counted decisions are needed for a recommendation. Ties and neither count toward the total. A recommendation is a heuristic for your taste. It cannot establish independent listener approval.
+4. Read `vocal_preferences` for the saved style or specify a style. The newest 12 eligible decisions are considered, skipping repeated input file hashes and comparisons that reuse the same decoded audio on either side. Three wins and at least 75% of all counted decisions are needed for a recommendation. Ties and neither count toward the total. A recommendation is a heuristic for your taste. It cannot establish independent listener approval.
 5. Choose a mode for `production_pass` or `enqueue_production`. A per-job instruction overrides a saved preference. Queue submissions freeze the decision and trial IDs. Later votes affect future work only.
 
 | vocal_chain | Effect |

@@ -197,6 +197,12 @@ class Studio(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(summary["counts"]["driving"], 1)
         self.assertIsNone(summary["recommendation"])
         self.assertEqual(studio.vocal_preferences()["trial_ids"], [])
+        alt.write_bytes(b"changed after voting")
+        filtered = studio.arrangement_preferences()
+        self.assertEqual(filtered["unverified"], 1)
+        self.assertEqual(filtered["trial_ids"], [])
+        self.assertIsNone(filtered["recommendation"])
+        alt.write_bytes(saved)
         with self.assertRaisesRegex(ValueError, "answered"):
             studio.blind_choice(trial, "B")
 

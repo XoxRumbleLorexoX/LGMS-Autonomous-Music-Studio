@@ -241,7 +241,11 @@ async def region_arrangement(
     ):
         raise ValueError("Use sparse, driving, learn or compare with preview enabled")
     style = studio_preferences().get("style", "").strip().casefold()
-    preference = arrangement_preferences(style) if feel == "learn" else None
+    preference = (
+        await asyncio.to_thread(arrangement_preferences, style)
+        if feel == "learn"
+        else None
+    )
     selected = (
         (preference["recommendation"] or "sparse")
         if preference
