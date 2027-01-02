@@ -225,7 +225,7 @@ def enqueue_production(
     expected_session_sha256: str = "",
     auto_balance: list[int] | None = None,
 ) -> dict:
-    """Queue a local WAV or MixSession.json for production. For a session, auto_balance=[lead_track, backing_track] authorises one worker section automation trial on a copy using distinct one-based tracks. Follow review_status.auto_balance for the child. Sessions include editable stems and support expected_session_sha256 and optional reference, without additional vocal inputs. An aligned isolated guide enables review and separate adaptive pitch and timing alternatives, never part of the mix. Use vocal_chain dry, adaptive or learn only for isolated vocals. Optional harmony takes key, bpm and direction above or below for a separate MIDI and synthetic preview."""
+    """Queue a local WAV or MixSession.json for production. For a session, auto_balance=[lead_track, backing_track, ...] authorises up to one section automation trial per listed backing on copies using distinct one-based tracks. Follow review_status.auto_balance for the child. Sessions include editable stems and support expected_session_sha256 and optional reference, without additional vocal inputs. An aligned isolated guide enables review and separate adaptive pitch and timing alternatives, never part of the mix. Use vocal_chain dry, adaptive or learn only for isolated vocals. Optional harmony takes key, bpm and direction above or below for a separate MIDI and synthetic preview."""
     return _queue_production(
         source,
         reference,
@@ -268,14 +268,14 @@ def _queue_production(
         raise ValueError("Supply MixSession.json for a pinned session")
     if auto_balance is not None and (
         not bundle
-        or revision
+        or (revision and not revision.get("automatic"))
         or not isinstance(auto_balance, list)
-        or len(auto_balance) != 2
-        or auto_balance[0] == auto_balance[1]
+        or not 2 <= len(auto_balance) <= len(bundle["tracks"])
         or any(
             type(i) is not int or not 1 <= i <= len(bundle["tracks"])
             for i in auto_balance
         )
+        or len(set(auto_balance)) != len(auto_balance)
     ):
         raise ValueError(
             "Use a stem session and distinct one-based lead and backing track numbers"
@@ -421,6 +421,8 @@ def _stem_revision(
         else 0
     )
     if holds >= 2:
+        if automatic:
+            return {"status": "skipped", "reason": "Two consecutive technical holds"}
         raise ValueError(
             "Two consecutive technical holds. Review the retained mix before starting another chain"
         )
@@ -439,14 +441,36 @@ def _stem_revision(
     session = media(root / receipt["stem_session"])
     advice = None
     if pair:
-        from stem_advice import diagnose
+        from stem_advice import diagnose, strongest_overlap
 
-        advice = diagnose(
-            session,
-            receipt["stem_session_sha256"],
-            *pair,
-            section_automation=section_automation,
-        )
+        if automatic:
+            if (
+                list(pair) != spec.get("auto_balance")
+                or not section_automation
+                or not enqueue
+            ):
+                raise ValueError("Unexpected automatic balance request")
+
+            def checkpoint():
+                with database() as db:
+                    _heartbeat(db)
+                    current = db.execute(
+                        "SELECT state FROM balance_tasks WHERE parent=?", (job,)
+                    ).fetchone()
+                    if stopped(db) or not current or current["state"] != "pending":
+                        raise ValueError("Balance task no longer pending")
+
+            advice = strongest_overlap(
+                session, receipt["stem_session_sha256"], pair, checkpoint
+            )
+            checkpoint()
+        else:
+            advice = diagnose(
+                session,
+                receipt["stem_session_sha256"],
+                *pair,
+                section_automation=section_automation,
+            )
         if previous.get("balance_review") and previous["balance_review"][
             "tracks"
         ] == list(pair):
@@ -468,15 +492,13 @@ def _stem_revision(
         "edits": edits,
     }
     if automatic:
-        if (
-            list(pair) != spec.get("auto_balance")
-            or not section_automation
-            or not enqueue
-        ):
-            raise ValueError("Unexpected automatic balance request")
         origin["automatic"] = True
         origin["reference_sha256"] = spec["hashes"].get("reference")
-    prefs = spec["preferences"] if automatic else studio_preferences()
+        remaining = [track for track in pair if track != advice["tracks"][1]]
+        if len(remaining) > 1:
+            origin["remaining_tracks"] = remaining
+    prefs = spec["preferences"].copy() if automatic else studio_preferences()
+    prefs.pop("stem_revision", None)
     identity = json.dumps([origin, advice, prefs], sort_keys=True, allow_nan=False)
     request = hashlib.sha256(identity.encode()).hexdigest()
     origin["request_sha256"] = request
@@ -559,6 +581,7 @@ def _submit_stem(row, spec, session, origin, advice, prefs):
         version["session_sha256"],
         revision=origin,
         frozen_preferences=prefs,
+        auto_balance=origin.get("remaining_tracks"),
     )
     return {
         **queued,

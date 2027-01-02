@@ -90,6 +90,15 @@ def write_report(folder, production, review):
                 f"{int(advice['competing_windows'])} → {int(advice['trial_competing_windows'])} "
                 f"of {int(advice['windows'])}. Listen to assess clarity.</p>"
             )
+            if ranking := advice.get("ranking"):
+                lines.append(
+                    "<h3>Backing priority</h3><p>Proposed cut depth times duration, in dB·s. Higher scores go first.</p><ol>"
+                )
+                for entry in ranking:
+                    lines.append(
+                        f"<li>Track {int(entry['backing'])} · {float(entry['db_seconds']):.2f} dB·s · {escape(entry['reason'])}</li>"
+                    )
+                lines.append("</ol>")
             if sections := advice.get("sections"):
                 lines.append(
                     "<h3>Backing automation</h3><p>Median backing level relative to the lead in its strongest presence band, before common output trim.</p><ul>"

@@ -57,7 +57,45 @@ def _section_curve(existing, spans, gap, size, rate):
 def diagnose(
     session, sha, lead, backing, section_automation=False, *, verify_sections=None
 ):
-    paths, controls, _, data = _load(session, sha)
+    return _diagnose(
+        _load(session, sha), {}, sha, lead, backing, section_automation, verify_sections
+    )
+
+
+def strongest_overlap(session, sha, tracks, checkpoint):
+    """Rank by proposed depth times duration. Preserve input order on ties."""
+    loaded = _load(session, sha)
+    lead_cache = {}
+    ranked = []
+    for backing in tracks[1:]:
+        checkpoint()
+        advice = _diagnose(loaded, lead_cache, sha, tracks[0], backing, True, None)
+        score = round(
+            sum(
+                (s["end_s"] - s["start_s"]) * s["cut_db"]
+                for s in advice.get("sections", [])
+            ),
+            6,
+        )
+        ranked.append((score, advice))
+    ranked.sort(key=lambda row: row[0], reverse=True)
+    best = ranked[0][1]
+    if len(ranked) > 1:
+        best["ranking"] = [
+            {
+                "backing": item["tracks"][1],
+                "db_seconds": score,
+                "reason": item["reason"],
+            }
+            for score, item in ranked
+        ]
+        if not best["edits"]:
+            best["reason"] = "No eligible section edits among remaining tracks"
+    return best
+
+
+def _diagnose(loaded, cache, sha, lead, backing, section_automation, verify_sections):
+    paths, controls, _, data = loaded
     pair = [lead, backing]
     if lead == backing or any(
         type(i) is not int or not 1 <= i <= len(paths) for i in pair
@@ -82,7 +120,9 @@ def diagnose(
             return dict(result, reason="Selected track muted")
         if _geometry(path)[:2] != (rate, n):
             raise ValueError("Stem geometry changed")
-        levels.append(_bands(path, control, rate, n, size))
+        if i == lead and i not in cache:
+            cache[i] = _bands(path, control, rate, n, size)
+        levels.append(cache[i] if i == lead else _bands(path, control, rate, n, size))
     voice, bed = levels
     # Compare on the same side and in the same band. For tied lead levels
     # require competition even on the less crowded side.

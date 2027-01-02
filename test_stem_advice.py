@@ -143,3 +143,21 @@ class Advice(unittest.TestCase):
         self.assertIn("0.500–1.250 s", report)
         self.assertIn("2.500–3.000 s", report)
         self.assertEqual(digest(Path(v["session"])), v["session_sha256"])
+
+    def test_rank_ties_and_inactive(self):
+        from stem_advice import strongest_overlap
+
+        shutil.copyfile(self.root / "Bed.wav", self.root / "Other.wav")
+        shutil.copyfile(self.root / "Bed.wav", self.root / "Quiet.wav")
+        v = mix_stems(
+            [*self.sources, "Other.wav", "Quiet.wav"],
+            edits=[{"track": 4, "gain_db": -18}],
+        )
+        order = [2, 4, 3, 1]
+        ranked = strongest_overlap(
+            Path(v["session"]), v["session_sha256"], order, lambda: None
+        )
+        self.assertEqual(ranked["tracks"], [2, 3])
+        self.assertEqual([item["backing"] for item in ranked["ranking"]], [3, 1, 4])
+        self.assertEqual(ranked["ranking"][2]["db_seconds"], 0)
+        self.assertEqual(order, [2, 4, 3, 1])

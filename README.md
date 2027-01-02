@@ -52,7 +52,7 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 | --- | --- | --- |
 | A production folder you’ve moved or backed up | [`verify_delivery`](SETUP.md#verify-an-audio-delivery) | Check the audio, previews, report and input copies against a saved receipt. Find the retained mix even when a revision was rejected. |
 | 2–16 aligned WAV stems | [`mix_stems`](SETUP.md#edit-a-local-stem-mix) | Build a portable, editable LGMS session. Reopen it locally and render a new balance while keeping each earlier version. |
-| A lead and backing in an editable session | [One-submission balance trial](SETUP.md#automatic-balance-from-one-submission) | Produce the baseline, try one measured section edit if justified and compare both versions |
+| A lead and several backing tracks | [One-submission balance trial](SETUP.md#automatic-balance-from-one-submission) | Rank competing tracks, test one edit at a time and compare each revision with the retained mix |
 | A saved LGMS mix | [`enqueue_production` with MixSession.json](SETUP.md#produce-an-editable-stem-session) | Verify the balance before mastering, then deliver the editable session, individual stems, previews and technical report together. |
 | A lead buried by another track | [`stem_balance_review`](SETUP.md#check-a-lead-against-a-backing-track) | Find competing passages and try a small volume dip in each on a copy |
 | A balance change to try | [`enqueue_stem_revision`](SETUP.md#compare-a-stem-revision) | Test new controls against the previous mix, keep a fallback and hear the change blind. |

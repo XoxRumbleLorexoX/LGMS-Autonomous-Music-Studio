@@ -1,4 +1,4 @@
-"""Durable one-shot section automation after an explicitly authorised stem pass."""
+"""Durable bounded section automation after an explicitly authorised stem pass."""
 
 
 def schema(db):
@@ -33,7 +33,19 @@ def status(db, job):
         FROM balance_tasks b LEFT JOIN jobs j ON b.child=j.id WHERE parent=?""",
         (job,),
     ).fetchone()
-    return {"auto_balance": dict(task)} if task else {}
+    if not task:
+        return {}
+    chain = []
+    current = job
+    while current:
+        if current in chain or len(chain) >= 16:
+            raise ValueError("Invalid balance chain")
+        chain.append(current)
+        link = db.execute(
+            "SELECT child FROM balance_tasks WHERE parent=?", (current,)
+        ).fetchone()
+        current = link["child"] if link else None
+    return {"auto_balance": {**dict(task), "chain": chain, "latest_job": chain[-1]}}
 
 
 def control(db, job, action, stopped):
@@ -89,7 +101,11 @@ def advance():
     try:
         spec = production_spec(row)
         pair = spec["auto_balance"]
-        if not spec.get("stem_bundle") or spec["preferences"].get("stem_revision"):
+        origin = spec["preferences"].get("stem_revision")
+        if not spec.get("stem_bundle") or (
+            origin
+            and (not origin.get("automatic") or origin.get("remaining_tracks") != pair)
+        ):
             raise ValueError("Invalid balance request")
         outcome = _stem_revision(
             job,

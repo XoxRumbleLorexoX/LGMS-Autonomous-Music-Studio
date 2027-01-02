@@ -441,12 +441,17 @@ This path produces an LGMS session. Any original GarageBand package remains sepa
 
 > Produce my saved LGMS session. Track 2 carries the lead and track 1 is the backing. Use auto_balance=[2,1] to try one targeted backing edit on a copy. Give me the retained audio and matched previews when ready.
 
-Pass `auto_balance=[2,1]` to `enqueue_production` with a **MixSession.json** source. The first number identifies the lead, the second identifies the backing. The worker needs two distinct one-based indices. Omit the option to keep the normal single production. With the [local worker](#unattended-local-audio-reviews) already watching, one submission authorises the baseline, analysis and at most one section automation revision. The worker uses the saved preferences from submission. Keep the original session and any reference available.
+Pass `auto_balance=[2,1]` to `enqueue_production` with a **MixSession.json** source. For multiple backings, use a list such as `[2,1,3,4]`. The first track is the lead. Every remaining track is a backing you authorise LGMS to adjust. Use distinct one-based numbers. Omit this option for a single production without automatic balancing.
 
-1. Check `review_status(job=JOB_ID)`. A completed baseline can still have `auto_balance.state` set to `pending`. The next worker cycle verifies the baseline and checks the selected pair. In manual `--once` mode each cycle needs a separate invocation.
-2. If the state is `skipped`, read `reason` and use the baseline. A `failed` state requires inspection. A worker interruption during the handoff allows one retry. Temporary folders from interrupted work are preserved.
-3. If the state is `submitted`, follow `auto_balance.child` and `child_state`. Use `review_result` on that child when complete. Check its retained file and revision decision, then audition the matched previews. A technical hold keeps the baseline. No vote or release approval is inferred.
-4. Pause, resume or cancel a pending handoff with `control_review` on the completed baseline. Once submitted, control the child directly. An emergency stop pauses pending handoffs. Resetting the stop leaves them paused until resumed.
+With the [local worker](#unattended-local-audio-reviews) watching, one submission starts the baseline and allows at most one trial per listed backing. LGMS ranks eligible backings by summing the proposed cut in dB times the duration in seconds for each section. Ties follow your list order. This score estimates how much adjustment is proposed. It cannot establish musical quality. See **Backing priority** in the revision report when multiple tracks were assessed.
+
+The worker checks the remaining tracks against the retained balance after each trial. A technical hold restores the prior balance for the next edit. The worker stops after two consecutive holds, when no eligible edits remain or when the list is exhausted. Keep the original session and any reference available. Each revision uses the preferences frozen at submission and needs space for a separate editable delivery.
+
+1. Check `review_status(job=JOB_ID)`. A completed baseline can still have `auto_balance.state` set to `pending`. The next worker cycle checks the tracks. In manual `--once` mode each cycle needs a separate invocation.
+2. Follow `auto_balance.chain` for the ordered job IDs. Check `review_status` on `auto_balance.latest_job` for the current step. The original job’s `child` and `child_state` describe the first revision only.
+3. On a completed job with a skipped handoff, read `reason`. A failed handoff requires inspection. One retry is available if the worker is interrupted during handoff. Temporary folders from interrupted work are preserved.
+4. Once the latest job is complete with no further pending handoff, check `review_result` on that job. Use the retained file and audition the matched previews. A technical hold leaves the attempted edit in the editable folder. For the retained controls, follow `stem_revision.base_job` when `revision_check.keep_parent` is true. No vote or release approval is inferred.
+5. Pause, resume or cancel a pending handoff with `control_review` on the job that owns it. Once submitted, control the new child directly. An emergency stop pauses pending handoffs. Resetting the stop leaves them paused until resumed.
 
 This option works on editable LGMS stem sessions. It cannot identify musical roles or operate GarageBand tracks directly.
 

@@ -746,7 +746,7 @@
     "name": "Render queue",
     "status": "partial",
     "route": "enqueue_review / enqueue_production / render_queue",
-    "scope": "Linux worker with optional automatic section revision, editable stem delivery, sample replay and one bounded restart before rendering or from a verified master, live DAW excluded"
+    "scope": "Linux worker with ranked automatic section revisions, editable stem delivery, sample replay and one bounded restart before rendering or from a verified master, live DAW excluded"
   },
   {
     "group": "Advanced",
