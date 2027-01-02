@@ -44,6 +44,7 @@ class Health(unittest.IsolatedAsyncioTestCase):
             patch.object(studio, "checkout_revision", return_value="b" * 40),
         ):
             report = await studio.studio_health(True, True)
+        self.assertEqual(report["update_check"], {"state": "disabled"})
         self.assertTrue(report["restart_required"])
         self.assertEqual(report["checkout_revision"], "b" * 40)
         self.assertEqual(report["startup_revision"], "a" * 40)

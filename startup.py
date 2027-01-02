@@ -16,11 +16,11 @@ LABEL = "studio.lgms.audio-queue"
 SCRIPT = Path(__file__).resolve()
 
 
-def destination():
+def destination(label=LABEL):
     folder = Path.home() / "Library/LaunchAgents"
     if folder.resolve() != folder:
         raise ValueError("Use a local LaunchAgents directory without symlinks")
-    return folder / (LABEL + ".plist")
+    return folder / (label + ".plist")
 
 
 def plan():
@@ -49,8 +49,8 @@ def plan():
     }
 
 
-def read_config():
-    path = destination()
+def read_config(label=LABEL, script=SCRIPT):
+    path = destination(label)
     if path.is_symlink():
         raise ValueError("Refusing linked login item")
     if not path.exists():
@@ -66,18 +66,21 @@ def read_config():
     config = plistlib.loads(path.read_bytes())
     if (
         not isinstance(config, dict)
-        or config.get("Label") != LABEL
+        or config.get("Label") != label
         or not isinstance(config.get("ProgramArguments"), list)
-        or config["ProgramArguments"][1:] != [str(SCRIPT), "login"]
+        or config["ProgramArguments"][1:] != [str(script), "login"]
     ):
         raise ValueError("Unrecognised login item. Inspect it locally")
     return config
 
 
 def enable():
-    config = plan()
-    path = destination()
-    existing = read_config()
+    return install(plan())
+
+
+def install(config, label=LABEL, script=SCRIPT):
+    path = destination(label)
+    existing = read_config(label, script)
     if existing is not None:
         if existing != config:
             raise ValueError(
@@ -93,13 +96,13 @@ def enable():
     return "configured for next login"
 
 
-def disable():
-    if read_config() is None:
+def disable(label=LABEL, script=SCRIPT):
+    if read_config(label, script) is None:
         return "already disabled"
     backup = Path.home() / "Library/Application Support/LGMS/Disabled"
     backup.mkdir(parents=True, exist_ok=True, mode=0o700)
-    target = backup / f"{LABEL}-{uuid.uuid4().hex}.plist"
-    destination().rename(target)
+    target = backup / f"{label}-{uuid.uuid4().hex}.plist"
+    destination(label).rename(target)
     return f"Disabled for future logins. Previous configuration saved in {target}"
 
 

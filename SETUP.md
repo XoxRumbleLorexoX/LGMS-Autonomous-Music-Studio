@@ -299,6 +299,14 @@ Open the review folder for a new job. Check `selected_file` and `stop_reason` in
 
 For a blind test, ask LGMS to call `mastering_comparison` with the completed job ID and `attempt=1` or `attempt=2`. Open Listen.html locally. Only use `blind_choice` after a listener responds. The tool checks the job and audio hashes before pairing. It declines missing attempts, unchanged sources, unequal frame counts and identical matched audio. Older jobs without per-render evidence can still use `blind_compare` on suitable exports. A preference does not override a technical hold.
 
+## Optional update checks at login
+
+From the permanent installation folder, inspect the job with `.venv/bin/python update_notice.py preview`. To opt in, run `.venv/bin/python update_notice.py enable` as your normal Mac user. This creates a separate user LaunchAgent for the next login and approximately once per day thereafter. It contacts the public GitHub branch over HTTPS without credentials, with a 20-second timeout. It sends no project files. The worker and its emergency stop are independent. This check cannot install software or restart Desktop.
+
+To check immediately after enabling, run `.venv/bin/python update_notice.py login`. Read the local result with `.venv/bin/python update_notice.py status` or ask for `studio_health` and inspect `update_check`. Neither status request contacts GitHub. A `different` commit may mean local development or diverged history. Use the [normal updater](#update-an-existing-installation) to check eligibility. A cached result over 48 hours old reads `stale`. Check connectivity for `unavailable`. If the cache is missing, the status is `pending`.
+
+Use `.venv/bin/python update_notice.py disable` to archive the configuration before moving the checkout. Already scheduled invocations check for the configuration before contacting GitHub. The installer leaves this option off. Actual macOS login scheduling still needs verification.
+
 ## Optional start at login
 
 The local queue can start once when you log into your Mac. This is a development option awaiting a live Mac login test. The installer leaves it off. Only enable it from a trusted, permanent checkout. Future logins run the code in that checkout, including updates. No administrator privileges are needed. This option does not start ChatGPT, open GarageBand or change any tool permissions.

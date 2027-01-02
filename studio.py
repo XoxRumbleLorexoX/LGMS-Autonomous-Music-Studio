@@ -421,6 +421,8 @@ async def studio_health(check_permissions: bool = False, inventory: bool = False
     current = await asyncio.to_thread(checkout_revision)
     result["startup_revision"] = STARTUP_REVISION
     result["checkout_revision"] = current
+    from update_notice import status as update_status
+    result["update_check"] = await asyncio.to_thread(update_status, current)
     result["restart_required"] = (STARTUP_REVISION != current
                                   if STARTUP_REVISION and current else None)
     result["worker"] = await asyncio.to_thread(queue_health)
