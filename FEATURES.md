@@ -89,7 +89,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 83 | Engineering | Masking | partial | compare_versions / diagnose_audio / production_pass same-band vocal overlap remeasured on rendered stems, intelligibility unverified |
 | 84 | Engineering | Reference comparison | tested | compare_versions / production_pass relative band levels and matched retained mix versus local reference on synthetic WAV inputs |
 | 85 | Engineering | Stem separation | partial | separate_components harmonic and percussive only |
-| 86 | Engineering | Noise detection | partial | pitch_trace quiet decile estimate and diagnose_audio sustained 50/60 Hz candidates on synthetic PCM |
+| 86 | Engineering | Noise detection | partial | pitch_trace / diagnose_audio / hum_preview / production_pass quiet decile estimate and stationary 50/60 Hz reduction previews on synthetic PCM, real recordings unverified |
 | 87 | Engineering | True peak | tested | loudness  |
 | 88 | Engineering | Tempo detection | tested | profile  |
 | 89 | Engineering | Key detection | partial | profile key estimate, accuracy unvalidated |

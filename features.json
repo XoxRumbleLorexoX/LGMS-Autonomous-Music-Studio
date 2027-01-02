@@ -598,8 +598,8 @@
     "group": "Engineering",
     "name": "Noise detection",
     "status": "partial",
-    "route": "pitch_trace",
-    "scope": "quiet decile estimate"
+    "route": "pitch_trace / diagnose_audio / hum_preview / production_pass",
+    "scope": "quiet decile estimate and stationary 50/60 Hz reduction previews on synthetic PCM, real recordings unverified"
   },
   {
     "group": "Engineering",

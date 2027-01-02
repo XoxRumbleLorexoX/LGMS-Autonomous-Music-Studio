@@ -403,6 +403,32 @@ def write_report(folder, production, review):
                 lines.append(
                     "<p>Comparison unavailable. " + escape(context["reason"]) + ".</p>"
                 )
+    for role, decision in production.get("hum_previews", {}).items():
+        name = (
+            "Lead"
+            if role == "vocal"
+            else "Backing"
+            if production.get("vocal")
+            else "Mix"
+        )
+        lines.append(f"<h3>Possible mains hum · {name}</h3>")
+        if decision["status"] == "preview":
+            root = folder / ("Hum-" + role)
+            lines.append(
+                "<p>Check whether the tone belongs to the music. This edit stays separate from the mix.</p><p>"
+                + link(root / "A.wav", "Original")
+                + " · "
+                + link(root / "B.wav", "Reduced tone")
+                + " · "
+                + link(root / "Alternative.wav", "Full alternative")
+                + "</p>"
+            )
+            for edit in decision["edits"]:
+                lines.append(
+                    f"<p>Channel {edit['channel']} · {edit['hz']} Hz · at least {edit['minimum_reduction_db']:.2f} dB reduction through {edit['end_frame'] / decision['rate']:.1f} s</p>"
+                )
+        else:
+            lines.append("<p>" + escape(decision["reason"]) + "</p>")
     outcomes = production.get("outcomes")
     if outcomes:
         lines.append(

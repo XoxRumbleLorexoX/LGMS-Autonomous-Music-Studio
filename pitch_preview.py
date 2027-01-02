@@ -203,7 +203,7 @@ def publish_alternative(folder, name, source, rate, out, evidence, checkpoint):
         except ValueError as exc:
             if str(exc) != "No measurable programme loudness":
                 raise
-            evidence.update(edits=[], reason="No measurable vocal loudness")
+            evidence.update(edits=[], reason="No measurable programme loudness")
             return evidence
         if meters[1]["dbtp"] > -1 or abs(meters[0]["lufs"] - meters[1]["lufs"]) > 0.5:
             evidence.update(

@@ -67,7 +67,7 @@ The updater refuses to overwrite ignored files such as local provider configurat
 
 If a check fails after the fast-forward, the new source remains in place. Keep Desktop closed, review the first failure and rerun the updater after correcting it. No automatic reset is performed. For a separate provider rebuild, review the bundled changes and use `source ./mac-env.sh && .venv/bin/python install_upstreams.py --reviewed --rebuild-visualfart --rebuild-yuta`. This runs npm scripts and may install missing providers. Existing approvals are retained.
 
-Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `enqueue_vocal_choice` and `vocal_revision_comparison` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
+Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `hum_preview` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
 
 If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
 
@@ -541,6 +541,18 @@ The same input analysis runs before vocal treatment and mastering in new product
 | Steady tone | A narrow 50 or 60 Hz peak exceeds nearby bins by 20 dB for at least three consecutive seconds. Check whether it belongs to the music. |
 
 These are listening cues. Severity sets the review order and confidence is qualitative. A flagged frequency alone never triggers a notch, polarity flip or repair. A clear report cannot certify a recording as distortion-free or release-ready.
+
+## Audition a possible hum reduction
+
+> Run `hum_preview` on Lead.wav. Keep the original intact and show me the matched listening pair, affected channels and measured reduction.
+
+Use an integer PCM WAV within the [production limits](#one-pass-production-checks). LGMS creates a local verified backup and saves the decision in **Hum.json**. If the status is `unchanged`, check `reason`. With `preview`, open **Hum-source/A.wav** for the original and **B.wav** for the reduced tone, matched within 0.2 LU. **Alternative.wav** is the separate full-length 32-bit integer PCM take. To listen blind, use `blind_compare` with the backed-up source and Alternative.wav.
+
+New `production_pass` and `enqueue_production` jobs try this automatically for steady tones in the displayed diagnosis. Check **Report.html** or `hum_previews`. **Hum-source** covers the mix or backing and **Hum-vocal** covers the lead. The main production does not use either alternative. Older queued jobs and project revision exports skip this step.
+
+LGMS checks 50 and 60 Hz independently per channel. It requires four or more complete seconds and a quiet, isolated component with nearly constant amplitude and phase across all full seconds. It subtracts 80% of the estimated sinusoid with 50 ms tapers, leaving any incomplete final second alone. Every edited second must show at least 9 dB reduction at the target frequency. The alternative must stay within 0.5 LU of the input and at or below −1 dBTP.
+
+A sustained instrument can pass these checks. Listen for lost bass or changes to the voice before using the separate take in another job. Drifting mains frequencies, harmonics, hiss and intermittent buzz are outside this tool's scope.
 
 ## Check what changed
 

@@ -50,6 +50,7 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 | You have | Start with | What LGMS can do |
 | --- | --- | --- |
 | A finished stereo bounce | [`audition`](SETUP.md#export-and-master-a-copy) | Measure loudness and true peak, render a candidate, check for regressions and keep the premaster available. |
+| A steady low buzz | [`hum_preview`](SETUP.md#audition-a-possible-hum-reduction) | Audition a reduction at 50 or 60 Hz on a separate copy and check whether the tone belongs to the music. |
 | An isolated lead, optionally with a guide take | [`vocal_review`](SETUP.md#review-a-vocal-take) | Locate sustained pitch offsets and compare voiced entrances against a guide. Both recordings stay untouched. |
 | Separate vocal phrases and an aligned guide | [`timing_preview`](SETUP.md#audition-a-timing-alternative) | Move early or late phrases on a copy, preserving their samples and the total duration. Requires digital silence around the phrases. |
 | A completed job with a vocal alternative | [`vocal_edit_comparison`](SETUP.md#hear-a-vocal-edit-with-the-backing) | Hear the original and edited lead over the same backing in random order, matched within 0.2 LU. |

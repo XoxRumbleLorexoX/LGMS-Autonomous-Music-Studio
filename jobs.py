@@ -235,7 +235,7 @@ def enqueue_production(
         {
             "paths": paths,
             "whole_mix": "vocal" in paths,
-            "report_version": 9,
+            "report_version": 11,
             "hashes": {k: digest(Path(v)) for k, v in paths.items()},
             "target": float(target),
             "preferences": prefs,
@@ -255,7 +255,7 @@ def _enqueue_vocal_revision(row, alternative, origin):
         del spec[key]["guide"]
     spec["paths"]["vocal"] = str(alternative)
     spec["hashes"]["vocal"] = origin["alternative_sha256"]
-    spec["report_version"] = 10
+    spec["report_version"] = 11
     spec["preferences"]["vocal_revision"] = origin
     for role, path in spec["paths"].items():
         if media(path) != Path(path) or digest(Path(path)) != spec["hashes"][role]:
@@ -691,6 +691,14 @@ def verify_output(row, details=None, *, verified_review=None):
                 raise ValueError("Inconsistent stem safety decision")
             if details is not None:
                 details["outcomes"] = outcomes
+        if spec.get("report_version", 0) >= 11:
+            from hum_preview import candidates, verify_hum
+
+            requested = candidates(production["diagnosis"])
+            decisions = production.get("hum_previews", {})
+            verify_hum(parent, hashes, requested, decisions)
+            if details is not None:
+                details["hum_previews"] = decisions
         if details is not None and "diagnosis" in production:
             details["diagnosis"] = production["diagnosis"]
         expected_input = production["checks"].get("VocalMix.wav", hashes["source"])
@@ -997,6 +1005,7 @@ def child(job, parent):
             include_pitch=spec.get("report_version", 0) >= 7,
             include_timing=spec.get("report_version", 0) >= 8,
             include_context=spec.get("report_version", 0) >= 9,
+            include_hum=spec.get("report_version", 0) >= 11,
             baseline=paths.get("baseline"),
             mixer=spec.get("mixer"),
             arrangement=spec.get("arrangement"),

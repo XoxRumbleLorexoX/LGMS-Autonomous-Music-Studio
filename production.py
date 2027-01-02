@@ -304,6 +304,7 @@ def _produce(
     include_pitch=True,
     include_timing=True,
     include_context=True,
+    include_hum=True,
 ):
     history = []
     hook = checkpoint
@@ -368,6 +369,10 @@ def _produce(
             )
     checkpoint("diagnosis")
     report["diagnosis"] = diagnose(mix, rate, voice if vocal else None)
+    if include_hum and not baseline:
+        from hum_preview import candidates
+
+        report["hum_requested"] = candidates(report["diagnosis"])
     if vocal:
         checkpoint("vocal_pitch")
         report["diagnosis"]["vocal_review"] = analyse_lead(
@@ -543,6 +548,16 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
     checkpoint("playback_profiles")
     report["playback"] = render_checks(folder, final, rate, retained)
     del final
+    if requested := report.get("hum_requested"):
+        from hum_preview import render_hum, verify_hum
+
+        checkpoint("hum_alternatives")
+        verify_inputs(folder / "Inputs", report["input_backups"])
+        report["hum_previews"] = {
+            role: render_hum(folder, role, hz, checkpoint)
+            for role, hz in requested.items()
+        }
+        verify_hum(folder, report["input_backups"], requested, report["hum_previews"])
     if report.get("pitch_requested"):
         checkpoint("pitch_alternative")
         hashes_by_role = report["input_backups"]
@@ -605,6 +620,7 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
         "outcomes": report.get("outcomes"),
         "playback": report["playback"],
         "reference_comparison": report.get("reference_comparison"),
+        "hum_previews": report.get("hum_previews", {}),
         "pitch_preview": report.get("pitch_preview"),
         "timing_preview": report.get("timing_preview"),
         "priorities": report["priorities"],
