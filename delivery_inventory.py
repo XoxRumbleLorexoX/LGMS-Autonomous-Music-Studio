@@ -268,6 +268,23 @@ def inventory(root, report):
             "OriginalComparison/Editable/" + name for name in sorted(dry["tracks"])
         ]
     origin = checkpoint_origin(report.get("preferences", {})) or {}
+    transition = report.get("preferences", {}).get("transition_revision")
+    if transition:
+        decision = report["revision_check"]
+        if (
+            origin["alternative_sha256"] != report["input_backups"]["source"]
+            or origin["parent_sha256"] != files["Revision/Parent.wav"]["sha256"]
+            or decision["keep_parent"] != (retained == "Revision/Parent.wav")
+            or bool(origin.get("parent_bundle")) != ("vocal" in report["input_backups"])
+        ):
+            raise ValueError("Transition revision identity changed")
+        if not origin.get("parent_bundle"):
+            session.update(
+                previous_premaster="Revision/ParentPremaster.wav",
+                trial_premaster=premaster,
+            )
+            if decision["keep_parent"]:
+                premaster = session["previous_premaster"]
     if prior := origin.get("parent_bundle"):
         from stem_session import verify_bundle, verify_revision_controls
 
@@ -278,7 +295,10 @@ def inventory(root, report):
                 _json(root, "Editable/MixSession.json"),
                 origin,
             )
-        elif origin["alternative_sha256"] != report["input_backups"]["vocal"]:
+        elif (
+            not transition
+            and origin["alternative_sha256"] != report["input_backups"]["vocal"]
+        ):
             raise ValueError("Vocal revision input changed")
         held = report["revision_check"]["keep_parent"]
         if held != (retained == "Revision/Parent.wav"):

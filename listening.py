@@ -182,6 +182,7 @@ def _compare(
     arrangement=None,
     vocal_edit=None,
     revision_jobs=None,
+    transition_job=None,
 ):
     sources = [media(first), media(second)]
     if sources[0].samefile(sources[1]):
@@ -214,6 +215,8 @@ def _compare(
             "before": meters,
             "player_sha256": digest(player),
         }
+        if transition_job:
+            evidence["transition_job"] = transition_job
         if revision_jobs:
             evidence["revision_jobs"] = revision_jobs
         if vocal_edit:
@@ -261,6 +264,11 @@ def _summary(row):
             data["arrangement_choice"] = dict(
                 zip(("first", "second"), pair, strict=True)
             ).get(mapping.get(row["choice"]), row["choice"])
+        if "transition_job" in evidence:
+            data["parent_job"] = evidence["transition_job"]
+            data["transition_choice"] = {"first": "original", "second": "adjusted"}.get(
+                mapping.get(row["choice"]), row["choice"]
+            )
         if "revision_jobs" in evidence:
             data["preferred_job"] = evidence["revision_jobs"].get(
                 mapping.get(row["choice"])
@@ -359,7 +367,11 @@ def _record_choice(trial, choice, reason, verified):
             raise ValueError("Choice already recorded or trial changed")
         row = db.execute("SELECT * FROM listening WHERE id=?", (trial,)).fetchone()
         evidence = json.loads(verified)
-        if "vocal_trial" in evidence or "arrangement_trial" in evidence:
+        if (
+            "vocal_trial" in evidence
+            or "arrangement_trial" in evidence
+            or "transition_job" in evidence
+        ):
             db.execute(
                 "INSERT INTO preference_receipts VALUES(?,?)", (trial, _vote_hash(row))
             )
@@ -418,6 +430,101 @@ def enqueue_vocal_choice(trial: str) -> dict:
     if receipt.get("stem_session"):
         origin.update(parent_files(folder(row), receipt))
     return _enqueue_vocal_revision(row, root / "Alternative.wav", origin, dict(vote))
+
+
+def _transition_input(job):
+    with database() as db:
+        row = get(db, job)
+    spec = production_spec(row)
+    if (
+        row["state"] != "complete"
+        or not spec
+        or spec.get("report_version", 0) < 14
+        or spec.get("stem_bundle")
+        or spec["preferences"].get("vocal_revision")
+    ):
+        raise ValueError("Choose a completed WAV production with a transition preview")
+    details = {}
+    verify_output(row, details)
+    return row, spec, details
+
+
+def _transition_pair(row, details):
+    item = details.get("transition_preview") or {}
+    if item.get("status") != "preview" or not details.get("delivery"):
+        raise ValueError("No verified transition preview")
+    root = folder(row)
+    return [root / "Inputs/source.wav", root / "Transition/Alternative.wav"], [
+        item["source_sha256"],
+        item["alternative_sha256"],
+    ]
+
+
+def transition_comparison(job: str) -> dict:
+    """Blindly compare an original WAV mix or backing with its optional automation. On a finished transition revision, compare the previous and proposed full mixes. No inferred vote."""
+    row, _, details = _transition_input(job)
+    if origin := details.get("transition_revision"):
+        guard = details["revision_check"]
+        return _compare(
+            folder(row) / "Revision/Parent.wav",
+            guard["local_mix"],
+            mixer_hashes=[
+                origin["parent_sha256"],
+                guard["comparison"]["candidate_sha256"],
+            ],
+            revision_jobs={"first": origin["parent_job"], "second": job},
+        )
+    sources, hashes = _transition_pair(row, details)
+    return _compare(*sources, mixer_hashes=hashes, transition_job=job)
+
+
+def enqueue_transition_choice(trial: str) -> dict:
+    """Queue a separate guarded mix only for an explicit human preference for the transition edit. Reuse aligned lead and reference inputs. No publication or release approval."""
+    from jobs import _enqueue_transition_revision
+    from revision_guard import parent_files
+
+    with database() as db:
+        vote = db.execute("SELECT * FROM listening WHERE id=?", (trial,)).fetchone()
+        pin = db.execute(
+            "SELECT sha FROM preference_receipts WHERE trial=?", (trial,)
+        ).fetchone()
+    if not vote or vote["choice"] not in ("A", "B"):
+        raise ValueError("Requires an explicit listener choice of A or B")
+    evidence = json.loads(vote["evidence"])
+    if not evidence.get("transition_job") or not pin or pin[0] != _vote_hash(vote):
+        raise ValueError("Missing or changed transition decision")
+    if _summary(vote)["preferred"] != "second":
+        raise ValueError("The listener chose the original balance")
+    row, spec, details = _transition_input(evidence["transition_job"])
+    sources, hashes = _transition_pair(row, details)
+    if (
+        details.get("transition_revision")
+        or evidence["sha"] != hashes
+        or evidence["sources"] != list(map(str, sources))
+    ):
+        raise ValueError("Transition pair differs from the recorded comparison")
+    replay_pair(evidence)
+    root = folder(row)
+    preview = details["transition_preview"]
+    origin = {
+        "parent_job": row["id"],
+        "parent_mix": details["retained"],
+        "parent_sha256": details["playback"]["source_sha256"],
+        "trial": trial,
+        "choice": vote["choice"],
+        "decided": vote["decided"],
+        "decision_sha256": pin[0],
+        "alternative_sha256": hashes[1],
+        "original_sha256": hashes[0],
+        "track": preview["track"],
+        "automation": preview["edits"],
+        "edit": "quieter first passage"
+        if preview["edits"][0].get("kind") == "repeated_passage"
+        else "level step smoothing",
+    }
+    receipt = details["delivery"]
+    origin.update(parent_files(root, receipt, require_session="vocal" in spec["paths"]))
+    return _enqueue_transition_revision(row, spec, sources[1], origin, dict(vote))
 
 
 def stem_revision_comparison(job: str, whole_chain: bool = False) -> dict:

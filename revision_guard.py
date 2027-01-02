@@ -1,4 +1,4 @@
-"""Compare a vocal or stem revision with the retained mix the listener started from."""
+"""Compare a vocal, transition or stem revision with the retained mix the listener started from."""
 
 import shutil
 from pathlib import Path
@@ -36,12 +36,14 @@ def _check(path, expected):
 def checkpoint_origin(prefs):
     """Older vocal jobs copied their comparison audio only after mastering."""
     origin = prefs.get("vocal_revision", {})
-    return prefs.get("stem_revision") or (
-        origin if origin.get("parent_bundle") else None
+    return (
+        prefs.get("transition_revision")
+        or prefs.get("stem_revision")
+        or (origin if origin.get("parent_bundle") else None)
     )
 
 
-def parent_files(root, receipt):
+def parent_files(root, receipt, *, require_session=True):
     from stem_session import pin_bundle
 
     if receipt["retained"] == "OriginalComparison/Dry.wav" and not receipt.get(
@@ -52,8 +54,15 @@ def parent_files(root, receipt):
         "previous_premaster"
     ):
         raise ValueError("Previous balance lacks a verified premaster and controls")
-    session = media(root / receipt["stem_session"])
-    _, bundle = pin_bundle(session, receipt["stem_session_sha256"])
+    controls = {}
+    if require_session:
+        session = media(root / receipt["stem_session"])
+        _, bundle = pin_bundle(session, receipt["stem_session_sha256"])
+        controls = {
+            "parent_session": str(session),
+            "parent_bundle": bundle,
+            "parent_session_sha256": receipt["stem_session_sha256"],
+        }
     history = receipt.get("change_history")
     return {
         **(
@@ -66,9 +75,7 @@ def parent_files(root, receipt):
         ),
         "parent_premaster": str(media(root / receipt["premaster"])),
         "parent_premaster_sha256": receipt["premaster_sha256"],
-        "parent_session": str(session),
-        "parent_bundle": bundle,
-        "parent_session_sha256": receipt["stem_session_sha256"],
+        **controls,
     }
 
 
@@ -109,7 +116,11 @@ def backup_parent(folder, origin):
 
 def _origin(report):
     prefs = report["preferences"]
-    return prefs.get("stem_revision") or prefs["vocal_revision"]
+    return (
+        prefs.get("transition_revision")
+        or prefs.get("stem_revision")
+        or prefs["vocal_revision"]
+    )
 
 
 def _combined(check, local, chain):
@@ -143,7 +154,10 @@ def render_guard(folder, report, checkpoint):
     origin = _origin(report)
     checkpoint("revision_baseline")
     candidate = Path(report["retained"])
-    stem = "stem_revision" in report["preferences"]
+    stem = (
+        "stem_revision" in report["preferences"]
+        or "transition_revision" in report["preferences"]
+    )
     root = folder / "Revision"
     previous = (
         root / "Parent.wav"
@@ -227,10 +241,13 @@ def verify_guard(folder, report):
     root = folder / "Revision"
     previous = root / "Parent.wav"
     local = Path(decision["local_mix"])
-    if "stem_revision" in report["preferences"]:
+    transition = "transition_revision" in report["preferences"]
+    if "stem_revision" in report["preferences"] or (
+        transition and "whole_mix" not in report
+    ):
         expected = report["selected_sha256"]
         if (
-            not report.get("stem_bundle")
+            (not transition and not report.get("stem_bundle"))
             or local.parent != folder / "Review"
             or local.name not in ("Premaster.wav", "Candidate.wav")
         ):

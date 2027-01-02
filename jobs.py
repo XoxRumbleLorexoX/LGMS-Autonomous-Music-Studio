@@ -121,7 +121,7 @@ def folder(row):
     suffix = "-recovered" if row["attempts"] > 1 else ""
     base = (
         media(".")
-        if row["sha"].startswith("pass:stems:")
+        if row["sha"].startswith(("pass:stems:", "pass:transition:"))
         else Path(row["source"]).parent
     )
     return base / (prefix + row["id"] + suffix)
@@ -134,13 +134,20 @@ def production_spec(row):
         stored = db.execute(
             "SELECT spec FROM productions WHERE job=?", (row["id"],)
         ).fetchone()
-    prefix = "pass:stems:" if row["sha"].startswith("pass:stems:") else "pass:"
+    prefix = next(
+        (p for p in ("pass:stems:", "pass:transition:") if row["sha"].startswith(p)),
+        "pass:",
+    )
     if (
         stored is None
         or prefix + hashlib.sha256(stored[0].encode()).hexdigest() != row["sha"]
     ):
         raise ValueError("Missing or changed production instructions")
     spec = json.loads(stored[0])
+    if ("transition_revision" in spec.get("preferences", {})) != (
+        prefix == "pass:transition:"
+    ):
+        raise ValueError("Changed transition job identity")
     if ("stem_bundle" in spec) != (prefix == "pass:stems:"):
         raise ValueError("Changed stem job identity")
     if spec["paths"]["source"] != row["source"] or spec["target"] != row["target"]:
@@ -623,9 +630,41 @@ def _submit_stem(row, spec, session, origin, advice, prefs):
     }
 
 
+def _enqueue_transition_revision(row, spec, alternative, origin, ballot):
+    if (
+        spec.get("stem_bundle")
+        or checkpoint_origin(spec["preferences"])
+        or spec["hashes"]["source"] != origin["original_sha256"]
+    ):
+        raise ValueError("Requires an original WAV production")
+    spec["paths"]["source"] = str(alternative)
+    spec["hashes"]["source"] = origin["alternative_sha256"]
+    spec["preferences"]["transition_revision"] = origin
+    spec["report_version"] = 18
+    spec["delivery_inventory"] = True
+    for role, path in spec["paths"].items():
+        if media(path) != Path(path) or digest(Path(path)) != spec["hashes"][role]:
+            raise ValueError("Transition revision input changed")
+    data = json.dumps(spec, sort_keys=True, allow_nan=False)
+    result = _enqueue(
+        alternative,
+        "pass:transition:" + hashlib.sha256(data.encode()).hexdigest(),
+        row["target"],
+        data,
+        reuse_completed=True,
+        ballot=ballot,
+    )
+    return {**result, "transition_revision": origin, "release_approved": False}
+
+
 def _enqueue_vocal_revision(row, alternative, origin, ballot):
     spec = production_spec(row)
-    if not spec or "guide" not in spec["paths"] or spec.get("report_version", 0) < 9:
+    if (
+        not spec
+        or spec["preferences"].get("transition_revision")
+        or "guide" not in spec["paths"]
+        or spec.get("report_version", 0) < 9
+    ):
         raise ValueError("Requires a guided vocal production")
     for key in ("paths", "hashes"):
         del spec[key]["guide"]
@@ -728,6 +767,14 @@ def _enqueue(
             ).fetchone()
             if not current or dict(current) != ballot:
                 raise ValueError("Listening decision changed during replay")
+        if sha.startswith("pass:transition:"):
+            # Reconnecting after a lost reply must not resurrect a cancelled edit.
+            previous = db.execute(
+                "SELECT id FROM jobs WHERE source=? AND sha=? AND target=?",
+                (str(path), sha, target_lufs),
+            ).fetchone()
+            if previous:
+                return {"job": previous[0], "existing": True}
         existing = db.execute(
             """SELECT id FROM jobs WHERE source=? AND sha=? AND target=?
             AND (state IN ('queued','running','paused','pausing','cancelling') OR (? AND state='complete'))""",
@@ -909,6 +956,24 @@ def stop_reviews() -> dict:
 def check_source(row):
     spec = production_spec(row)
     if spec:
+        if origin := spec.get("preferences", {}).get("transition_revision"):
+            from listening import _vote_hash
+
+            with database() as db:
+                ballot = db.execute(
+                    "SELECT * FROM listening WHERE id=?", (origin["trial"],)
+                ).fetchone()
+                pin = db.execute(
+                    "SELECT sha FROM preference_receipts WHERE trial=?",
+                    (origin["trial"],),
+                ).fetchone()
+            if (
+                not ballot
+                or not pin
+                or pin[0] != origin["decision_sha256"]
+                or _vote_hash(ballot) != pin[0]
+            ):
+                raise ValueError("Transition decision changed since submission")
         if "project_identity" in spec:
             work = Path(row["source"]).parent / "Edit.band"
             if (
@@ -1052,6 +1117,15 @@ def verify_output(row, details=None, *, verified_review=None):
             raise ValueError("Harmony instructions changed")
         if spec.get("harmony") and details is not None:
             details["harmony_preview"] = production["harmony_preview"]
+        transition = spec["preferences"].get("transition_revision")
+        if transition:
+            if (
+                "revision_check" not in production
+                or spec["hashes"]["source"] != transition["alternative_sha256"]
+            ):
+                raise ValueError("Missing transition revision or wrong source")
+            if details is not None:
+                details["transition_revision"] = transition
         stem_revision = spec["preferences"].get("stem_revision")
         if stem_revision and (not spec.get("stem_bundle") or spec.get("whole_mix")):
             raise ValueError("Invalid stem revision job")
@@ -1088,6 +1162,7 @@ def verify_output(row, details=None, *, verified_review=None):
                 details["retained"] = production["retained"]
             if (
                 not stem_revision
+                and not transition
                 and not spec.get("whole_mix")
                 and "vocal" not in spec["hashes"]
                 and (
@@ -1273,7 +1348,7 @@ def verify_output(row, details=None, *, verified_review=None):
         ):
             raise ValueError("Invalid selection")
     status = report["technical_status"]
-    if spec and stem_revision:
+    if spec and (stem_revision or (transition and not spec.get("whole_mix"))):
         from revision_guard import verify_guard
 
         guard = production["revision_check"]
@@ -1281,13 +1356,15 @@ def verify_output(row, details=None, *, verified_review=None):
             guard["local_status"] != status
             or guard["local_mix"] != production["selected"]
         ):
-            raise ValueError("Stem revision master changed")
+            raise ValueError("Revision master changed")
         verify_guard(parent, production)
         status = guard["status"]
         if details is not None:
-            details.update(stem_revision=stem_revision, revision_check=guard)
+            details["revision_check"] = guard
+            if stem_revision:
+                details["stem_revision"] = stem_revision
     if spec and (spec.get("whole_mix") or "whole_mix" in production):
-        guarded = spec.get("report_version", 0) >= 10 and bool(revision)
+        guarded = spec.get("report_version", 0) >= 10 and bool(revision or transition)
         if guarded != ("revision_check" in production):
             raise ValueError("Missing or unexpected revision check")
         local = production

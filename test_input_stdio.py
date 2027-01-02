@@ -37,6 +37,12 @@ class InputTransport(unittest.IsolatedAsyncioTestCase):
             actions = {item.name: item for item in (await client.list_tools()).tools}
             self.assertIn("acceptance_preflight", actions)
             self.assertIn("project_pass_status", actions)
+            self.assertIn("transition_comparison", actions)
+            self.assertIn("enqueue_transition_choice", actions)
+            refused = await client.call_tool(
+                "enqueue_transition_choice", {"trial": "missing"}
+            )
+            self.assertTrue(refused.isError)
             self.assertNotIn("record", actions)
             rejected = await client.call_tool(
                 "acceptance_preflight", {"working": "First.wav", "job": "unknown"}

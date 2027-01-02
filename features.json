@@ -661,8 +661,8 @@
     "group": "Workflow",
     "name": "Compare versions",
     "status": "tested",
-    "route": "compare_versions / blind_compare / enqueue_vocal_choice / vocal_revision_comparison / enqueue_stem_revision / stem_revision_comparison",
-    "scope": "randomised PCM trials, replayed personal choices with decoded audio deduplication, verified comparison excerpts, cumulative stem checks, local replay before voting and rollback with matching stem and vocal premasters plus editable dry fallback tested on synthetic inputs, live listening unverified"
+    "route": "compare_versions / blind_compare / transition_comparison / enqueue_transition_choice / enqueue_vocal_choice / vocal_revision_comparison / enqueue_stem_revision / stem_revision_comparison",
+    "scope": "randomised PCM trials, replayed personal choices with decoded audio deduplication, verified comparison excerpts, cumulative stem checks, local replay before voting and rollback with matching transition, stem and vocal premasters plus editable dry fallback tested on synthetic inputs, live listening unverified"
   },
   {
     "group": "Workflow",

@@ -14,7 +14,11 @@ PRIOR = "Revision/ParentHistory.jsonl"
 
 def origin(report):
     prefs = report.get("preferences", {})
-    return prefs.get("stem_revision") or prefs.get("vocal_revision", {})
+    return (
+        prefs.get("transition_revision")
+        or prefs.get("stem_revision")
+        or prefs.get("vocal_revision", {})
+    )
 
 
 def backup(folder, previous):
@@ -138,7 +142,15 @@ def _entry(report, review, version=2):
             held=guard["keep_parent"],
             reasons=guard["reasons"],
         )
-        if "edits" in parent:
+        if "automation" in parent:
+            entry.update(
+                kind="transition revision",
+                edit=parent["edit"],
+                automation=parent["automation"],
+                trial=parent["trial"],
+                decision_sha256=parent["decision_sha256"],
+            )
+        elif "edits" in parent:
             entry.update(
                 kind="stem revision",
                 edits=parent["edits"],

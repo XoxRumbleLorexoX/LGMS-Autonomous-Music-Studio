@@ -935,6 +935,18 @@ LGMS considers sustained changes of 5–16 dB with similar frequency balance. It
 
 For step edits, the level difference between the adjacent 100 ms windows must shrink by at least 1 dB. The alternative must stay within 0.5 LU of the source and at or below −1 dBTP. Verification replays the edits and checks every output sample. A deliberate drop may lose impact, so compare both before reusing the alternative.
 
+## Keep a preferred transition edit
+
+> Use transition_comparison on my completed WAV job. Give me the blind player without revealing which version changed. If I choose the adjustment, queue a separate revision and keep the previous mix if any technical check fails.
+
+1. Start with a completed `enqueue_production` job with a verified transition preview. Use a regular stereo or mono WAV mix, or a backing WAV with its aligned lead. The first comparison for a separate lead plays the backing alone. Project bounces, editable stem bundles and vocal revisions have their own comparison paths.
+2. Run `transition_comparison` with the original job ID and open the returned **Listen.html** locally. The order is random, even if you already heard the labelled pair. Use `blind_choice` only for a genuine listener response. The optional edit is never inferred from loudness.
+3. When `transition_choice` is `adjusted`, call `enqueue_transition_choice` with that trial ID. An original preference, tie, neither, missing vote or changed decision cannot submit the edit. A repeat request finds the existing job, including after cancellation. A new job reuses the previous target, saved settings, reference and isolated lead when present. Keep the parent delivery and source WAVs available during processing.
+4. Use `review_result` on the new job and read `revision_check`. The proposed full mix must pass its own checks and the comparison against the previous retained mix. A hold returns the previous mix and its premaster. With a separate lead, the previous editable stem session is preserved too. **Report.html** lists each gain change. **ChangeHistory.jsonl** includes the trial ID and decision checksum.
+5. Call `transition_comparison` on the revision job to hear the two full mixes in random order, even if the new one was held. That comparison cannot queue another adjustment. A preference for the isolated backing does not guarantee a better full mix.
+
+This optional workflow leaves the original production intact. The adjustment is printed into a new WAV. It does not change a GarageBand automation lane or publish a release.
+
 ## Map keys and chords over time
 
 > Run `harmonic_map` on Backing.wav with declared_key set to F# minor. Show where the likely key changes, which passages are uncertain and which triads I should check before arranging a harmony.

@@ -34,7 +34,7 @@ from review import audition
 from acceptance import acceptance_preflight, acceptance_status
 from balance_learning import balance_preferences
 from production import diagnose_audio, production_pass, _produce
-from listening import stem_revision_comparison, enqueue_vocal_choice, vocal_revision_comparison, arrangement_preferences, blind_compare, blind_choice, listening_history, playback_feedback, mastering_comparison, mixer_comparison, vocal_comparison, vocal_edit_comparison, vocal_preferences
+from listening import transition_comparison, enqueue_transition_choice, stem_revision_comparison, enqueue_vocal_choice, vocal_revision_comparison, arrangement_preferences, blind_compare, blind_choice, listening_history, playback_feedback, mastering_comparison, mixer_comparison, vocal_comparison, vocal_edit_comparison, vocal_preferences
 from input_copies import restore_inputs
 from project_delivery import restore_delivery_project
 from delivery_inventory import verify_delivery
@@ -120,6 +120,8 @@ mcp.tool()(mixer_comparison)
 mcp.tool()(vocal_comparison)
 mcp.tool()(vocal_edit_comparison)
 mcp.tool()(enqueue_vocal_choice)
+mcp.tool()(transition_comparison)
+mcp.tool()(enqueue_transition_choice)
 mcp.tool()(vocal_revision_comparison)
 mcp.tool()(stem_revision_comparison)
 mcp.tool()(balance_preferences)

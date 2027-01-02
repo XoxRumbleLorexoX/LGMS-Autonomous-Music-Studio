@@ -701,7 +701,11 @@ def finish_delivery(
         report["outcomes"] = mix_review(selected, report["diagnosis"], rate, length)
     report["retained"] = str(retained)
     report["technical_status"] = status
-    if "parent_sha256" in prefs.get("vocal_revision", {}) or prefs.get("stem_revision"):
+    if (
+        "parent_sha256" in prefs.get("vocal_revision", {})
+        or prefs.get("stem_revision")
+        or prefs.get("transition_revision")
+    ):
         report["selected_sha256"] = digest(selected)
         from revision_guard import render_guard
 

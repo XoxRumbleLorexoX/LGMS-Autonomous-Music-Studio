@@ -121,11 +121,20 @@ def write_report(folder, production, review):
         f"<p>Retained for listening &nbsp; {link(retained, retained.name)}</p>",
         "<p>Listen before release. No listener approval or publication is implied.</p>",
     ]
-    if revision := production.get("preferences", {}).get("vocal_revision"):
+    if revision := production.get("preferences", {}).get(
+        "vocal_revision"
+    ) or production.get("preferences", {}).get("transition_revision"):
         lines.append(
             f"<p>Listener-selected {escape(revision['edit'])} alternative · parent job {escape(revision['parent_job'])} · blind trial {escape(revision['trial'])} · choice {escape(revision['choice'])}. The original mix remains available.</p>"
         )
     vocal_policy = production.get("preferences", {}).get("vocal_policy", {})
+    if transition := production.get("preferences", {}).get("transition_revision"):
+        lines.append("<h3>Listener-selected automation</h3><ul>")
+        for edit in transition["automation"]:
+            lines.append(
+                f"<li>{escape(transition['track'])} at {edit['at_s']:.3f} s · maximum cut {edit['maximum_cut_db']:.2f} dB · level difference {edit['before_db']:+.2f} to {edit['after_db']:+.2f} dB</li>"
+            )
+        lines.append("</ul>")
     if vocal_policy.get("requested") == "learn":
         counted = len(vocal_policy["trial_ids"])
         reason = (
@@ -193,7 +202,9 @@ def write_report(folder, production, review):
             else "Revision cleared the technical checks. Listen before deciding."
         )
         stage = (
-            "stem"
+            "transition"
+            if production.get("preferences", {}).get("transition_revision")
+            else "stem"
             if production.get("preferences", {}).get("stem_revision")
             else "vocal"
         )
@@ -208,6 +219,7 @@ def write_report(folder, production, review):
         )
         if (
             production["preferences"].get("stem_revision")
+            or production["preferences"].get("transition_revision")
             or production["preferences"].get("vocal_revision", {})
         ).get("parent_premaster_sha256"):
             lines.append(
@@ -478,6 +490,20 @@ def write_report(folder, production, review):
                 )
                 + "</p>"
             )
+    if transition and transition.get("parent_bundle"):
+        prior = folder / "Revision" / "Editable" / "MixSession.json"
+        proposed = (
+            folder / "OriginalComparison" / "Editable" / "MixSession.json"
+            if production.get("dry_bundle")
+            else folder / "MixSession.json"
+        )
+        lines.append(
+            "<h3>Backing revision sessions</h3><p>"
+            + link(prior, "Previous balance")
+            + " · "
+            + link(proposed, "Proposed balance")
+            + "</p>"
+        )
     if production.get("preferences", {}).get("vocal_revision", {}).get("parent_bundle"):
         prior = folder / "Revision" / "Editable" / "MixSession.json"
         lines.append(
