@@ -17,6 +17,7 @@ from stem_session import _blocks, _load, verify_stem_session
 
 UNIT = 2**23
 BLOCK = 65536
+REFERENCE = "Reference/Session.wav"
 
 
 def _render(src, control, shape):
@@ -44,7 +45,7 @@ def _print_track(dst, shape, samples, gain):
     return pcm_hash.hexdigest()
 
 
-def _readback(path, shape, expected_pcm, total):
+def _readback(path, shape, expected_pcm, total, muted=False):
     rate, frames, channels = shape
     check = hashlib.sha256()
     with wave.open(str(path), "rb") as audio:
@@ -55,6 +56,8 @@ def _readback(path, shape, expected_pcm, total):
             raw = audio.readframes(size)
             if len(raw) != size * channels * 3:
                 raise ValueError("Truncated stem export")
+            if muted and raw.count(b"\x00") != len(raw):
+                raise ValueError("Muted stem is not silent")
             check.update(raw)
             # Sign-extend little-endian 24-bit samples without rounding.
             packed = np.zeros((size * channels, 4), dtype="u1")
@@ -62,8 +65,28 @@ def _readback(path, shape, expected_pcm, total):
             total[start : start + size] += (
                 packed.view("<i4").reshape(size, channels) >> 8
             )
-    if check.hexdigest() != expected_pcm:
+    if expected_pcm is not None and check.hexdigest() != expected_pcm:
         raise ValueError("Stem samples changed during export")
+
+
+def _compare(mix, shape, total, count, pad, replay_error):
+    rate, frames, channels = shape
+    with wave.open(str(mix), "rb") as audio:
+        if audio.getparams()[:4] != (channels, 4, rate, frames):
+            raise ValueError("Unexpected stem reference geometry")
+    _, actual = wavfile.read(mix, mmap=True)
+    if actual.dtype != np.int32:
+        raise ValueError("Expected a 32-bit PCM reference")
+    actual = actual.reshape(frames, channels)
+    residual = 0.0
+    for start in range(0, frames, BLOCK):
+        chunk = slice(start, start + BLOCK)
+        error = total[chunk] / (UNIT * pad) - actual[chunk].astype(np.float64) / 2**31
+        residual = max(residual, float(np.max(np.abs(error))))
+    tolerance = replay_error + count / (2 * UNIT * pad) + 2**-32 + 1e-12
+    if residual > tolerance:
+        raise ValueError("Printed stems do not reproduce the session mix")
+    return residual, tolerance
 
 
 def export_session_stems(session: str, expected_sha256: str = "") -> dict:
@@ -85,7 +108,12 @@ def export_session_stems(session: str, expected_sha256: str = "") -> dict:
     shape = verified["rate"], verified["frames"], verified["channels"]
     rate, frames, channels = shape
     base = media(".")
-    if shutil.disk_usage(base).free < frames * channels * 3 * len(paths) + 2000000:
+    if (
+        shutil.disk_usage(base).free
+        < frames * channels * 3 * len(paths)
+        + Path(verified["mix"]).stat().st_size
+        + 2000000
+    ):
         raise ValueError("Insufficient space for printed stems")
     pairs = list(zip(paths, controls, strict=True))
     # Opposing tracks may cancel in the mix while individually exceeding full scale.
@@ -114,28 +142,24 @@ def export_session_stems(session: str, expected_sha256: str = "") -> dict:
             }
         )
     mix = media(verified["mix"])
-    _, actual = wavfile.read(mix, mmap=True)
-    actual = actual.reshape(frames, channels)
-    residual = 0.0
-    for start in range(0, frames, BLOCK):
-        chunk = slice(start, start + BLOCK)
-        error = total[chunk] / (UNIT * pad) - actual[chunk].astype(np.float64) / 2**31
-        residual = max(residual, float(np.max(np.abs(error))))
-    tolerance = (
-        verified["maximum_sample_error"]
-        + len(paths) / (2 * UNIT * pad)
-        + 2**-32
-        + 1e-12
+    reference = root / REFERENCE
+    reference.parent.mkdir(mode=0o700)
+    with mix.open("rb") as source, reference.open("xb") as dest:
+        shutil.copyfileobj(source, dest)
+    residual, tolerance = _compare(
+        reference, shape, total, len(paths), pad, verified["maximum_sample_error"]
     )
-    if residual > tolerance:
-        raise ValueError("Printed stems do not reproduce the session mix")
+    if digest(reference) != data["mix_sha256"]:
+        raise ValueError("Export reference changed")
     _load(file, sha)
     if digest(mix) != data["mix_sha256"] or any(
         digest(media(root / t["file"])) != t["sha256"] for t in tracks
     ):
         raise ValueError("Audio changed during stem export")
     result = {
-        "format": "LGMS-Printed-1",
+        "format": "LGMS-Printed-2",
+        "reference": REFERENCE,
+        "session_replay_error": verified["maximum_sample_error"],
         "production_sha256": manifest_hash,
         "session_sha256": sha,
         "mix_sha256": data["mix_sha256"],
@@ -157,4 +181,103 @@ def export_session_stems(session: str, expected_sha256: str = "") -> dict:
         "folder": str(root),
         "manifest_sha256": digest(manifest),
         "external_hash_checked": bool(expected_sha256),
+    }
+
+
+def _number(value, limit):
+    if type(value) not in (float, int) or not 0 <= value <= limit:
+        raise ValueError("Invalid stem export measurement")
+    return value
+
+
+def verify_exported_stems(folder: str, expected_sha256: str = "") -> dict:
+    """Check a printed stem folder locally. Pin Stems.json with its saved manifest_sha256. Re-sum version 2 prints against the bundled pre-master mix. Version 1 has file checks only. No writes or release approval."""
+    from delivery_inventory import _file
+
+    root = media(folder)
+    manifest = _file(root, "Stems.json")
+    if manifest.stat().st_size > 65536:
+        raise ValueError("Oversized stem export manifest")
+    raw = manifest.read_bytes()
+    sha = hashlib.sha256(raw).hexdigest()
+    if expected_sha256 and sha != expected_sha256:
+        raise ValueError("Stem manifest checksum mismatch")
+    data = json.loads(raw)
+    version = data["format"]
+    tracks = data["tracks"]
+    shape = data["rate"], data["frames"], data["channels"]
+    rate, frames, channels = shape
+    if (
+        version not in ("LGMS-Printed-1", "LGMS-Printed-2")
+        or data["release_approved"] is not False
+        or data["pcm_bits"] != 24
+        or not isinstance(tracks, list)
+        or not 2 <= len(tracks) <= 16
+        or any(type(v) is not int for v in shape)
+        or not 16000 <= rate <= 192000
+        or channels not in (1, 2)
+        or frames < rate
+        or frames * channels > 32000000
+    ):
+        raise ValueError("Invalid stem export metadata")
+    names = [f"Track-{i:02d}.wav" for i in range(1, len(tracks) + 1)]
+    if {p.name for p in root.iterdir() if p.suffix.lower() == ".wav"} != set(names):
+        raise ValueError("Unexpected or missing stem WAVs")
+    files = {"Stems.json": sha}
+    gain = _number(data["restore_bus_gain_db"], 25)
+    total = np.zeros((frames, channels), dtype=np.int64)
+    for i, (name, track) in enumerate(zip(names, tracks, strict=True), 1):
+        if (
+            track["file"] != name
+            or type(track["track"]) is not int
+            or track["track"] != i
+            or type(track["muted"]) is not bool
+        ):
+            raise ValueError("Unexpected stem track entry")
+        path = _file(root, name)
+        if digest(path) != track["sha256"]:
+            raise ValueError("Stem checksum mismatch: " + name)
+        files[name] = track["sha256"]
+        _readback(path, shape, None, total, track["muted"])
+    replay = version == "LGMS-Printed-2"
+    if not replay and (
+        "reference" in data
+        or "session_replay_error" in data
+        or (root / "Reference").exists()
+    ):
+        raise ValueError("Conflicting stem export versions")
+    residual = tolerance = None
+    if replay:
+        reference = _file(root, REFERENCE)
+        if data["reference"] != REFERENCE or digest(reference) != data["mix_sha256"]:
+            raise ValueError("Stem reference changed")
+        files[REFERENCE] = data["mix_sha256"]
+        residual, tolerance = _compare(
+            reference,
+            shape,
+            total,
+            len(tracks),
+            10 ** (-gain / 20),
+            _number(data["session_replay_error"], 2e-7),
+        )
+        if any(
+            not math.isclose(actual, _number(data[key], 1), abs_tol=1e-12, rel_tol=0)
+            for actual, key in [
+                (residual, "maximum_sample_error"),
+                (tolerance, "tolerance"),
+            ]
+        ):
+            raise ValueError("Stem comparison measurements changed")
+    if any(digest(_file(root, name)) != value for name, value in files.items()):
+        raise ValueError("Stem export changed during verification")
+    return {
+        "manifest_sha256": sha,
+        "external_hash_checked": bool(expected_sha256),
+        "verified_tracks": len(tracks),
+        "sum_checked": replay,
+        "reference": REFERENCE if replay else None,
+        "restore_bus_gain_db": gain,
+        "maximum_sample_error": residual,
+        "tolerance": tolerance,
+        "release_approved": False,
     }

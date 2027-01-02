@@ -10,7 +10,7 @@ import numpy as np
 from scipy.io import wavfile
 
 from bounce import digest
-from stem_export import export_session_stems
+from stem_export import export_session_stems, verify_exported_stems
 from stem_session import mix_stems, verify_stem_session
 
 RATE = 24000
@@ -108,6 +108,7 @@ class Stems(unittest.TestCase):
         )
         result = export_session_stems(mix["session"])
         self.assertGreater(result["restore_bus_gain_db"], 10)
+        self.assertTrue(verify_exported_stems(result["folder"])["sum_checked"])
         audio = [
             wavfile.read(Path(result["folder"]) / t["file"])[1] / 2**31
             for t in result["tracks"]
@@ -119,6 +120,69 @@ class Stems(unittest.TestCase):
             atol=5e-7,
             rtol=0,
         )
+
+    def test_archived_export(self):
+        mix = mix_stems(self.paths, edits=[{"track": 1, "balance": -0.4}])
+        result = export_session_stems(mix["session"])
+        folder = Path(result["folder"]).rename(self.root / "Moved")
+        Path(mix["session"]).parent.rename(self.root / "Offline")
+        before = {p: digest(p) for p in folder.rglob("*") if p.is_file()}
+        check = verify_exported_stems("Moved", result["manifest_sha256"])
+        self.assertEqual(check["verified_tracks"], 3)
+        self.assertTrue(check["external_hash_checked"])
+        self.assertTrue(check["sum_checked"])
+        self.assertEqual(check["maximum_sample_error"], result["maximum_sample_error"])
+        self.assertEqual(
+            before, {p: digest(p) for p in folder.rglob("*") if p.is_file()}
+        )
+        manifest = folder / "Stems.json"
+        data = json.loads(manifest.read_bytes())
+        data["maximum_sample_error"] = 0.1
+        manifest.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "manifest checksum"):
+            verify_exported_stems("Moved", result["manifest_sha256"])
+        with self.assertRaisesRegex(ValueError, "measurements"):
+            verify_exported_stems("Moved")
+        data["maximum_sample_error"] = result["maximum_sample_error"]
+        data["format"] = "LGMS-Printed-1"
+        for key in ("reference", "session_replay_error"):
+            del data[key]
+        manifest.write_text(json.dumps(data))
+        (folder / "Reference").rename(self.root / "LegacyNoReference")
+        legacy = verify_exported_stems("Moved", digest(manifest))
+        self.assertFalse(legacy["sum_checked"])
+        self.assertIsNone(legacy["maximum_sample_error"])
+        self.assertEqual(legacy["verified_tracks"], 3)
+
+    def test_export_reference_and_tracks(self):
+        mix = mix_stems(self.paths)
+        result = export_session_stems(mix["session"])
+        folder = Path(result["folder"])
+        manifest = folder / "Stems.json"
+        track = folder / "Track-01.wav"
+        reference = folder / result["reference"]
+        saved = reference.rename(self.root / "Saved.wav")
+        reference.symlink_to(saved)
+        with self.assertRaisesRegex(ValueError, "linked"):
+            verify_exported_stems(str(folder))
+        saved.replace(reference)
+        with reference.open("r+b") as out:
+            out.seek(-4, 2)
+            out.write(b"\x00\x00\x00\x70")
+        with self.assertRaisesRegex(ValueError, "reference changed"):
+            verify_exported_stems(str(folder))
+        data = json.loads(manifest.read_text())
+        data["mix_sha256"] = digest(reference)
+        manifest.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "do not reproduce"):
+            verify_exported_stems(str(folder))
+        with track.open("ab") as out:
+            out.write(b"changed")
+        with self.assertRaisesRegex(ValueError, "Stem checksum"):
+            verify_exported_stems(str(folder))
+        (folder / "OldMix.wav").touch()
+        with self.assertRaisesRegex(ValueError, "Unexpected or missing"):
+            verify_exported_stems(str(folder))
 
     def test_print_guards(self):
         import stem_export
@@ -319,6 +383,13 @@ class Transport(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(data["pcm_bits"], 24)
             self.assertTrue(data["tracks"][1]["muted"])
             self.assertFalse(data["release_approved"])
+            checked = await client.call_tool(
+                "verify_exported_stems",
+                {"folder": data["folder"], "expected_sha256": data["manifest_sha256"]},
+            )
+            self.assertFalse(checked.isError, checked.content)
+            proof = checked.structuredContent or json.loads(checked.content[0].text)
+            self.assertTrue(proof["external_hash_checked"] and proof["sum_checked"])
             verified = await client.call_tool(
                 "verify_stem_session",
                 {

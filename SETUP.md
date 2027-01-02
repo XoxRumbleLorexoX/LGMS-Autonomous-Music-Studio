@@ -67,7 +67,7 @@ The updater refuses to overwrite ignored files such as local provider configurat
 
 If a check fails after the fast-forward, the new source remains in place. Keep Desktop closed, review the first failure and rerun the updater after correcting it. No automatic reset is performed. For a separate provider rebuild, review the bundled changes and use `source ./mac-env.sh && .venv/bin/python install_upstreams.py --reviewed --rebuild-visualfart --rebuild-yuta`. This runs npm scripts and may install missing providers. Existing approvals are retained.
 
-Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `export_session_stems`, `mix_stems` and `verify_stem_session` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
+Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `verify_exported_stems`, `export_session_stems`, `mix_stems` and `verify_stem_session` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
 
 If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
 
@@ -593,13 +593,23 @@ Keep the entire folder together. Call `verify_stem_session` with the session pat
 
 Pass the production folder as `session` and its saved `manifest_sha256` as `expected_sha256`. LGMS verifies the delivery and selects the retained session, including the earlier balance after a rejected edit. For a standalone session or a specific alternative, pass its **MixSession.json** path and `session_sha256` instead. A stereo-only delivery has no editable tracks to print.
 
-The tool creates a separate **LGMS-Stems-** folder under the audio root. Each numbered WAV starts at frame zero and includes the session gain, balance, automation and common trim. A muted track prints silence. Keep the original editable session for later changes. Allow about 17.3 MB per minute per stereo track at 48 kHz.
+The tool creates a separate **LGMS-Stems-** folder under the audio root. Each numbered WAV starts at frame zero and includes the session gain, balance, automation and common trim. A muted track prints silence. Keep the original editable session for later changes. Allow about 17.3 MB per minute per stereo track at 48 kHz, plus 23 MB per minute for the 32-bit stereo reference.
 
-1. Import every track at the same start time and sample rate. Leave channel levels at unity and disable normalisation, pan compensation, effects and time stretching.
+1. Import only the numbered **Track-** WAVs at the same start time and sample rate. Keep **Reference/Session.wav** out of the group to avoid doubling the mix. Leave channel levels at unity and disable normalisation, pan compensation, effects and time stretching.
 2. Route the tracks to a single group. If individual peaks needed extra headroom, apply `restore_bus_gain_db` once on the group. Use a floating-point mix bus.
 3. Compare with the saved session mix before mastering. The check covers the saved mixer controls. Master limiting and other later processing are separate.
 
 **Stems.json** records the file hashes, muted tracks, gain correction, maximum absolute sample difference and tolerance in full-scale units. LGMS reads back every printed track and compares the sum with the session mix, allowing for rounding and measured session replay error. A folder without the final manifest is incomplete. Keep the returned manifest hash separately. This check does not test playback in another DAW or approve a release.
+
+## Verify an archived stem export
+
+> Use verify_exported_stems on my archived LGMS-Stems folder. Compare the manifest with the hash I kept separately. Tell me whether the tracks still sum to the session mix and report the maximum sample error.
+
+Keep the complete folder under your configured audio root. Pass its path as `folder` and the **Stems.json** hash returned by `export_session_stems` as `expected_sha256`. This is a different hash from the one used to verify the production folder. Without a saved hash, `external_hash_checked` is false and the check establishes internal consistency only.
+
+- **New exports** include **Reference/Session.wav**, the session mix before mastering. LGMS verifies the numbered files, their alignment and muted tracks, restores the group gain in memory and compares the sum with this reference. Look for `sum_checked` set to true.
+- **Older exports** lack the reference. LGMS checks file integrity and audio layout. It returns `sum_checked` set to false and no measured error.
+- Keep unrelated WAVs outside the export folder. Missing, linked, changed or additional track files fail verification. The check leaves the folder unchanged.
 
 ## Stem delivery and dynamic EQ
 
