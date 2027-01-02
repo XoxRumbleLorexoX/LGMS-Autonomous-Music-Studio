@@ -347,7 +347,7 @@
     "name": "Variation generation",
     "status": "partial",
     "route": "arrange_notes / region_arrangement / arrangement_preferences",
-    "scope": "seeded timing and velocity, sparse and driving variants, synthetic guide comparisons"
+    "scope": "seeded timing and velocity, sparse, driving and swing variants, separate synthetic guide comparisons"
   },
   {
     "group": "Sound",
@@ -410,7 +410,7 @@
     "name": "Drum pattern",
     "status": "partial",
     "route": "generate_midi / region_arrangement / arrangement_copy",
-    "scope": "two 4/4 patterns, offline drum slot readback only"
+    "scope": "three 4/4 patterns including triplet swing and four-bar fills, offline drum slot readback only"
   },
   {
     "group": "Sound",

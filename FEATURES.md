@@ -53,7 +53,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 47 | Arrangement | Key | tested | arrange_score MIDI key signature only, live LCD untested |
 | 48 | Arrangement | Time signature | tested | arrange_score MIDI meter only, live LCD untested |
 | 49 | Arrangement | Section planning | tested | plan_sections / transition_map timed markers, section clips, grid and off-grid waveform repeats and level, balance and gap cues tested on synthetic WAVs |
-| 50 | Arrangement | Variation generation | partial | arrange_notes / region_arrangement / arrangement_preferences seeded timing and velocity, sparse and driving variants, synthetic guide comparisons |
+| 50 | Arrangement | Variation generation | partial | arrange_notes / region_arrangement / arrangement_preferences seeded timing and velocity, sparse, driving and swing variants, separate synthetic guide comparisons |
 | 51 | Sound | List instruments | Mac untested | yuta:list_sounds  |
 | 52 | Sound | Set instrument | Mac untested | yuta:set_sound  |
 | 53 | Sound | Search loops | Mac untested | yuta:search_loops  |
@@ -62,7 +62,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 56 | Sound | AudioUnit discovery | partial | sound_inventory component files, fixture only |
 | 57 | Sound | Preset discovery | partial | sound_inventory aupreset filenames, fixture only |
 | 58 | Sound | Sound library | Mac untested | yuta:list_sounds  |
-| 59 | Sound | Drum pattern | partial | generate_midi / region_arrangement / arrangement_copy two 4/4 patterns, offline drum slot readback only |
+| 59 | Sound | Drum pattern | partial | generate_midi / region_arrangement / arrangement_copy three 4/4 patterns including triplet swing and four-bar fills, offline drum slot readback only |
 | 60 | Sound | Layer instruments | tested | arrange_score multitrack MIDI |
 | 61 | Mix | Volume | Mac untested | visualfart:gb_set_track_volume also yuta:set_mix with simulated slider readback tested |
 | 62 | Mix | Pan | Mac untested | visualfart:gb_set_track_pan also yuta:set_mix with simulated slider readback tested |

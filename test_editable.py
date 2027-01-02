@@ -94,6 +94,22 @@ class Editable(unittest.TestCase):
         (self.source / DATA).write_bytes(prepared())
         (self.source / "Other").write_bytes(b"unrelated media")
 
+    def test_swing_slots(self):
+        before = fingerprint(self.source)
+        args = (str(self.source), 1, ["Bass", "Pluck", "Drums"], "swing")
+        preflight = studio.arrangement_preflight(*args)
+        result = arrangement_copy(*args)
+        self.assertEqual(result["slots"], preflight["slots"])
+        self.assertEqual(result["feel"], "swing")
+        work = result["working"]
+        bass = _read_saved(work, False, 2)["notes"]
+        self.assertEqual([n["tick"] for n in bass], [0, 1600, 1920])
+        kit = _read_saved(work, False, 4)["notes"]
+        self.assertEqual([n["tick"] for n in kit if n["pitch"] == 42][:2], [0, 640])
+        self.assertTrue(studio.verify_arrangement_copy(work)["reproduced_from_backup"])
+        self.assertEqual(fingerprint(self.source), before)
+        self.assertEqual(fingerprint(Path(result["backup"])), before)
+
     def test_all(self):
         before = fingerprint(self.source)
         result = arrangement_copy(

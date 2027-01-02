@@ -89,9 +89,71 @@ def harmony(data):
     return chart
 
 
+FEELS = ("sparse", "driving", "swing")
+ARRANGEMENT_MODES = (*FEELS, "compare", "learn", "compare_swing", "learn_swing")
+
+
+def _swing_parts(chart):
+    """Two-to-one eighths on a 480 tick grid. Every pickup belongs to its current chord."""
+    bass, pluck, kit = [], [], []
+    previous = None
+    for index, chord in enumerate(chart):
+        if not chord["chord"]:
+            previous = None
+            continue
+        bar, beat = divmod(index, 4)
+        end_phrase = bar % 4 == 3 and beat == 3
+        changed = not index or chord["chord"] != chart[index - 1]["chord"]
+        following = chart[index + 1] if index + 1 < len(chart) else None
+        velocity = min(108, max(38, chord["velocity"]))
+
+        def add(track, tick, length, pitch, weight, index=index, velocity=velocity):
+            track.append(dict(start=index + tick / 480, duration=length / 480,
+                              pitch=pitch, velocity=round(velocity * weight)))
+
+        if chord["lowest"] >= 48:
+            anchor = 36 + chord["lowest"] % 12
+            if changed or beat in (0, 2):
+                add(bass, 0, 270, anchor, 0.87 if beat == 0 else 0.76)
+            if (following and following["chord"] and following["lowest"] >= 48
+                    and following["chord"] != chord["chord"]):
+                destination = 36 + following["lowest"] % 12
+                choices = [p for p in range(33, 48) if p % 12 in chord["classes"]
+                           and p not in (anchor, destination) and abs(p - anchor) <= 7]
+                if choices:
+                    pickup = min(choices, key=lambda p: (abs(p - destination), abs(p - anchor)))
+                    if abs(pickup - destination) <= 5:
+                        add(bass, 320, 120, pickup, 0.61)
+
+        if beat in (1, 3) or (beat == 2 and bar % 2):
+            # Keep each response close to the last, with a small four-bar contour.
+            target = (72, 76, 74, 69)[bar % 4] + (2 if beat == 1 else -2)
+            options = [p for p in range(64, 82) if p % 12 in chord["classes"]]
+            def cost(p):
+                step = abs(p - previous) if previous is not None else 0
+                return (max(0, step - 5), abs(p - target) + 3 * (p == previous), step)
+            previous = min(options, key=cost)
+            add(pluck, 320, 120, previous, 0.47 if beat == 2 else 0.6)
+
+        if beat in (0, 2):
+            add(kit, 0, 60, 36, 1.0 if beat == 0 else 0.77)
+        else:
+            add(kit, 0, 60, 38, 0.82 if beat == 3 else 0.73)
+        add(kit, 0, 60, 42, 0.52 if beat % 2 == 0 else 0.41)
+        if end_phrase:
+            add(kit, 160, 60, 38, 0.34)
+            add(kit, 320, 60, 38, 0.63)
+        elif beat == 1 and bar % 2:
+            add(kit, 320, 60, 36, 0.58)
+        add(kit, 320, 60, 42, 0.30 if beat % 2 == 0 else 0.36)
+    return {k: v for k, v in (("Bass", bass), ("Pluck", pluck), ("Drums", kit)) if v}
+
+
 def parts_for(chart, feel):
-    if feel not in ("sparse", "driving"):
-        raise ValueError("Choose sparse or driving")
+    if feel == "swing":
+        return _swing_parts(chart)
+    if feel not in FEELS:
+        raise ValueError("Choose sparse, driving or swing")
     driving = feel == "driving"
     bass, pluck, kit = [], [], []
     previous = 72
@@ -228,7 +290,7 @@ def check_layers(path, layers, programs):
 async def region_arrangement(
     working: str, region: int, key: str, feel: str = "sparse", preview: bool = True
 ) -> dict:
-    """Build separate accompaniment MIDI for a saved 4/4 constant-tempo block-chord region on Edit.band. Region is 1-based. Key sets MIDI metadata. Use sparse or driving. Compare creates both for a personal blind trial. Learn uses prior same-style comparisons or sparse by default. Preview makes a blind synthetic guide comparison, never a real GarageBand bounce. No import."""
+    """Build separate accompaniment MIDI for a saved 4/4 constant-tempo block-chord region on Edit.band. Region is 1-based. Key sets MIDI metadata. Use sparse, driving or swing. Compare or compare_swing pairs sparse with driving or swing. Learn or learn_swing uses the matching personal comparisons or sparse by default. Preview makes a blind synthetic guide comparison, never a real GarageBand bounce. No import."""
     if region < 1 or not key.strip():
         raise ValueError("Supply a saved region number and key signature")
     work = local(working)
@@ -236,20 +298,20 @@ async def region_arrangement(
     before = await asyncio.to_thread(fingerprint, work)
     data = await asyncio.to_thread(_read_saved, str(work), False, region)
     chart = harmony(data)
-    if feel not in ("sparse", "driving", "compare", "learn") or (
-        feel == "compare" and not preview
-    ):
-        raise ValueError("Use sparse, driving, learn or compare with preview enabled")
+    compare = feel in ("compare", "compare_swing")
+    alternative = "swing" if feel in ("compare_swing", "learn_swing") else "driving"
+    if feel not in ARRANGEMENT_MODES or (compare and not preview):
+        raise ValueError("Choose a supported feel and enable previews for comparisons")
     style = studio_preferences().get("style", "").strip().casefold()
     preference = (
-        await asyncio.to_thread(arrangement_preferences, style)
-        if feel == "learn"
+        await asyncio.to_thread(arrangement_preferences, style, alternative)
+        if feel in ("learn", "learn_swing")
         else None
     )
     selected = (
         (preference["recommendation"] or "sparse")
         if preference
-        else ("sparse" if feel == "compare" else feel)
+        else ("sparse" if compare else feel)
     )
     root = Path(tempfile.mkdtemp(prefix="Arrangement-", dir=work.parent))
     midi, layers, score, sha = await backing(root, chart, selected, key, data)
@@ -272,19 +334,19 @@ async def region_arrangement(
         await asyncio.to_thread(sketches, root, data, layers)
         pair = ["guide", selected]
         sources = [root / "Guide.wav", root / "WithParts.wav"]
-        if feel == "compare":
-            other = root / "Driving"
+        if compare:
+            other = root / alternative.capitalize()
             other.mkdir(mode=0o700)
-            alt, extra, _, other_sha = await backing(other, chart, "driving", key, data)
+            alt, extra, _, other_sha = await backing(other, chart, alternative, key, data)
             exports[str(alt)] = other_sha
             await asyncio.to_thread(sketches, other, data, extra)
             evidence["alternative"] = {
-                "feel": "driving",
+                "feel": alternative,
                 "output": str(alt),
                 "layers": extra,
                 "midi_sha256": other_sha,
             }
-            pair = ["sparse", "driving"]
+            pair = ["sparse", alternative]
             sources = [root / "WithParts.wav", other / "WithParts.wav"]
         context = {
             "pair": pair,

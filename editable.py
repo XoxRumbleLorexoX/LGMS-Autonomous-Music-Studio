@@ -9,7 +9,7 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-from accompaniment import harmony, parts_for
+from accompaniment import FEELS, harmony, parts_for
 from bounce import digest
 from inspection import _read_saved, stage_reader
 from jobs import enqueue_revision, queue_health
@@ -54,7 +54,7 @@ def _render(work, region, parts):
 def arrangement_copy(
     project: str, region: int, parts: list[str], feel: str = "sparse"
 ) -> dict:
-    """Experimental offline edit for a saved, closed disposable 4/4 project. Writes ONLY a fresh Edit.band. Supply 1-based chord region and prepared named slots Bass, Pluck or Drums. No live GarageBand validation."""
+    """Experimental offline edit for a saved, closed disposable 4/4 project. Writes ONLY a fresh Edit.band. Supply 1-based chord region and prepared named slots Bass, Pluck or Drums. Use sparse, driving or swing. No live GarageBand validation."""
     with writer_lock():
         return _build(project, region, parts, feel)
 
@@ -65,10 +65,10 @@ def _validate(region, parts, feel):
         or not parts
         or len(set(parts)) != len(parts)
         or set(parts) - {"Bass", "Drums", "Pluck"}
-        or feel not in ("sparse", "driving")
+        or feel not in FEELS
     ):
         raise ValueError(
-            "Choose a chord region, distinct Bass, Pluck or Drums slots and sparse or driving feel"
+            "Choose a chord region, distinct Bass, Pluck or Drums slots and sparse, driving or swing feel"
         )
 
 
@@ -96,7 +96,7 @@ def _plan(work, region, parts, feel):
 def arrangement_preflight(
     project: str, region: int, parts: list[str], feel: str = "sparse"
 ) -> dict:
-    """Check a saved disposable .band for prepared LGMS slots. Try the writer in temporary storage. No package edits, snapshots or GarageBand calls."""
+    """Check a saved disposable .band for prepared LGMS slots. Try sparse, driving or swing in temporary storage. No package edits, snapshots or GarageBand calls."""
     _validate(region, parts, feel)
     work = local(project)
     before = fingerprint(work)

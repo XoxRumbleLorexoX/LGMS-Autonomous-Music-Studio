@@ -19,7 +19,7 @@ from harmonic_map import harmonic_map
 from structure import transition_map
 from transition_preview import transition_preview
 from editable import arrangement_copy, arrangement_pass, arrangement_preflight, verify_arrangement_copy
-from accompaniment import project_sketch, region_arrangement
+from accompaniment import ARRANGEMENT_MODES, project_sketch, region_arrangement
 
 import asyncio
 import time
@@ -347,7 +347,7 @@ async def project_arrangement_pass(project: str, region: int, parts: list[str], 
                                    target_lufs: float | None = None, request_id: str = "", learn_mastering: bool = False) -> dict:
     """Experimental Mac test on a closed disposable 4/4 .band with prepared LGMS slots.
     Create two protected copies, export baseline, save and reopen the arranged copy, export
-    and queue a production comparison. Leaves arranged copy open. No publication.
+    and queue a production comparison. Choose sparse, driving or swing. Leaves arranged copy open. No publication.
     Set learn_mastering to freeze personal dynamics preferences before opening any copy.
     Supply a unique request_id before starting. Exact retries return status only.
     """
@@ -437,7 +437,8 @@ async def project_production_pass(project: str, reference: str = "", target_lufs
     """Back up and audition a closed .band, then run playback and reference checks on its export.
     Opens only the duplicate. For confirmed fixed-tempo 4/4 projects set arrangement_key
     (e.g. C major) to add a separate MIDI sketch. chord_region is one-based or zero for
-    automatic selection. Use sparse, driving, compare or learn. Never imports or publishes.
+    automatic selection. Use sparse, driving, swing, compare, compare_swing, learn or learn_swing.
+    Never imports or publishes.
     Set learn_mastering to freeze personal dynamics preferences before opening the duplicate.
     Supply a unique request_id for status-only retries.
     """
@@ -448,7 +449,7 @@ async def project_production_pass(project: str, reference: str = "", target_lufs
 
 
 async def _project_production(project, reference, target_lufs, arrangement_key, chord_region, feel, receipt, learn_mastering):
-    if (chord_region < 0 or feel not in ("sparse","driving","compare","learn")
+    if (chord_region < 0 or feel not in ARRANGEMENT_MODES
             or ((chord_region or feel!="sparse") and not arrangement_key.strip())):
         raise ValueError("Choose an arrangement key, valid feel and nonnegative region")
     if reference and not media(reference).is_file():

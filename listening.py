@@ -733,10 +733,10 @@ def vocal_comparison(job: str) -> dict:
     )
 
 
-def _pattern(rows, style, *, arrangement=False, processor="broadband", verify=False, mastering=False):
+def _pattern(rows, style, *, arrangement=False, processor="broadband", verify=False, mastering=False, alternative="driving"):
     seen = set()
     audio = set()
-    options = ("sparse", "driving") if arrangement else ("dry", "adaptive")
+    options = ("sparse", alternative) if arrangement else ("dry", "adaptive")
     if mastering:
         options = ("premaster", "render")
     counts = dict.fromkeys((*options, "tie", "neither"), 0)
@@ -821,7 +821,7 @@ _PERSONAL_ROWS = """SELECT l.*,p.sha AS receipt FROM listening l
     LEFT JOIN preference_receipts p ON p.trial=l.id"""
 
 
-def _personal(style, *, arrangement=False, processor="selective", mastering=False):
+def _personal(style, *, arrangement=False, processor="selective", mastering=False, alternative="driving"):
     if style is None:
         style = studio_preferences().get("style", "")
     marker = '"arrangement_trial"' if arrangement else '"vocal_trial"'
@@ -840,6 +840,7 @@ def _personal(style, *, arrangement=False, processor="selective", mastering=Fals
         rows,
         style.strip().casefold(),
         arrangement=arrangement,
+        alternative=alternative,
         mastering=mastering,
         processor=processor,
         verify=True,
@@ -870,9 +871,13 @@ def freeze_mastering(prefs):
     return {**prefs, "mastering_policy": policy}
 
 
-def arrangement_preferences(style: str | None = None) -> dict:
-    """Replay up to 12 distinct personal sparse versus driving comparisons. Verify guide audio and saved MIDI before counting."""
-    return _personal(style, arrangement=True)
+def arrangement_preferences(style: str | None = None, alternative: str = "driving") -> dict:
+    """Replay up to 12 personal sparse versus driving or sparse versus swing comparisons.
+    Verify guide audio and saved MIDI before counting. Each pairing is counted separately.
+    """
+    if alternative not in ("driving", "swing"):
+        raise ValueError("Choose driving or swing as the alternative to sparse")
+    return _personal(style, arrangement=True, alternative=alternative)
 
 
 def freeze_policy(prefs, override):
