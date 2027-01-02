@@ -162,6 +162,8 @@ class RoundTrip(unittest.IsolatedAsyncioTestCase):
     async def test_direct_sketch_and_backups(self):
         from test_accompaniment import chords
 
+        self.addAsyncCleanup(studio.shutdown)
+
         path = self.src / "Alternatives/000/ProjectData"
         path.parent.mkdir(parents=True)
         path.write_bytes(chords())
