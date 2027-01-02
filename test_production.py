@@ -16,8 +16,8 @@ class Production(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
-        env = patch.dict(os.environ, HOME=temp.name, LGMS_AUDIO_ROOT=temp.name)
+        self.root = Path(temp.name).resolve()
+        env = patch.dict(os.environ, HOME=str(self.root), LGMS_AUDIO_ROOT=str(self.root))
         env.start()
         self.addCleanup(env.stop)
         self.rate = 24000

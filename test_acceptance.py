@@ -13,8 +13,8 @@ class Ledger(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        env = patch.dict(os.environ, HOME=tmp.name, LGMS_AUDIO_ROOT=tmp.name)
+        self.root = Path(tmp.name).resolve()
+        env = patch.dict(os.environ, HOME=str(self.root), LGMS_AUDIO_ROOT=str(self.root))
         env.start()
         self.addCleanup(env.stop)
 

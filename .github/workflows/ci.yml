@@ -22,6 +22,20 @@ jobs:
           node-version: '22'
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
         if: runner.os == 'Linux'
+      - name: Install missing macOS media tools
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            brew install ffmpeg
+          fi
+          echo "TMPDIR=$(cd "$RUNNER_TEMP" && pwd -P)" >> "$GITHUB_ENV"
+      - name: Verify media tools before test discovery
+        run: |
+          ffmpeg -version
+          ffprobe -version
       - run: python -m pip install -r requirements.txt
       - run: |
           for file in install-macos.sh check-mac.sh mac-env.sh update-macos.sh; do bash -n "$file"; done

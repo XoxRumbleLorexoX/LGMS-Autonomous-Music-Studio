@@ -4,6 +4,7 @@ import os
 import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import jobs
@@ -14,8 +15,9 @@ class Health(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        home = str(Path(tmp.name).resolve())
         self.enterContext(
-            patch.dict(os.environ, HOME=tmp.name, LGMS_AUDIO_ROOT=tmp.name)
+            patch.dict(os.environ, HOME=home, LGMS_AUDIO_ROOT=home)
         )
 
     async def test_combined(self):
