@@ -67,7 +67,7 @@ The updater refuses to overwrite ignored files such as local provider configurat
 
 If a check fails after the fast-forward, the new source remains in place. Keep Desktop closed, review the first failure and rerun the updater after correcting it. No automatic reset is performed. For a separate provider rebuild, review the bundled changes and use `source ./mac-env.sh && .venv/bin/python install_upstreams.py --reviewed --rebuild-visualfart --rebuild-yuta`. This runs npm scripts and may install missing providers. Existing approvals are retained.
 
-Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `verify_exported_stems`, `export_session_stems`, `mix_stems` and `verify_stem_session` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
+Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `production_history`, `verify_exported_stems`, `export_session_stems`, `mix_stems` and `verify_stem_session` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
 
 If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
 
@@ -927,9 +927,22 @@ For each displayed finding, `outcomes.windows` remeasures the original strongest
 - Lower near-limit sample counts can result from gain reduction alone. They cannot establish that previous clipping was repaired. The 50 or 60 Hz reading still requires listening to determine whether the tone belongs.
 - A separate scan of the processed stems checks quarter-second windows across the recording, including windows absent from the input findings. It skips final fragments shorter than 125 ms. A loss of over 6 dB in a stem channel originally above −55 dBFS after accounting for shared gain, or more than 1 dB of additional cancellation or mono loss taking total loss beyond 6 dB, holds the mix for review. The report shows up to 60 warnings. On the first vocal pass, **OriginalComparison/Dry.wav** is retained. A later vocal revision with a hold retains **Revision/Parent.wav**. The processed files remain available for investigation.
 
+## Review production decisions
+
+> Run production_history for my latest completed mix. Explain each attempted edit, which version was kept and why. Show the first flagged times, measured preview levels and whether two consecutive revisions were held.
+
+Use the final completed job ID as `job`. For an automatic balance chain, check `review_status.auto_balance.latest_job` and confirm the job has finished. For a moved delivery pass `folder` and either the original completed job ID or the saved **Production.json** hash as `expected_sha256`. Without either, only internal consistency can be checked.
+
+The tool verifies the current delivery, checks the links between recorded revisions and confirms the last retained audio hash. Earlier measurements come from the history carried with the delivery. It does not replay absent historical files. The result omits local source paths and listener comments.
+
+- `runs` lists the latest 12 recorded runs in chronological order. Set `limit` from 1 to 25 and use `next_offset` as `offset` for the previous page.
+- `held_revisions`, `kept_revisions` and `consecutive_holds` cover the whole recorded history. They count revisions, excluding the initial mix and individual mastering trials.
+- Each new run includes the final decision, mastering stop reason, trial measurements, matched preview levels and up to three findings per comparison. The `preview_b` field identifies cases where the cumulative preview plays the retained mix while the findings describe a rejected proposal.
+- Older records are marked `legacy`. Missing measurements stay unavailable. If a production predates portable history, use its original report.
+
 ## Local production report
 
-Open **Mix history** in Report.html to see each run in order. The Attempt column shows the proposed edit. “Previous mix” means LGMS retained the earlier audio. The technical result never implies listener approval.
+Open **Mix history** in Report.html and expand **Decision and evidence** for any run. The Attempt column shows the proposed edit. Check the decision for the actual mix kept after all comparisons. A mastering trial can succeed and the later comparison can still restore the previous mix. The technical result never implies listener approval.
 
 **ChangeHistory.jsonl** contains one JSON record per run with UTC timestamps, input hashes, mastering trials, recovery status and the retained audio hash. New stem and vocal revisions carry forward the verified history in the delivery folder. An older parent without a log starts a new history at the first recorded revision. Keep **Revision/ParentHistory.jsonl** with the other files. Use `verify_delivery` with the separately saved manifest hash after moving the folder. The log supports auditing. Restoring an earlier editable version requires its saved session.
 

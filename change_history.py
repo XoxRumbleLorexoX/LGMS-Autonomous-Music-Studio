@@ -33,11 +33,57 @@ def backup(folder, previous):
             raise ValueError("History changed during backup")
 
 
-def _entry(report, review):
+def _comparison(kind, check, retained_pair=False, findings=None):
+    levels = check["previews"]
+    findings = check if findings is None else findings
+    return {
+        "stage": kind,
+        "preview_b": "retained mix" if retained_pair else "proposal",
+        "preview_lufs": [levels[label]["lufs"] for label in "AB"],
+        "event_count": findings.get("event_count", 0),
+        "first_events": findings.get("events", [])[:3],
+        "source_sha256": check["source_sha256"],
+        "candidate_sha256": check["candidate_sha256"],
+    }
+
+
+def _evidence(entry, report, review, guard):
+    reasons = list(guard.get("reasons", []))
+    comparisons = []
+    if guard:
+        comparisons.append(_comparison("previous mix", guard["comparison"]))
+        if chain := guard.get("chain_comparison"):
+            comparisons.append(_comparison("starting mix", chain, guard["keep_parent"]))
+    if whole := report.get("whole_mix"):
+        comparisons.append(_comparison("original balance", whole))
+        reasons.extend(whole["failures"] + whole["review"])
+    reasons.extend(review["failures"] + review["review"])
+    for t, fields in zip(review["trials"], entry["mastering"], strict=True):
+        fields.update(
+            event_count=t.get("event_count", 0), first_events=t.get("events", [])[:3]
+        )
+    comparisons.append(_comparison("mastering", review, findings=review["trials"][-1]))
+    choice = {
+        "previous mix": "Previous mix restored",
+        "Dry.wav": "Original vocal balance retained",
+        "Baseline.wav": "Pre-edit bounce retained",
+        "Premaster.wav": "Premaster retained",
+        "Candidate.wav": "Mastering candidate retained",
+    }[entry["retained"]]
+    return {
+        "choice": choice,
+        "reasons": list(dict.fromkeys(reasons)),
+        "target_lufs": review["target_lufs"],
+        "ceiling_dbtp": review["ceiling_dbtp"],
+        "comparisons": comparisons,
+    }
+
+
+def _entry(report, review, version=2):
     parent = origin(report)
     guard = report.get("revision_check", {})
     entry = {
-        "version": 1,
+        "version": version,
         "at": report["history"][-1]["at"],
         "stages": report["history"],
         "recovered": bool(report.get("recovered_from_master")),
@@ -105,6 +151,8 @@ def _entry(report, review):
                 starting_sha256=check["source_sha256"],
                 cumulative_events=check["events"],
             )
+    if version == 2:
+        entry["evidence"] = _evidence(entry, report, review, guard)
     return entry
 
 
@@ -127,6 +175,7 @@ def describe(item):
 def _validate_chain(raw, parent):
     running = hashlib.sha256()
     retained = None
+    held = kept = consecutive = 0
     for line in raw.splitlines(keepends=True):
         row = json.loads(line)
         if row.get("parent_history_sha256") != (
@@ -134,14 +183,38 @@ def _validate_chain(raw, parent):
         ) or (retained and row.get("parent_sha256") != retained):
             raise ValueError("Broken production history link")
         retained = row["retained_sha256"]
+        if "held" in row:
+            if (
+                type(row["held"]) is not bool
+                or not row.get("parent_sha256")
+                or not row.get("proposed_sha256")
+            ):
+                raise ValueError("Incomplete revision decision")
+            if row["held"]:
+                held += 1
+                consecutive += 1
+            else:
+                kept += 1
+                consecutive = 0
+        elif row.get("parent_history_sha256"):
+            raise ValueError("Missing revision decision")
         if row.get("held") and retained != row.get("parent_sha256"):
             raise ValueError("Held revision changed the retained mix")
+        if row.get("held") is False and retained != row.get("proposed_sha256"):
+            raise ValueError("Accepted revision differs from its proposal")
+        if row.get("release_approved") is not False or row.get("version") not in (1, 2):
+            raise ValueError("Invalid production history record")
         running.update(line)
     if retained != parent:
         raise ValueError("History does not end at the previous mix")
+    return {
+        "held_revisions": held,
+        "kept_revisions": kept,
+        "consecutive_holds": consecutive,
+    }
 
 
-def _payload(folder, report, review):
+def _payload(folder, report, review, version):
     previous = origin(report)
     raw = b""
     if sha := previous.get("parent_history_sha256"):
@@ -154,7 +227,7 @@ def _payload(folder, report, review):
         _validate_chain(raw, previous["parent_sha256"])
     raw += (
         json.dumps(
-            _entry(report, review),
+            _entry(report, review, version),
             sort_keys=True,
             separators=(",", ":"),
             allow_nan=False,
@@ -162,6 +235,7 @@ def _payload(folder, report, review):
         + "\n"
     ).encode()
     return raw, {
+        **({"version": 2} if version == 2 else {}),
         "path": NAME,
         "sha256": hashlib.sha256(raw).hexdigest(),
         "entries": raw.count(b"\n"),
@@ -169,12 +243,95 @@ def _payload(folder, report, review):
 
 
 def write(folder, report, review):
-    raw, info = _payload(folder, report, review)
+    raw, info = _payload(folder, report, review, 2)
     with (folder / NAME).open("xb") as out:
         out.write(raw)
     return info
 
 
 def verify(folder, report, review):
-    if report["change_history"] != _payload(folder, report, review)[1]:
+    version = report["change_history"].get("version", 1)
+    if (
+        version not in (1, 2)
+        or report["change_history"] != _payload(folder, report, review, version)[1]
+    ):
         raise ValueError("Production history does not match the recorded decisions")
+
+
+def summary(row):
+    """Keep the mastering decision distinct from the final retained mix."""
+    evidence = row.get("evidence", {})
+    result = {
+        "at": row["at"],
+        "attempt": describe(row),
+        "technical_status": row["technical_status"],
+        "retained": row["retained"],
+        "retained_sha256": row["retained_sha256"],
+        "decision": evidence.get("choice", row["retained"]),
+        "reasons": evidence.get("reasons", row.get("reasons", [])),
+        "mastering_stop": row["stop_reason"],
+        "mastering": row["mastering"],
+        "comparisons": evidence.get("comparisons", []),
+        "recovered": row["recovered"],
+        "legacy": row["version"] == 1,
+    }
+    if "held" in row:
+        result.update(
+            held=row["held"],
+            proposed_sha256=row["proposed_sha256"],
+            parent_sha256=row["parent_sha256"],
+        )
+    if evidence:
+        result.update(
+            target_lufs=evidence["target_lufs"], ceiling_dbtp=evidence["ceiling_dbtp"]
+        )
+    return result
+
+
+def production_history(
+    job: str = "",
+    folder: str = "",
+    expected_sha256: str = "",
+    limit: int = 12,
+    offset: int = 0,
+) -> dict:
+    """Recheck a completed queue job or local delivery folder and explain its decisions. Supply the saved Production.json hash for a moved folder. Offset skips newest runs. Pages contain up to 25 runs in chronological order. Technical results only."""
+    from delivery_inventory import _file, verify_delivery
+
+    if (
+        type(limit) is not int
+        or not 1 <= limit <= 25
+        or type(offset) is not int
+        or offset < 0
+    ):
+        raise ValueError("Use a limit of 1–25 and a nonnegative offset")
+    receipt = verify_delivery(folder, expected_sha256, job)
+    info = receipt.get("change_history")
+    if not info:
+        raise ValueError("This delivery predates portable production history")
+    root = Path(receipt["manifest"]).parent
+    raw = _file(root, NAME).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != info["sha256"]:
+        raise ValueError("Production history changed during verification")
+    lines = raw.splitlines()
+    retained = _file(root, receipt["retained"])
+    final = digest(retained)
+    totals = _validate_chain(raw, final)
+    if digest(_file(root, "Production.json")) != receipt["manifest_sha256"]:
+        raise ValueError("Production manifest changed during history review")
+    end = max(0, len(lines) - offset)
+    start = max(0, end - limit)
+    rows = [{"run": i + 1, **summary(json.loads(lines[i]))} for i in range(start, end)]
+    return {
+        "manifest_sha256": receipt["manifest_sha256"],
+        "worker_hash_checked": receipt["worker_hash_checked"],
+        "external_hash_checked": receipt["external_hash_checked"],
+        "total_runs": len(lines),
+        **totals,
+        "runs": rows,
+        "next_offset": len(lines) - start if start else None,
+        "retained": receipt["retained"],
+        "retained_sha256": final,
+        "listening_required": True,
+        "release_approved": False,
+    }

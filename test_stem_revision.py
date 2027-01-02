@@ -162,6 +162,25 @@ class Revision(unittest.TestCase):
         ]
         again = self.complete(second)
         self.assertEqual(again["delivery"]["change_history"]["entries"], 3)
+        from change_history import production_history
+
+        history = production_history(job=second, limit=2)
+        self.assertTrue(history["worker_hash_checked"])
+        self.assertEqual([r["run"] for r in history["runs"]], [2, 3])
+        self.assertEqual(history["next_offset"], 2)
+        self.assertEqual(history["consecutive_holds"], 2)
+        self.assertEqual(history["held_revisions"], 2)
+        self.assertEqual(history["kept_revisions"], 0)
+        self.assertEqual(history["retained_sha256"], sha)
+        self.assertIn("new silent channel", history["runs"][0]["reasons"])
+        self.assertEqual(
+            history["runs"][0]["comparisons"][0]["first_events"][0]["channel"], 2
+        )
+        self.assertTrue(all(r["held"] for r in history["runs"]))
+        self.assertNotIn(str(self.root), json.dumps(history))
+        earlier = production_history(job=second, offset=history["next_offset"])
+        self.assertEqual([r["run"] for r in earlier["runs"]], [1])
+        self.assertIsNone(earlier["next_offset"])
         log = (Path(again["report"]).parent / "ChangeHistory.jsonl").read_text()
         self.assertNotIn(str(self.root), log)
         rows = [json.loads(line) for line in log.splitlines()]

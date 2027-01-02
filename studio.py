@@ -37,6 +37,7 @@ from production import diagnose_audio, production_pass, _produce
 from listening import stem_revision_comparison, enqueue_vocal_choice, vocal_revision_comparison, arrangement_preferences, blind_compare, blind_choice, listening_history, playback_feedback, mastering_comparison, mixer_comparison, vocal_comparison, vocal_edit_comparison, vocal_preferences
 from input_copies import restore_inputs
 from delivery_inventory import verify_delivery
+from change_history import production_history
 from jobs import (stem_balance_review, enqueue_stem_revision, queue_health, enqueue_review, enqueue_production, review_status, control_review, stop_reviews,
                   studio_preferences, save_preference, review_decision, review_result)
 from mix_check import checked_mix, checked_track
@@ -108,6 +109,7 @@ mcp.tool()(polarity_preview)
 mcp.tool()(blind_compare)
 mcp.tool()(blind_choice)
 mcp.tool()(listening_history)
+mcp.tool()(production_history)
 mcp.tool()(playback_feedback)
 mcp.tool()(mastering_comparison)
 mcp.tool()(mixer_comparison)

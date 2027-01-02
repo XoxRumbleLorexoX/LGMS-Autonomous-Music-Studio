@@ -51,6 +51,18 @@ class Portable(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(data["change_history"]["entries"], 1)
             row = json.loads((moved / data["change_history"]["path"]).read_text())
             self.assertEqual(row["kind"], "stereo")
+            checked = await client.call_tool(
+                "production_history", {"folder": "Moved", "expected_sha256": sha}
+            )
+            self.assertFalse(checked.isError, checked.content)
+            history = checked.structuredContent or json.loads(checked.content[0].text)
+            self.assertTrue(history["external_hash_checked"])
+            self.assertFalse(history["release_approved"])
+            self.assertEqual(
+                history["runs"][0]["comparisons"][-1]["stage"], "mastering"
+            )
+            self.assertFalse(history["runs"][0]["legacy"])
+            self.assertIn("Decision and evidence", (moved / "Report.html").read_text())
             self.assertIn("Mix history", (moved / "Report.html").read_text())
             self.assertTrue((moved / data["retained"]).is_file())
             self.assertFalse(data["release_approved"])

@@ -38,6 +38,43 @@ def _finding(event):
     return f"{when}{channel} · {escape(event['issue'])}{delta}"
 
 
+def _run_details(run):
+    lines = ["<details><summary>" + escape(run["decision"]) + "</summary>"]
+    if run["legacy"]:
+        lines.append("<p>Earlier log format. Some measurements are unavailable.</p>")
+    if run["recovered"]:
+        lines.append("<p>Resumed from the saved master.</p>")
+    for reason in run["reasons"]:
+        lines.append("<p>" + escape(reason) + "</p>")
+    for check in run["comparisons"]:
+        a, b = check["preview_lufs"]
+        lines.append(
+            f"<p>{escape(check['stage'].capitalize())} · previews {float(a):.2f} and {float(b):.2f} LUFS · {int(check['event_count'])} findings</p>"
+        )
+        if check["preview_b"] == "retained mix":
+            lines.append(
+                "<p>Findings describe the rejected proposal. Preview B plays the retained mix.</p>"
+            )
+        for event in check["first_events"]:
+            lines.append("<p>" + _finding(event) + "</p>")
+    for index, trial in enumerate(run["mastering"], 1):
+        result = (
+            "selected at mastering" if trial.get("promote") else "held at mastering"
+        )
+        lines.append(f"<p>Trial {index} · {escape(trial['method'])} · {result}</p>")
+        if measured := trial.get("measured"):
+            lines.append(
+                f"<p>{float(measured['lufs']):.2f} LUFS · {float(measured['dbtp']):.2f} dBTP · {float(measured['lra']):.2f} LU range</p>"
+            )
+        for reason in trial.get("reasons", []):
+            if reason not in run["reasons"]:
+                lines.append("<p>" + escape(reason) + "</p>")
+    lines.append(
+        "<p>Mastering stopped · " + escape(run["mastering_stop"]) + "</p></details>"
+    )
+    return "".join(lines)
+
+
 def write_report(folder, production, review):
     review_dir = Path(production["review"]["folder"])
     selected = Path(production["selected"])
@@ -812,18 +849,20 @@ def write_report(folder, production, review):
             + f" · Runs {int(history['entries'])} · UTC</p>"
         )
         lines.append(
-            "<table><tr><th>Time</th><th>Attempt</th><th>Retained</th><th>Check</th></tr>"
+            "<table><tr><th>Time</th><th>Attempt</th><th>Decision and evidence</th><th>Check</th></tr>"
         )
         for raw in log.read_bytes().splitlines():
-            item = json.loads(raw)
-            item["attempt"] = change_history.describe(item)
+            run = change_history.summary(json.loads(raw))
             lines.append(
-                "<tr>"
-                + "".join(
-                    "<td>" + escape(str(item[key])) + "</td>"
-                    for key in ("at", "attempt", "retained", "technical_status")
-                )
-                + "</tr>"
+                "<tr><td>"
+                + escape(run["at"])
+                + "</td><td>"
+                + escape(run["attempt"])
+                + "</td><td>"
+                + _run_details(run)
+                + "</td><td>"
+                + escape(run["technical_status"])
+                + "</td></tr>"
             )
         lines.append("</table>")
     lines.append("<details><summary>Processing history · UTC</summary><ol>")
