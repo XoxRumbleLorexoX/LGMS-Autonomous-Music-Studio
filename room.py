@@ -152,3 +152,91 @@ def convolution_reverb(
         "sample_peak_dbfs": db(peak * trim),
         "safety_trim_db": db(trim),
     }
+
+
+def _write_pair(folder, source, backing, effect):
+    rate, x = pcm(source)
+    hz, wet = pcm(Path(effect["output"]))
+    if rate != hz or len(wet) != len(x) + effect["tail_frames"]:
+        raise ValueError("Room geometry changed")
+    bed = None
+    if backing:
+        hz, bed = pcm(backing)
+        if hz != rate or len(bed) != len(x):
+            raise ValueError("Align the backing and source to the same rate and length")
+    channels = max(wet.shape[1], bed.shape[1] if bed is not None else 1)
+    if len(wet) * channels > 32_000_000:
+        raise ValueError("Room trial exceeds 32 million channel samples")
+    dry = np.zeros((len(wet), channels), np.float32)
+    dry[: len(x)] = x
+    if bed is not None:
+        dry[: len(x)] += bed
+    dry *= 10 ** (effect["safety_trim_db"] / 20)
+    del x, bed
+    peak = max(float(np.max(np.abs(dry))), float(np.max(np.abs(dry + wet))))
+    gain = min(1, 0.98 / max(peak, 1e-10))
+    paths = [folder / "Dry.wav", folder / "Room.wav"]
+    for i, path in enumerate(paths):
+        if i:
+            dry += wet
+        with path.open("xb") as stream:
+            wavfile.write(
+                stream, rate, np.rint(dry * (gain * 2147483648.0)).astype(np.int32)
+            )
+    return paths, db(gain)
+
+
+def room_comparison(
+    source: str,
+    backing: str | None = None,
+    impulse: str | None = None,
+    decay_s: float = 1.2,
+    predelay_ms: float = 18,
+    return_db: float = -16,
+) -> dict:
+    """Blindly audition a room return on a dry take or mix, optionally over an aligned backing.
+    Use local PCM WAV files. Retain inputs through the vote. Only a real listener may choose.
+    """
+    import shutil
+
+    from listening import _compare
+
+    src = media(source)
+    bed = media(backing) if backing is not None else None
+    inputs = [src]
+    if bed is not None:
+        inputs.append(bed)
+    if impulse is not None:
+        inputs.append(media(impulse))
+    if any(p.suffix.lower() != ".wav" for p in inputs):
+        raise ValueError("Room trials require PCM WAV inputs")
+    hashes = {str(p): digest(p) for p in inputs}
+    if len(set(hashes.values())) != len(inputs):
+        raise ValueError("Choose distinct inputs")
+    folder = Path(tempfile.mkdtemp(prefix="LGMS-Room-", dir=media(".")))
+    try:
+        effect = convolution_reverb(
+            source,
+            str(folder / "Return.wav"),
+            impulse,
+            decay_s,
+            predelay_ms,
+            return_db,
+            True,
+        )
+        paths, trim = _write_pair(folder, src, bed, effect)
+        hashes[effect["output"]] = effect["sha256"]
+        info = {
+            "files": hashes,
+            "effect": effect,
+            "bus_trim_db": trim,
+            "source": str(src),
+            "backing": str(bed) if bed else None,
+            "impulse": str(media(impulse)) if impulse is not None else None,
+        }
+        return _compare(
+            *paths, room_trial=info, mixer_hashes=[digest(p) for p in paths]
+        )
+    except BaseException:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise

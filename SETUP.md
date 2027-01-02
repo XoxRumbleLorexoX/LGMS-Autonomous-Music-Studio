@@ -1127,3 +1127,13 @@ Place both files at the same start time. The return already includes the predela
 The default stereo simulation uses staggered reflections and a damped diffuse tail. For a measured space, supply `impulse` as an authorised same-rate integer PCM WAV of up to eight seconds and omit `decay_s`. Any direct sound and leading silence in that file are included. Stereo inputs use independent left and right convolution. A mono impulse applies to both channels. A mono take through a stereo room yields stereo output.
 
 The return level is relative to total dry signal energy before a shared sample-peak trim. It is independent of LUFS matching. Output is a fresh 32-bit integer WAV, limited to 32 million channel samples including the tail. This is an optional offline render. It leaves GarageBand effect slots and automatic production runs unchanged.
+
+### Audition the room in context
+
+> Call `room_comparison` with source Lead.wav, backing Backing.wav, decay_s 1.1, predelay_ms 25 and return_db -18. Give me the blind player path. Wait for my actual choice before recording a preference.
+
+Omit `backing` to audition a single take or an entire mix. When supplied, the backing must be a separate PCM WAV with the same start, rate and frame count as the take. LGMS sums these at unity before applying common trims, so use already balanced stems. Only the source feeds the effect. The dry mix ends in silence for the duration of the room tail. Mono channels are duplicated when stereo is needed.
+
+Open the returned local Listen.html. Keep the input WAVs, optional impulse, generated files and player unchanged. LGMS randomises the order and verifies that the preview levels differ by at most 0.2 LU. After listening, provide A, B, tie or neither to `blind_choice` with the returned trial ID. The server rechecks file hashes and rebuilds the previews before storing the answer. The result and `listening_history` reveal the mapping and the paths to Dry.wav, Room.wav and Return.wav after a vote. A vote does not approve release or change production defaults.
+
+To reconstruct Room.wav, sum Dry.wav with Return.wav after applying only `bus_trim_db` to Return.wav. Dry.wav already includes both the safety and bus trims. The two preview WAVs have separate loudness adjustments for listening and are unsuitable for reconstruction.

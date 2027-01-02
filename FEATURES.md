@@ -69,7 +69,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 63 | Mix | Master volume | Mac untested | visualfart:gb_set_master_volume  |
 | 64 | Mix | EQ | tested | render_audio / dynamic_eq static shelves and linked downward dynamic bands on PCM |
 | 65 | Mix | Compression | tested | render_audio / dynamic_eq broadband and up to five dynamic bands, synthetic input |
-| 66 | Mix | Reverb | tested | render_audio / convolution_reverb offline stereo room simulation and local impulse responses, aligned wet stems and full tails on synthetic PCM |
+| 66 | Mix | Reverb | tested | render_audio / convolution_reverb / room_comparison offline stereo room simulation and local impulse responses, aligned wet stems, full tails and blind comparisons with optional backing on synthetic PCM |
 | 67 | Mix | Delay | tested | render_audio  |
 | 68 | Mix | Saturation | tested | render_audio  |
 | 69 | Mix | Sidechain | tested | duck_track / production_pass full-band ducking and vocal-controlled four-band attenuation on synthetic stems |
@@ -98,7 +98,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 92 | Workflow | Export MP3 | tested | render_audio  |
 | 93 | Workflow | Export AIFF | tested | render_audio  |
 | 94 | Workflow | Export M4A | tested | render_audio  |
-| 95 | Workflow | Compare versions | tested | compare_versions / blind_compare / transition_comparison / enqueue_transition_choice / enqueue_vocal_choice / vocal_revision_comparison / enqueue_stem_revision / stem_revision_comparison randomised PCM trials, replayed personal choices with decoded audio deduplication, verified comparison excerpts, cumulative stem checks, local replay before voting and rollback with matching transition, stem and vocal premasters plus editable dry fallback tested on synthetic inputs, live listening unverified |
+| 95 | Workflow | Compare versions | tested | compare_versions / blind_compare / room_comparison / transition_comparison / enqueue_transition_choice / enqueue_vocal_choice / vocal_revision_comparison / enqueue_stem_revision / stem_revision_comparison randomised PCM trials, replayed personal choices with decoded audio deduplication, verified comparison excerpts, cumulative stem checks, local replay before voting and rollback with matching transition, stem and vocal premasters plus editable dry fallback tested on synthetic inputs, live listening unverified |
 | 96 | Workflow | Audit log | partial | invoke_tool / review_status / acceptance_status / verify_delivery / production_history SQLite stage histories and final manifest hashes, portable revision decisions, measurements and checksums, ballot, listener code and decoded audio checks, live tests pending |
 | 97 | Workflow | Provider discovery | tested | studio_catalogue  |
 | 98 | Workflow | Namespaced tools | tested | run_route  |

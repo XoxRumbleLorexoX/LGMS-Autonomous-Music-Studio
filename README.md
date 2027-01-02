@@ -96,7 +96,7 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 
 **Testing editable projects?** Run `.venv/bin/python make_trial.py` from an installed checkout to create a disposable four-bar MIDI starter. [Prepare it in GarageBand and check the copy](SETUP.md#test-an-editable-arrangement-copy) before using personal material.
 
-**Want an editable room effect?** [Render a stereo reverb stem](SETUP.md#room-reverb) using a simulated room or your own local impulse response. Keep the original take dry and adjust the return independently.
+**Want an editable room effect?** [Render a stereo reverb stem](SETUP.md#room-reverb) using a simulated room or your own local impulse response. Use `room_comparison` to audition the effect over your backing in a randomised, loudness-matched A/B test. Keep the original take dry and adjust the return independently.
 
 ## Get running on macOS
 

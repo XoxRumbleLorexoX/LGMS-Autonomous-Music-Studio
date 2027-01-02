@@ -183,6 +183,7 @@ def _compare(
     vocal_edit=None,
     revision_jobs=None,
     transition_job=None,
+    room_trial=None,
 ):
     sources = [media(first), media(second)]
     if sources[0].samefile(sources[1]):
@@ -215,6 +216,9 @@ def _compare(
             "before": meters,
             "player_sha256": digest(player),
         }
+        if room_trial:
+            evidence["room_trial"] = room_trial
+            _verify_listening_files(evidence)
         if transition_job:
             evidence["transition_job"] = transition_job
         if revision_jobs:
@@ -264,6 +268,20 @@ def _summary(row):
             data["arrangement_choice"] = dict(
                 zip(("first", "second"), pair, strict=True)
             ).get(mapping.get(row["choice"]), row["choice"])
+        if "room_trial" in evidence:
+            room = evidence["room_trial"]
+            data["room_choice"] = {"first": "dry", "second": "room"}.get(
+                mapping.get(row["choice"]), row["choice"]
+            )
+            data["room_render"] = {
+                **room["effect"],
+                "bus_trim_db": room["bus_trim_db"],
+                "dry_mix": evidence["sources"][0],
+                "room_mix": evidence["sources"][1],
+                "source": room["source"],
+                "backing": room["backing"],
+                "impulse": room["impulse"],
+            }
         if "transition_job" in evidence:
             data["parent_job"] = evidence["transition_job"]
             data["transition_choice"] = {"first": "original", "second": "adjusted"}.get(
@@ -330,6 +348,9 @@ def _verify_listening_files(evidence):
         player = media(Path(evidence["folder"]) / "Listen.html")
         if digest(player) != evidence["player_sha256"]:
             raise ValueError("Blind player changed")
+    for path, expected in evidence.get("room_trial", {}).get("files", {}).items():
+        if digest(media(path)) != expected:
+            raise ValueError("Room input or return changed")
     edit = evidence.get("vocal_edit", {})
     if (
         edit.get("edit") == "harmony"
@@ -371,6 +392,7 @@ def _record_choice(trial, choice, reason, verified):
             "vocal_trial" in evidence
             or "arrangement_trial" in evidence
             or "transition_job" in evidence
+            or "room_trial" in evidence
         ):
             db.execute(
                 "INSERT INTO preference_receipts VALUES(?,?)", (trial, _vote_hash(row))
