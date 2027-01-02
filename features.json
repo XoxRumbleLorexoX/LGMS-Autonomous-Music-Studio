@@ -746,7 +746,7 @@
     "name": "Render queue",
     "status": "partial",
     "route": "enqueue_review / enqueue_production / render_queue",
-    "scope": "background stem, reference and review processing on Linux, live DAW excluded"
+    "scope": "Linux audio worker with one bounded restart before rendering or from a verified master, live DAW excluded"
   },
   {
     "group": "Advanced",

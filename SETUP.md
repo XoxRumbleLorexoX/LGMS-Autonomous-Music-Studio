@@ -277,7 +277,7 @@ The worker polls for authorised WAV and AIFF reviews. It runs separately from Ch
 2. Use review_status without arguments to see the last 25 jobs and worker lock. Pass job to inspect one job's history and output location. A queue state of complete means the manifest and output hashes verified. Inspect detail for pass, review or fail. No listening approval is implied.
 3. Use control_review with job and action pause, resume or cancel. Pause waits for the next processing stage and can take a full render. An already finishing job may complete first. Cancellation can leave partial files in the job directory. Inspect those before starting another job.
 4. Use stop_reviews or `.venv/bin/python jobs.py --stop` to stop this queue. This requests interruption of the active render process group, pauses queued jobs and blocks new submissions. It does not control live GarageBand actions or independent synchronous calls. Check `.venv/bin/python jobs.py --status` until worker_locked is false. Only the local command `.venv/bin/python jobs.py --reset-stop` clears the latch. Restart the worker and explicitly resume wanted queued jobs.
-5. After interruption, the worker checks the input fingerprints, target, report and output digests. Complete outputs are reconciled. Queued production jobs can [resume delivery after mastering](#resume-delivery-after-mastering). Jobs without usable evidence need inspection. Transient source read errors get up to two retries.
+5. After interruption, the worker checks the input fingerprints, target, report and output digests. Complete outputs are reconciled. Jobs interrupted before any output can [restart once](#restart-before-rendering). Queued production jobs can [resume delivery after mastering](#resume-delivery-after-mastering). Jobs without usable evidence need inspection. Transient source read errors get up to two retries.
 
 The SQLite queue resides under ~/Library/Application Support/LGMS/Queues in a directory keyed by audio root. It includes paths, job states and optional listening notes. Keep this folder private. The render directory is created beside the input. The worker never requests microphone or GarageBand access. Review storage requires space for several copies.
 
@@ -683,6 +683,15 @@ Mixer.jsonl holds the requested and original controls, UTC epoch times, export h
 
 The per-user writer lock coordinates LGMS processes on this Mac. It cannot prevent someone changing GarageBand manually. Do not touch project controls during the run. The queue emergency stop applies to local audio jobs and cannot interrupt live GarageBand actions.
 
+
+## Restart before rendering
+
+If the queue worker exits unexpectedly, restart it with your usual authorised command. During startup it checks abandoned jobs before taking new work. A worker that stays alive can also recover a renderer terminated by a signal. A routine renderer error does not trigger this early retry.
+
+- For a first attempt interrupted at `preflight`, `decode` or initial `analysis`, the worker rechecks source hashes and production instructions. Both the original output path and the `-recovered` path must be unused. Even an empty folder or broken symlink blocks this retry.
+- An eligible job keeps its ID and receives one more attempt in the `-recovered` folder. The history in `review_status` records the retry. A paused job waits for explicit resume. Cancellation and emergency stop take precedence. With `--once`, run the worker again if a retry remains queued.
+- If an interrupted render left partial output, retain the files for inspection. The worker can only continue automatically from a verified master checkpoint or reconcile a completed output. The two-attempt limit covers both recovery paths together.
+- These rules apply to local audio jobs. They never repeat GarageBand edits or exports.
 
 ## Resume delivery after mastering
 

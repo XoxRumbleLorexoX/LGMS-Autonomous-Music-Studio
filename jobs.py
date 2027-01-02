@@ -13,12 +13,27 @@ import sys
 import threading
 import time
 import uuid
+import wave
 from contextlib import contextmanager
 from pathlib import Path
 
 from bounce import digest, inspect_audio
 from input_copies import ROLES, verify_inputs
 from projects import media
+
+# Damaged media and unavailable decoders must not stop unrelated queue entries.
+VERIFY_ERRORS = (
+    OSError,
+    ValueError,
+    KeyError,
+    TypeError,
+    IndexError,
+    EOFError,
+    wave.Error,
+    subprocess.SubprocessError,
+    RuntimeError,
+    OverflowError,
+)
 
 
 def state_dir(*, create=True):
@@ -55,6 +70,9 @@ def database():
                 job TEXT PRIMARY KEY REFERENCES jobs(id), spec TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS delivery_checkpoints(
                 job TEXT PRIMARY KEY REFERENCES jobs(id), payload TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS early_retries(
+                job TEXT PRIMARY KEY REFERENCES jobs(id), sha TEXT NOT NULL,
+                source TEXT NOT NULL, target REAL NOT NULL)""")
             db.execute("BEGIN IMMEDIATE")
             yield db
     finally:
@@ -1030,12 +1048,26 @@ def child(job, parent):
 
     with database() as db:
         row = get(db, job)
+    if row["attempts"] == 2:
+        with database() as db:
+            restart = db.execute(
+                "SELECT * FROM early_retries WHERE job=?", (job,)
+            ).fetchone()
+        if restart:
+            if any(
+                row[k] != restart[k] for k in ("sha", "source", "target")
+            ) or not _unused_output(row):
+                raise ValueError("Early recovery inputs or destination changed")
+        elif not row["sha"].startswith("pass:"):
+            raise ValueError("Missing early retry authorization")
+    else:
+        restart = None
     checkpoint("decode")
     spec = production_spec(row)
     if spec:
         from production import _produce
 
-        if row["attempts"] == 2:
+        if row["attempts"] == 2 and not restart:
             resume_delivery(row, spec, checkpoint)
             return
         paths = spec["paths"]
@@ -1072,7 +1104,7 @@ def finish(job, recovery=False):
     try:
         detail = verify_output(row)
         state = "complete"
-    except (OSError, ValueError, KeyError, TypeError, IndexError):
+    except VERIFY_ERRORS:
         state = "interrupted" if recovery else "failed"
         detail = "No verified manifest. Inspect local files before a new job."
     with database() as db:
@@ -1089,8 +1121,65 @@ def recover():
         rows = db.execute("""SELECT * FROM jobs WHERE stage!='pending'
             AND state IN ('running','paused','pausing','cancelling')""").fetchall()
     for row in rows:
-        if not retry_delivery(row):
+        if not retry_unstarted(row) and not retry_delivery(row):
             finish(row["id"], True)
+
+
+def _unused_output(row):
+    for attempt in (1, 2):
+        path = folder({**row, "attempts": attempt})
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            continue
+        return False
+    return True
+
+
+def retry_unstarted(row):
+    """Only reconcile a dead worker before any output directory was created."""
+    if (
+        row["attempts"] != 1
+        or row["stage"] not in ("preflight", "decode", "analysis")
+        or row["state"] not in ("running", "pausing", "paused")
+    ):
+        return False
+    try:
+        check_source(row)
+        if not _unused_output(row):
+            return False
+    except VERIFY_ERRORS:
+        return False
+    with database() as db:
+        current = get(db, row["id"])
+        if (
+            stopped(db)
+            or current["state"] not in ("running", "pausing", "paused")
+            or any(
+                current[k] != row[k]
+                for k in ("attempts", "stage", "sha", "source", "target")
+            )
+            or db.execute(
+                "SELECT 1 FROM delivery_checkpoints WHERE job=?", (row["id"],)
+            ).fetchone()
+            or db.execute(
+                "SELECT 1 FROM early_retries WHERE job=?", (row["id"],)
+            ).fetchone()
+        ):
+            return False
+        db.execute(
+            "INSERT INTO early_retries VALUES (?,?,?,?)",
+            (row["id"], row["sha"], row["source"], row["target"]),
+        )
+        state = "queued" if current["state"] == "running" else "paused"
+        mark(
+            db,
+            row["id"],
+            state,
+            "pending",
+            "Interrupted before output creation. One verified restart available",
+        )
+        return True
 
 
 def retry_delivery(row):
@@ -1101,7 +1190,7 @@ def retry_delivery(row):
     ):
         try:
             validated_checkpoint(row, production_spec(row))
-        except (OSError, ValueError, KeyError, TypeError, IndexError):
+        except VERIFY_ERRORS:
             pass
         else:
             with database() as db:
@@ -1182,7 +1271,7 @@ def run_one(lock):
                 time.sleep(0.25)
         finally:
             terminate(proc)
-    except (ValueError, OSError, RuntimeError) as exc:
+    except VERIFY_ERRORS as exc:
         with database() as db:
             current = get(db, job)
             status = "cancelled" if current["state"] == "cancelling" else "failed"
@@ -1197,7 +1286,9 @@ def run_one(lock):
     if proc.returncode:
         with database() as db:
             current = get(db, job)
-        if retry_delivery(current):
+        if (proc.returncode < 0 and retry_unstarted(current)) or retry_delivery(
+            current
+        ):
             return True
     finish(job)
     return True
