@@ -168,6 +168,28 @@ class Production(unittest.TestCase):
         details = jobs.review_result(job)
         report = Path(details["report"])
         self.assertEqual(details["history"], manifest["history"])
+        self.assertEqual(details["playback"]["kind"], "simulation")
+        with self.assertRaisesRegex(ValueError, "Timestamp"):
+            listening.playback_feedback(job, "headphones", "fixture", second=88)
+        with self.assertRaisesRegex(ValueError, "physical"):
+            listening.playback_feedback(job, "simulation", "fixture")
+        feedback = listening.playback_feedback(
+            job, "headphones", "synthetic test only", second=1.5
+        )
+        self.assertFalse(feedback["blind_vote"])
+        self.assertFalse(feedback["release_approved"])
+        entry = jobs.review_status(job)["history"][-1]
+        self.assertEqual(entry["state"], "playback_feedback")
+        self.assertEqual(
+            json.loads(entry["detail"])["sha256"], details["playback"]["source_sha256"]
+        )
+        self.assertEqual(len(listening.listening_history()), 1)
+        phone = root / "Playback" / "Mobile.wav"
+        saved_phone = phone.read_bytes()
+        phone.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "simulation changed"):
+            jobs.review_result(job)
+        phone.write_bytes(saved_phone)
         saved_page = report.read_bytes()
         report.write_bytes(b"changed")
         with self.assertRaisesRegex(ValueError, "report changed"):

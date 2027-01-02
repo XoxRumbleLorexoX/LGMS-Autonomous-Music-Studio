@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from bounce import digest
+from playback import PROFILES
 
 HEADER = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -177,7 +178,7 @@ def write_report(folder, production, review):
             f"<p>Priority {escape(item['severity'])} · confidence {escape(item['confidence'])}</p><p>{escape(item['possible_cause'])}</p><strong>{escape(item['suggested_check'])}</strong></details>"
         )
     lines.append(
-        "<h2>Playback simulations</h2><p>These checks use the mastering selection, even if the earlier mix was retained. Real device listening is still required.</p>"
+        "<h2>Playback simulations</h2><p>These checks use the retained version. Real device listening is still required.</p>"
     )
     lines.append(
         " · ".join(
@@ -185,6 +186,30 @@ def write_report(folder, production, review):
             for name in ("Mono.wav", "SmallSpeaker.wav", "Quiet.wav")
         )
     )
+    if "playback" in production:
+        playback = production["playback"]
+        start = playback["start_frame"] / playback["rate"]
+        duration = playback["frames"] / playback["rate"]
+        lines.append(
+            f"<p>Highest-energy excerpt · {start:.2f} to {start + duration:.2f} seconds. These filters illustrate playback conditions. They are approximate and are not loudness-matched comparisons.</p>"
+        )
+        for name, (description, cue) in PROFILES.items():
+            record = playback["profiles"][name]
+            path = folder / "Playback" / (name + ".wav")
+            channels = "mono" if record["channels"] == 1 else "stereo"
+            change = record["change_db"]
+            note = (
+                "Silent output"
+                if record["silent"]
+                else "Reference unavailable"
+                if change is None
+                else f"{change:+.2f} dB RMS versus direct playback"
+            )
+            if name == "StudioMonitors" and channels == "mono":
+                description = "40 Hz high-pass on a mono source"
+            lines.append(
+                f"<details><summary>{escape(name)} · {channels} · {note}</summary><p>{escape(description)}. Peak trim {record['trim_db']:.2f} dB.</p><strong>{escape(cue)}</strong><p>{link(path, 'Open local WAV')}</p></details>"
+            )
     lines.append(
         "<h2>Return to the previous version</h2><p>Keep the original inputs unchanged. To undo processing, return to those inputs. For mastering alone, use Premaster.wav. For a GarageBand session, close the edit copy and use restore_copy on that working path to create a fresh duplicate from the verified backup.</p>"
     )

@@ -18,7 +18,7 @@ from release import release_check
 from review import audition
 from acceptance import acceptance_status
 from production import diagnose_audio, production_pass, _produce
-from listening import blind_compare, blind_choice, listening_history, mixer_comparison, vocal_comparison, vocal_preferences
+from listening import blind_compare, blind_choice, listening_history, playback_feedback, mixer_comparison, vocal_comparison, vocal_preferences
 from jobs import (queue_health, enqueue_review, enqueue_production, review_status, control_review, stop_reviews,
                   studio_preferences, save_preference, review_decision, review_result)
 from mix_check import checked_mix, checked_track
@@ -26,6 +26,24 @@ from roundtrip import exclusive_session, mix_pass
 from connectivity import permission_status, window_probe
 from inspection import inspect_project, sound_inventory
 from session_music import region_harmony, compare_session, new_from_template
+
+def checkout_revision():
+    """Read only the local LGMS commit. Source archives may have no Git history."""
+    import subprocess
+    if not (ROOT / ".git").exists():
+        return None
+    try:
+        sha = subprocess.check_output(
+            ["git", "-C", str(ROOT), "rev-parse", "--verify", "HEAD"],
+            stderr=subprocess.DEVNULL, timeout=2, text=True,
+        ).strip()
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return None
+    return sha if re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", sha) else None
+
+
+STARTUP_REVISION = checkout_revision()
+
 
 @asynccontextmanager
 async def lifespan(server):
@@ -50,6 +68,7 @@ mcp.tool()(production_pass)
 mcp.tool()(blind_compare)
 mcp.tool()(blind_choice)
 mcp.tool()(listening_history)
+mcp.tool()(playback_feedback)
 mcp.tool()(mixer_comparison)
 mcp.tool()(vocal_comparison)
 mcp.tool()(vocal_preferences)
@@ -317,6 +336,11 @@ async def studio_health(check_permissions: bool = False, inventory: bool = False
               "visualfart": capabilities, "permission_probe": "not run",
               "window_probe": "not run", "live_edits_verified": False,
               "route_counts": {}}
+    current = await asyncio.to_thread(checkout_revision)
+    result["startup_revision"] = STARTUP_REVISION
+    result["checkout_revision"] = current
+    result["restart_required"] = (STARTUP_REVISION != current
+                                  if STARTUP_REVISION and current else None)
     result["worker"] = await asyncio.to_thread(queue_health)
     result["audio_executables_found"] = {key: bool(shutil.which(key)) for key in ("ffmpeg", "ffprobe")}
     tools = sorted(tool.name for tool in await mcp.list_tools())

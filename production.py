@@ -21,6 +21,7 @@ from dynamics import deess
 from engineering import db, pcm
 from jobs import studio_preferences
 from listening import freeze_policy
+from playback import render_checks
 from projects import media
 from release import release_check
 from review import _audition, matched_previews
@@ -422,7 +423,7 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None):
             report["priorities"].extend(check["failures"] + check["review"])
     report["retained"] = str(retained)
     report["technical_status"] = status
-    rate, final = _load(selected)
+    rate, final = _load(retained)
     mono = final.mean(axis=1)
     _write(folder / "Mono.wav", rate, mono)
     small = signal.sosfilt(
@@ -430,6 +431,10 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None):
     )
     _write(folder / "SmallSpeaker.wav", rate, small)
     _write(folder / "Quiet.wav", rate, final * 0.1)
+    del mono, small
+    checkpoint("playback_profiles")
+    report["playback"] = render_checks(folder, final, rate, retained)
+    del final
     if hashes != [digest(p) for p in paths]:
         raise ValueError("An input changed. Discard this production pass")
     report.update(
@@ -456,6 +461,7 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None):
         "retained": str(retained),
         "vocal_policy": prefs.get("vocal_policy"),
         "diagnosis": report["diagnosis"],
+        "playback": report["playback"],
         "priorities": report["priorities"],
         "release_approved": False,
     }

@@ -162,6 +162,10 @@ class RoundTrip(unittest.IsolatedAsyncioTestCase):
         page = Path(review["report"]).read_text()
         self.assertIn("0 s · channel 1 · negative waveform correlation", page)
         self.assertEqual(Path(review["retained"]).name, "Baseline.wav")
+        self.assertEqual(review["playback"]["source"], "Baseline.wav")
+        self.assertEqual(
+            review["playback"]["source_sha256"], review["whole_mix"]["source_sha256"]
+        )
         self.assertEqual(
             Path(review["retained"]).read_bytes(), Path(result["baseline"]).read_bytes()
         )

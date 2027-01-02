@@ -43,6 +43,17 @@ class Updater(unittest.TestCase):
         self.enterContext(chdir(self.repo))
         self.run_git = run
 
+    def test_revision(self):
+        import studio
+
+        with patch.object(studio, "ROOT", self.repo):
+            before = studio.checkout_revision()
+            self.assertEqual(before, updater.git("rev-parse", "HEAD"))
+            self.run_git("pull", "--ff-only", cwd=self.repo)
+            self.assertNotEqual(before, studio.checkout_revision())
+        with patch.object(studio, "ROOT", self.repo.parent):
+            self.assertIsNone(studio.checkout_revision())
+
     def test_update(self):
         files = ["lgms-studio.zip", "lgms-studio-mac.zip", "providers.local.json"]
         for name in files:

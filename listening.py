@@ -289,3 +289,61 @@ def freeze_policy(prefs, override):
     else:
         policy["mode"] = requested
     return {**prefs, "vocal_policy": policy}
+
+
+def playback_feedback(
+    job: str, device: str, note: str, second: float | None = None
+) -> dict:
+    """Log a listener's explicit observation of the retained full WAV played on real hardware.
+    Never infer feedback from a simulation, prediction or technical test. Does not count as a blind vote.
+    """
+    from jobs import review_result
+
+    if device not in (
+        "monitors",
+        "headphones",
+        "earbuds",
+        "mobile",
+        "car",
+        "small speakers",
+        "other",
+    ):
+        raise ValueError("Name a supported physical playback device")
+    if not 1 <= len(note.strip()) <= 500:
+        raise ValueError("Provide a listener observation of 1 to 500 characters")
+    result = review_result(job)
+    if "playback" not in result:
+        raise ValueError("Choose a verified production with playback checks")
+    path = media(result["retained"])
+    info = inspect_audio(path)
+    if second is not None and not 0 <= second < info["frames"] / info["rate"]:
+        raise ValueError("Timestamp outside retained recording")
+    sha = result["playback"]["source_sha256"]
+    if digest(path) != sha:
+        raise ValueError("Retained version changed")
+    data = {
+        "evidence": "listener_reported",
+        "sha256": sha,
+        "second": second,
+        "observation": note.strip(),
+    }
+    with database() as db:
+        if get(db, job)["state"] != "complete":
+            raise ValueError("Production state changed")
+        db.execute(
+            "INSERT INTO history VALUES(?,?,?,?,?)",
+            (
+                job,
+                time.time(),
+                "playback_feedback",
+                device,
+                json.dumps(data, allow_nan=False),
+            ),
+        )
+    return {
+        "job": job,
+        "device": device,
+        "evidence": data["evidence"],
+        "blind_vote": False,
+        "release_approved": False,
+    }

@@ -59,7 +59,7 @@ The updater fast-forwards a clean branch, verifies bundled sources, refreshes Py
 
 If a check fails after the fast-forward, the new source remains in place. Keep Desktop closed, review the first failure and rerun the updater after correcting it. No automatic reset is performed. For a separate provider rebuild, review the bundled changes and use `source ./mac-env.sh && .venv/bin/python install_upstreams.py --reviewed --rebuild-visualfart --rebuild-yuta`. This runs npm scripts and may install missing providers. Existing approvals are retained.
 
-Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Look for project_mix_pass in studio_tools for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
+Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `playback_feedback` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
 
 If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
 
@@ -257,7 +257,7 @@ For a saved, closed disposable project, call project_production_pass with projec
 
 For a standalone integer PCM WAV, call production_pass with source. If source is an instrumental backing, you may supply a separate isolated vocal. Align their starts beforehand. Both must have identical sample rates and lengths. Keep each input between 16 and 192 kHz with one or two channels and at most 32 million channel samples, including any reference. The selected review file must fit the same bound. A stereo minute at 48 kHz uses 5.76 million channel samples. A reference is optional and must be an authorised local file.
 
-The pass estimates tempo and key over the first minute, reports changes between eight-second energy windows and compares relative band power against the reference. Energy changes are cues for listening, not inferred verse or chorus labels. The vocal path measures overlapping 1–4.5 kHz energy and attenuates the backing by up to 2.5 dB with smoothing. This cannot assess pronunciation, correct tuning or isolate a voice from a stereo mix. Check the resulting balance by ear. Mono.wav, Quiet.wav and SmallSpeaker.wav provide mono, reduced-level and 300–4000 Hz limited-band checks. They do not model actual devices. Production.json records the selection, measurements and output hashes. A failed pass may leave partial files. Treat a missing report as incomplete.
+The pass estimates tempo and key over the first minute, reports changes between eight-second energy windows and compares relative band power against the reference. Energy changes are cues for listening, not inferred verse or chorus labels. The vocal path measures overlapping 1–4.5 kHz energy and attenuates the backing by up to 2.5 dB with smoothing. This cannot assess pronunciation, correct tuning or isolate a voice from a stereo mix. Check the resulting balance by ear. Mono.wav, Quiet.wav and SmallSpeaker.wav provide mono, reduced-level and 300–4000 Hz limited-band checks. See [playback checks and listener notes](#playback-checks-and-listener-notes) for short previews under additional conditions. Production.json records the selection, measurements and output hashes. A failed pass may leave partial files. Treat a missing report as incomplete.
 
 ## Blind listening
 
@@ -401,3 +401,23 @@ If delivery stops before Production.json is published, the next worker checks th
 - If a checkpoint is missing, an input or saved asset has changed, the recovery folder is occupied, or a final manifest already exists, automatic delivery retry is withheld. Inspect the original output and queue history. Never overwrite a partial session.
 
 This checkpoint covers the worker stage of enqueue_production and project_mix_pass. Standalone reviews can reconcile a completed output. An interrupted GarageBand action or unfinished mastering render still requires inspection. The recovery tests interrupt a real local audio child process on synthetic WAVs. Mac login and real project recovery require separate validation.
+
+
+## Playback checks and listener notes
+
+New production passes use the **retained** full-length WAV for every playback check. When a mixer change is rejected, this can be the pre-edit baseline. Older reports used the mastering selection. The labelled A/B previews remain separate, so a trial that was held back is still available for comparison.
+
+Open Report.html and expand Playback simulations. The Playback folder contains six 16-bit WAVs of the same passage, up to 15 seconds long. LGMS chooses the highest total signal energy on a one-second grid and checks the last possible start as well. This can miss quieter details. It does not identify the most memorable hook.
+
+| File | Signal processing | Suggested check |
+| --- | --- | --- |
+| Headphones.wav | Direct source channels | Hard pans and clicks |
+| StudioMonitors.wav | 40 Hz high-pass with delayed crossfeed for stereo sources | Centre stability |
+| Earbuds.wav | 150 Hz high-pass to approximate a loose fit | Bass audibility |
+| Mobile.wav | Mono, 450 Hz to 6 kHz | Vocal clarity and cancellation |
+| Car.wav | Parallel low-pass at 120 Hz to emphasise bass | Low-end masking |
+| Room.wav | Three early reflections at 17, 29 and 43 ms | Blurred consonants and transients |
+
+These are approximate signal tests. They do not measure a room, a listener or any particular hardware. Each short file includes a peak trim when necessary and 10 ms fades at cut edges. The reported RMS change is measured against the direct clip after trimming. Silent clips are marked separately. These differences are expected and do not score artistic quality. Use the loudness-matched A/B pair for preference comparisons.
+
+For a completed queued job, listen to the **retained full WAV** on a real device and give your own observation. Call playback_feedback with job, device, note and optionally second (seconds into the full recording). The accepted device labels are monitors, headphones, earbuds, mobile, car, small speakers and other. Keep notes free of personal information. The job history contains the listener-reported observation, device, audio digest and optional timestamp. The tool cannot independently verify what you heard. Never submit an observation generated from the simulations. Notes do not count as blind votes, change preferences or grant publication rights.

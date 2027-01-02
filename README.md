@@ -28,7 +28,8 @@ With the [local plugin enabled](SETUP.md#chatgpt-desktop), put two aligned PCM W
 | --- | --- |
 | **OriginalComparison/A.wav** and **B.wav** | A sums the supplied stems at their original balance. B includes vocal processing, backing adjustments and the selected mastering result. Levels are matched within 0.2 LU. |
 | **Lead.wav** and **Backing.wav** in the output folder | Solo the processed parts or sum them at unity to rebuild **VocalMix.wav**. |
-| **Mono.wav**, **Quiet.wav**, **SmallSpeaker.wav** | Check for disappearing layers, buried vocals and weak midrange. These are simulations. |
+| **Mono.wav**, **Quiet.wav**, **SmallSpeaker.wav** | Check the retained version for disappearing layers, buried vocals and weak midrange. |
+| **[Playback/](SETUP.md#playback-checks-and-listener-notes)** | Hear the same passage through six simulated playback conditions. Record real device observations separately with `playback_feedback`. |
 | **[Report.html](SETUP.md#local-production-report)** | Play matched previews locally, compare delivery measurements and find the retained audio, decisions and rollback instructions. |
 | **Production.json** | Inspect the technical decision, timestamps, input fingerprints and the version retained for comparison. |
 

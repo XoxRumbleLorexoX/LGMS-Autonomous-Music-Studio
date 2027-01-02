@@ -40,8 +40,13 @@ class Health(unittest.IsolatedAsyncioTestCase):
                 studio, "studio_catalogue", return_value=catalogue
             ) as discover,
             patch.object(studio, "invoke_tool", return_value=probe) as invoke,
+            patch.object(studio, "STARTUP_REVISION", "a" * 40),
+            patch.object(studio, "checkout_revision", return_value="b" * 40),
         ):
             report = await studio.studio_health(True, True)
+        self.assertTrue(report["restart_required"])
+        self.assertEqual(report["checkout_revision"], "b" * 40)
+        self.assertEqual(report["startup_revision"], "a" * 40)
         discover.assert_awaited_once()
         invoke.assert_awaited_once_with("visualfart", "gb_check_permissions", {})
         self.assertFalse(report["garageband_running"])

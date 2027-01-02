@@ -222,7 +222,7 @@ def enqueue_production(
         {
             "paths": paths,
             "whole_mix": "vocal" in paths,
-            "report_version": 1,
+            "report_version": 2,
             "hashes": {k: digest(Path(v)) for k, v in paths.items()},
             "target": float(target),
             "preferences": prefs,
@@ -254,7 +254,7 @@ def enqueue_mixer_revision(
             "paths": paths,
             "hashes": hashes,
             "whole_mix": True,
-            "report_version": 1,
+            "report_version": 2,
             "target": float(target),
             "preferences": studio_preferences(),
             "mixer": {"before": before, "after": after, "working_sha256": project_hash},
@@ -599,6 +599,7 @@ def verify_output(row, details=None):
             or (expected == "Candidate.wav" and report["technical_status"] != "pass")
         ):
             raise ValueError("Invalid selection")
+    status = report["technical_status"]
     if spec and (spec.get("whole_mix") or "whole_mix" in production):
         status = _verify_comparison(
             parent,
@@ -615,8 +616,13 @@ def verify_output(row, details=None):
                 retained=production["retained"],
                 vocal_policy=spec["preferences"].get("vocal_policy"),
             )
-        return status
-    return report["technical_status"]
+    if spec and (spec.get("report_version", 0) >= 2 or "playback" in production):
+        from playback import verify_checks
+
+        verify_checks(parent, production["playback"], media(production["retained"]))
+        if details is not None:
+            details["playback"] = production["playback"]
+    return status
 
 
 def review_result(job: str) -> dict:
