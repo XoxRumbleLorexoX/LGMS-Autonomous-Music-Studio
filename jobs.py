@@ -17,6 +17,7 @@ import wave
 from contextlib import contextmanager
 from pathlib import Path
 
+import balance_queue
 from bounce import digest, inspect_audio
 from input_copies import ROLES, verify_inputs
 from projects import media
@@ -73,6 +74,7 @@ def database():
             db.execute("""CREATE TABLE IF NOT EXISTS early_retries(
                 job TEXT PRIMARY KEY REFERENCES jobs(id), sha TEXT NOT NULL,
                 source TEXT NOT NULL, target REAL NOT NULL)""")
+            balance_queue.schema(db)
             db.execute("BEGIN IMMEDIATE")
             yield db
     finally:
@@ -93,6 +95,11 @@ def get(db, job):
 
 
 def mark(db, job, state, stage, detail=""):
+    if state in ("failed", "cancelled", "interrupted"):
+        db.execute(
+            "UPDATE balance_tasks SET state='cancelled',reason=? WHERE parent=? AND state IN ('pending','paused')",
+            ("Baseline " + state, job),
+        )
     db.execute(
         "UPDATE jobs SET state=?,stage=?,detail=? WHERE id=?",
         (state, stage, detail, job),
@@ -216,8 +223,9 @@ def enqueue_production(
     guide: str = "",
     harmony: dict | None = None,
     expected_session_sha256: str = "",
+    auto_balance: list[int] | None = None,
 ) -> dict:
-    """Queue a local WAV or MixSession.json for production. Sessions include editable stems and support expected_session_sha256 and optional reference, without additional vocal inputs. An aligned isolated guide enables review and separate adaptive pitch and timing alternatives, never part of the mix. Use vocal_chain dry, adaptive or learn only for isolated vocals. Optional harmony takes key, bpm and direction above or below for a separate MIDI and synthetic preview."""
+    """Queue a local WAV or MixSession.json for production. For a session, auto_balance=[lead_track, backing_track] authorises one worker section automation trial on a copy using distinct one-based tracks. Follow review_status.auto_balance for the child. Sessions include editable stems and support expected_session_sha256 and optional reference, without additional vocal inputs. An aligned isolated guide enables review and separate adaptive pitch and timing alternatives, never part of the mix. Use vocal_chain dry, adaptive or learn only for isolated vocals. Optional harmony takes key, bpm and direction above or below for a separate MIDI and synthetic preview."""
     return _queue_production(
         source,
         reference,
@@ -227,6 +235,7 @@ def enqueue_production(
         guide,
         harmony,
         expected_session_sha256,
+        auto_balance=auto_balance,
     )
 
 
@@ -242,6 +251,7 @@ def _queue_production(
     *,
     revision=None,
     frozen_preferences=None,
+    auto_balance=None,
 ):
     from vocal_harmony import harmony_request
 
@@ -256,6 +266,20 @@ def _queue_production(
         source, bundle = pin_bundle(source, expected_session_sha256)
     elif expected_session_sha256:
         raise ValueError("Supply MixSession.json for a pinned session")
+    if auto_balance is not None and (
+        not bundle
+        or revision
+        or not isinstance(auto_balance, list)
+        or len(auto_balance) != 2
+        or auto_balance[0] == auto_balance[1]
+        or any(
+            type(i) is not int or not 1 <= i <= len(bundle["tracks"])
+            for i in auto_balance
+        )
+    ):
+        raise ValueError(
+            "Use a stem session and distinct one-based lead and backing track numbers"
+        )
     harmony = harmony_request(vocal, harmony)
     from listening import freeze_policy
 
@@ -305,6 +329,12 @@ def _queue_production(
     ):
         raise ValueError("Align backing and vocal before submission")
     hashes = {k: digest(Path(v)) for k, v in paths.items()}
+    if (
+        revision
+        and revision.get("automatic")
+        and hashes.get("reference") != revision["reference_sha256"]
+    ):
+        raise ValueError("Reference changed since baseline submission")
     if bundle and hashes["source"] != bundle["mix_sha256"]:
         raise ValueError("Session mix changed during submission")
     data = json.dumps(
@@ -313,6 +343,7 @@ def _queue_production(
             "whole_mix": "vocal" in paths,
             **({"harmony": harmony} if harmony else {}),
             **({"stem_bundle": bundle} if bundle else {}),
+            **({"auto_balance": auto_balance} if auto_balance else {}),
             "report_version": 16,
             "delivery_inventory": True,
             "hashes": hashes,
@@ -327,7 +358,11 @@ def _queue_production(
         prefix + hashlib.sha256(data.encode()).hexdigest(),
         target,
         data,
-        reuse_completed=bool(revision),
+        reuse_completed=bool(revision or auto_balance),
+        auto_balance=auto_balance,
+        parent=revision["parent_job"]
+        if revision and revision.get("automatic")
+        else None,
     )
 
 
@@ -360,7 +395,13 @@ def stem_balance_review(
 
 
 def _stem_revision(
-    job, edits, pair=None, enqueue=False, retry_terminal=False, section_automation=False
+    job,
+    edits,
+    pair=None,
+    enqueue=False,
+    retry_terminal=False,
+    section_automation=False,
+    automatic=False,
 ):
     with database() as db:
         row = get(db, job)
@@ -426,7 +467,16 @@ def _stem_revision(
         "prior_holds": holds,
         "edits": edits,
     }
-    prefs = studio_preferences()
+    if automatic:
+        if (
+            list(pair) != spec.get("auto_balance")
+            or not section_automation
+            or not enqueue
+        ):
+            raise ValueError("Unexpected automatic balance request")
+        origin["automatic"] = True
+        origin["reference_sha256"] = spec["hashes"].get("reference")
+    prefs = spec["preferences"] if automatic else studio_preferences()
     identity = json.dumps([origin, advice, prefs], sort_keys=True, allow_nan=False)
     request = hashlib.sha256(identity.encode()).hexdigest()
     origin["request_sha256"] = request
@@ -590,7 +640,16 @@ def enqueue_revision(edited, baseline, final, initial, target, kind, evidence):
     )
 
 
-def _enqueue(path, sha, target_lufs, spec=None, *, reuse_completed=False):
+def _enqueue(
+    path,
+    sha,
+    target_lufs,
+    spec=None,
+    *,
+    reuse_completed=False,
+    auto_balance=None,
+    parent=None,
+):
     with database() as db:
         if stopped(db):
             raise ValueError("Worker stopped locally")
@@ -608,6 +667,7 @@ def _enqueue(path, sha, target_lufs, spec=None, *, reuse_completed=False):
         )
         if spec is not None:
             db.execute("INSERT INTO productions VALUES(?,?)", (job, spec))
+        balance_queue.stage(db, job, auto_balance, parent)
         mark(db, job, "queued", "pending")
         return {"job": job, "existing": False}
 
@@ -658,6 +718,12 @@ def queue_health():
                 ):
                     label = state if state in known else "unknown"
                     result["counts"][label] = result["counts"].get(label, 0) + count
+                if db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='balance_tasks'"
+                ).fetchone():
+                    result["balance_pending"] = db.execute(
+                        "SELECT count(*) FROM balance_tasks WHERE state='pending'"
+                    ).fetchone()[0]
                 beat = db.execute(
                     "SELECT value FROM settings WHERE key='worker_heartbeat'"
                 ).fetchone()
@@ -713,6 +779,7 @@ def review_status(job: str = "") -> dict:
         result = {
             k: row[k] for k in ("id", "state", "stage", "target", "attempts", "detail")
         }
+        result.update(balance_queue.status(db, job))
         result["kind"] = "production" if row["sha"].startswith("pass:") else "review"
         result["history"] = [
             dict(r)
@@ -731,6 +798,10 @@ def control_review(job: str, action: str) -> dict:
     with database() as db:
         row = get(db, job)
         state = row["state"]
+        if state == "complete":
+            response = balance_queue.control(db, job, action, stopped(db))
+            if response:
+                return response
         if action == "pause" and state in ("queued", "running"):
             new = "paused" if state == "queued" else "pausing"
         elif action == "resume" and state in ("paused", "pausing") and not stopped(db):
@@ -747,6 +818,9 @@ def stop_reviews() -> dict:
     """Latch a stop for this queue. Active processing is interrupted by the worker. Reset locally only."""
     with database() as db:
         db.execute("INSERT OR REPLACE INTO settings VALUES('stop',1)")
+        db.execute(
+            "UPDATE balance_tasks SET state='paused' WHERE state='pending' AND parent IN (SELECT id FROM jobs WHERE state='complete')"
+        )
         for row in db.execute(
             "SELECT * FROM jobs WHERE state IN ('queued','running','pausing','paused')"
         ).fetchall():
@@ -1165,6 +1239,8 @@ def review_result(job: str) -> dict:
     if path.read_bytes() != data:
         raise ValueError("Report changed")
     report = json.loads(data)
+    with database() as db:
+        details.update(balance_queue.status(db, job))
     return {
         **{
             k: report[k]
@@ -1528,6 +1604,8 @@ def terminate(proc):
 
 
 def run_one(lock):
+    if balance_queue.advance():
+        return True
     with database() as db:
         _heartbeat(db)
         row = db.execute(

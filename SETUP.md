@@ -437,6 +437,19 @@ The worker uses the saved balance and automation. To change them first, call `mi
 
 This path produces an LGMS session. Any original GarageBand package remains separate.
 
+## Automatic balance from one submission
+
+> Produce my saved LGMS session. Track 2 carries the lead and track 1 is the backing. Use auto_balance=[2,1] to try one targeted backing edit on a copy. Give me the retained audio and matched previews when ready.
+
+Pass `auto_balance=[2,1]` to `enqueue_production` with a **MixSession.json** source. The first number identifies the lead, the second identifies the backing. The worker needs two distinct one-based indices. Omit the option to keep the normal single production. With the [local worker](#unattended-local-audio-reviews) already watching, one submission authorises the baseline, analysis and at most one section automation revision. The worker uses the saved preferences from submission. Keep the original session and any reference available.
+
+1. Check `review_status(job=JOB_ID)`. A completed baseline can still have `auto_balance.state` set to `pending`. The next worker cycle verifies the baseline and checks the selected pair. In manual `--once` mode each cycle needs a separate invocation.
+2. If the state is `skipped`, read `reason` and use the baseline. A `failed` state requires inspection. A worker interruption during the handoff allows one retry. Temporary folders from interrupted work are preserved.
+3. If the state is `submitted`, follow `auto_balance.child` and `child_state`. Use `review_result` on that child when complete. Check its retained file and revision decision, then audition the matched previews. A technical hold keeps the baseline. No vote or release approval is inferred.
+4. Pause, resume or cancel a pending handoff with `control_review` on the completed baseline. Once submitted, control the child directly. An emergency stop pauses pending handoffs. Resetting the stop leaves them paused until resumed.
+
+This option works on editable LGMS stem sessions. It cannot identify musical roles or operate GarageBand tracks directly.
+
 ## Check a lead against a backing track
 
 For a completed editable production, try “Check lead track 2 against backing track 1 in job JOB_ID and show me where they compete.” Call `stem_balance_review(job=JOB_ID, lead_track=2, backing_track=1)`. Choose roles explicitly using one-based session order. The default review makes no edits.

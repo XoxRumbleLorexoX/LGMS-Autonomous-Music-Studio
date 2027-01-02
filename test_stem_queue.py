@@ -195,12 +195,16 @@ class Transport(unittest.IsolatedAsyncioTestCase):
                     source=session["session"],
                     expected_session_sha256=session["session_sha256"],
                     reference="Ref.wav",
+                    auto_balance=[2, 1],
                 )
             )["job"]
             self.assertTrue(await asyncio.to_thread(jobs.worker))
             status = await invoke("review_status", job=job)
             self.assertEqual(status["state"], "complete", status)
+            self.assertEqual(status["auto_balance"]["state"], "pending")
+            self.assertTrue(await asyncio.to_thread(jobs.worker))
             info = await invoke("review_result", job=job)
+            self.assertEqual(info["auto_balance"]["state"], "skipped")
             review = await invoke(
                 "stem_balance_review", job=job, lead_track=2, backing_track=1
             )

@@ -110,7 +110,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 104 | Advanced | Quantisation | tested | arrange_notes  |
 | 105 | Advanced | Mastering | partial | master_bounce / export_master AIFF and WAV level mastering plus linked peak control in audition tested locally, live GarageBand export untested |
 | 106 | Advanced | Iterative refinement | partial | audition / review_result up to two measured renders with matched previews and premaster fallback, listening approval required |
-| 107 | Advanced | Render queue | partial | enqueue_review / enqueue_production / render_queue Linux worker with editable stem delivery, sample replay and one bounded restart before rendering or from a verified master, live DAW excluded |
+| 107 | Advanced | Render queue | partial | enqueue_review / enqueue_production / render_queue Linux worker with optional automatic section revision, editable stem delivery, sample replay and one bounded restart before rendering or from a verified master, live DAW excluded |
 | 108 | Advanced | Project snapshots | tested | snapshot / compare_session / verify_arrangement_copy verified copies and deterministic replay of prepared slots from a synthetic backup |
 | 109 | Advanced | Logic adapter | partial | inspect_project read-only Logic-compatible package metadata, synthetic fixture |
 | 110 | Advanced | REAPER adapter | partial | inspect_reaper read-only RPP track count, items and tempo, synthetic fixture |
