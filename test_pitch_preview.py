@@ -143,7 +143,13 @@ class Pitch(unittest.TestCase):
         self.assertIn("Pitch/Alternative.wav", Path(result["report"]).read_text())
         self.assertIn("Timing/Alternative.wav", Path(result["report"]).read_text())
         self.assertEqual(result["timing_preview"]["edits"][0]["after_ms"], 40)
-        from listening import vocal_edit_comparison
+        from listening import (
+            blind_choice,
+            enqueue_vocal_choice,
+            listening_history,
+            vocal_edit_comparison,
+            vocal_revision_comparison,
+        )
 
         for edit in ("pitch", "timing"):
             ctx = result[edit + "_preview"]["context"]
@@ -152,7 +158,11 @@ class Pitch(unittest.TestCase):
             self.assertLessEqual(abs(a["lufs"] - b["lufs"]), 0.2)
             path = edit.title() + "/Context/B.wav"
             self.assertIn(path, Path(result["report"]).read_text())
-            trial = vocal_edit_comparison(job, edit)
+            with patch("listening.secrets.randbelow", return_value=1):
+                trial = vocal_edit_comparison(job, edit)
+            self.assertNotIn("vocal_choice", listening_history()[0])
+            with self.assertRaisesRegex(ValueError, "explicit"):
+                enqueue_vocal_choice(trial["trial"])
             self.assertTrue(Path(trial["player"]).is_file())
             self.assertNotIn("order", trial)
             audio = folder / path
@@ -161,6 +171,33 @@ class Pitch(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "comparison audio changed"):
                 vocal_edit_comparison(job, edit)
             audio.write_bytes(data)
+            vote = blind_choice(
+                trial["trial"], "A" if edit == "pitch" else "B", "synthetic test only"
+            )
+            if edit == "pitch":
+                self.assertEqual(vote["vocal_choice"], "pitch")
+                selected = trial["trial"]
+            else:
+                self.assertEqual(vote["vocal_choice"], "original")
+                with self.assertRaisesRegex(ValueError, "preferred the original"):
+                    enqueue_vocal_choice(trial["trial"])
+        jobs.save_preference("vocal_chain", "dry")
+        child = enqueue_vocal_choice(selected)["job"]
+        self.assertEqual(child, enqueue_vocal_choice(selected)["job"])
+        self.assertTrue(jobs.worker())
+        revision = jobs.review_result(child)
+        self.assertEqual(enqueue_vocal_choice(selected)["job"], child)
+        self.assertEqual(revision["vocal_revision"]["parent_job"], job)
+        self.assertEqual(revision["vocal_policy"]["mode"], "adaptive")
+        self.assertEqual(
+            revision["input_backups"]["vocal"], preview["alternative_sha256"]
+        )
+        self.assertNotIn("guide", revision["input_backups"])
+        self.assertNotIn("pitch_preview", revision)
+        self.assertIn(selected, Path(revision["report"]).read_text())
+        self.assertFalse(revision["release_approved"])
+        self.assertTrue(Path(vocal_revision_comparison(child)["player"]).is_file())
+        self.assertEqual(jobs.review_result(job)["retained"], result["retained"])
         with self.assertRaisesRegex(ValueError, "pitch or timing"):
             vocal_edit_comparison(job, "../guide")
         timing = folder / "Timing/Alternative.wav"
@@ -175,6 +212,8 @@ class Pitch(unittest.TestCase):
         (folder / "Pitch/Alternative.wav").write_bytes(b"changed")
         with self.assertRaisesRegex(ValueError, "Pitch preview changed"):
             jobs.review_result(job)
+        with self.assertRaisesRegex(ValueError, "Pitch preview changed"):
+            enqueue_vocal_choice(selected)
 
 
 @unittest.skipUnless(MEDIA, "FFmpeg required")

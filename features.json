@@ -661,8 +661,8 @@
     "group": "Workflow",
     "name": "Compare versions",
     "status": "tested",
-    "route": "compare_versions / blind_compare",
-    "scope": "randomised matched PCM trials and voting tested, browser playback unverified"
+    "route": "compare_versions / blind_compare / enqueue_vocal_choice / vocal_revision_comparison",
+    "scope": "randomised matched PCM trials and selected vocal revisions tested on synthetic inputs, live listening unverified"
   },
   {
     "group": "Workflow",

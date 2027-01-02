@@ -66,6 +66,10 @@ def write_report(folder, production, review):
         f"<p>Retained for listening &nbsp; {link(retained, retained.name)}</p>",
         "<p>Listen before release. No listener approval or publication is implied.</p>",
     ]
+    if revision := production.get("preferences", {}).get("vocal_revision"):
+        lines.append(
+            f"<p>Listener-selected {escape(revision['edit'])} alternative · parent job {escape(revision['parent_job'])} · blind trial {escape(revision['trial'])} · choice {escape(revision['choice'])}. The original mix remains available.</p>"
+        )
     if production.get("recovered_from_master"):
         lines.append(
             "<p>Delivery resumed from the verified mastering checkpoint. The interrupted output folder is preserved.</p>"

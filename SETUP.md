@@ -67,7 +67,7 @@ The updater refuses to overwrite ignored files such as local provider configurat
 
 If a check fails after the fast-forward, the new source remains in place. Keep Desktop closed, review the first failure and rerun the updater after correcting it. No automatic reset is performed. For a separate provider rebuild, review the bundled changes and use `source ./mac-env.sh && .venv/bin/python install_upstreams.py --reviewed --rebuild-visualfart --rebuild-yuta`. This runs npm scripts and may install missing providers. Existing approvals are retained.
 
-Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `vocal_edit_comparison` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
+Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `enqueue_vocal_choice` and `vocal_revision_comparison` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
 
 If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
 
@@ -477,6 +477,18 @@ For a blind listen, use the job ID from `enqueue_production` once the job comple
 Repeat with `timing` if available. Only use `blind_choice` after listening. A vote records a preference for the pair. It does not apply the edit or train the vocal effects chain.
 
 For a labelled listen, open Report.html. Under Pitch or Timing, **Context/A.wav** uses the original lead and **Context/B.wav** uses the alternative. Both use the raw backing at the same relative gain, with peak protection and measured loudness matching within 0.2 LU. Neither contains the guide, reference, mastering or effects from the processed mix. If the sum cancels, the levels cannot be verified or free space is insufficient, check the reason in the report. Standalone previews and older jobs only provide the isolated comparison.
+
+## Mix the take you chose
+
+After a new `vocal_edit_comparison` trial, record the listener's actual answer with `blind_choice`. The result reveals `vocal_choice`. If the alternative won, you can request the following in the same conversation.
+
+> Queue the take I chose with `enqueue_vocal_choice` using that trial ID. Keep my previous mix. When the new job completes, check both technical reports and start a blind `vocal_revision_comparison` with the new job ID.
+
+The first command rechecks the trial previews, parent job and alternative stem before queueing. Pending trials, ties, neither, votes for the original and older trials without edit information cannot trigger a revision. Keep the original files and job folder in place. Use an authorised running worker to process the queue.
+
+The new job takes a fresh backup, keeps the original backing, optional reference, loudness target and frozen vocal policy, and uses just the chosen alternative as the lead. It omits the guide to avoid producing another round of corrections. Repeating the command for the same trial returns the current or completed job. Report.html and `review_result` identify the parent job and trial.
+
+The second comparison uses the version retained by each job, including a dry fallback if required. After a real vote, `preferred_job` identifies the chosen job or remains empty for a tie or neither. A listening preference leaves all technical holds in place and never authorises release.
 
 ## Make room for the lead
 

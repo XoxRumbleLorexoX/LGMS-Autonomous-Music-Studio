@@ -103,10 +103,24 @@ def vocal_edit_comparison(job: str, edit: str) -> dict:
         root / "A.wav",
         root / "B.wav",
         mixer_hashes=[ctx["previews"][label]["sha256"] for label in "AB"],
+        vocal_edit={
+            "job": job,
+            "edit": edit,
+            "alternative_sha256": ctx["alternative_sha256"],
+        },
     )
 
 
-def _compare(first, second, context=None, *, mixer_hashes=None, arrangement=None):
+def _compare(
+    first,
+    second,
+    context=None,
+    *,
+    mixer_hashes=None,
+    arrangement=None,
+    vocal_edit=None,
+    revision_jobs=None,
+):
     sources = [media(first), media(second)]
     if sources[0].samefile(sources[1]):
         raise ValueError("Choose two separate exports")
@@ -153,6 +167,10 @@ def _compare(first, second, context=None, *, mixer_hashes=None, arrangement=None
             "levels": levels,
             "before": meters,
         }
+        if revision_jobs:
+            evidence["revision_jobs"] = revision_jobs
+        if vocal_edit:
+            evidence["vocal_edit"] = vocal_edit
         if arrangement:
             evidence["arrangement_trial"] = arrangement
         if context:
@@ -193,6 +211,16 @@ def _summary(row):
             data["arrangement_choice"] = dict(
                 zip(("first", "second"), pair, strict=True)
             ).get(mapping.get(row["choice"]), row["choice"])
+        if "revision_jobs" in evidence:
+            data["preferred_job"] = evidence["revision_jobs"].get(
+                mapping.get(row["choice"])
+            )
+        if "vocal_edit" in evidence:
+            info = evidence["vocal_edit"]
+            data["parent_job"] = info["job"]
+            data["vocal_choice"] = {"first": "original", "second": info["edit"]}.get(
+                mapping.get(row["choice"]), row["choice"]
+            )
         if "vocal_trial" in evidence:
             data["processor"] = evidence["vocal_trial"].get("processor", "broadband")
             data["vocal_chain"] = {"first": "dry", "second": "adaptive"}.get(
@@ -218,6 +246,11 @@ def blind_choice(trial: str, choice: str, reason: str = "") -> dict:
     if not row or row["choice"] is not None:
         raise ValueError("Unknown or already answered trial")
     evidence = json.loads(row["evidence"])
+    _verify_listening_files(evidence)
+    return _record_choice(trial, choice, reason)
+
+
+def _verify_listening_files(evidence):
     for path, sha in evidence.get("arrangement_trial", {}).get("midi", {}).items():
         if digest(media(path)) != sha:
             raise ValueError("Arrangement MIDI changed")
@@ -228,6 +261,9 @@ def blind_choice(trial: str, choice: str, reason: str = "") -> dict:
         path = media(Path(evidence["folder"]) / (label + ".wav"))
         if digest(path) != evidence["levels"][label]["sha256"]:
             raise ValueError("Preview changed")
+
+
+def _record_choice(trial, choice, reason):
     with database() as db:
         count = db.execute(
             "UPDATE listening SET choice=?,reason=?,decided=? WHERE id=? AND choice IS NULL",
@@ -238,6 +274,76 @@ def blind_choice(trial: str, choice: str, reason: str = "") -> dict:
         return _summary(
             db.execute("SELECT * FROM listening WHERE id=?", (trial,)).fetchone()
         )
+
+
+def enqueue_vocal_choice(trial: str) -> dict:
+    """On request, queue a separate mix only for a listener-selected pitch or timing alternative. Does not grant release approval."""
+    from jobs import _enqueue_vocal_revision
+    from vocal_context import KINDS
+
+    with database() as db:
+        vote = db.execute("SELECT * FROM listening WHERE id=?", (trial,)).fetchone()
+        if not vote or vote["choice"] not in ("A", "B"):
+            raise ValueError("Requires an explicit listener choice of A or B")
+        evidence = json.loads(vote["evidence"])
+        info = evidence.get("vocal_edit", {})
+        edit = info.get("edit")
+        if edit not in KINDS or evidence["order"] not in ([0, 1], [1, 0]):
+            raise ValueError("Choose a vocal edit comparison")
+        if _summary(vote)["preferred"] != "second":
+            raise ValueError("The listener preferred the original vocal")
+        row = get(db, info["job"])
+    if row["state"] != "complete":
+        raise ValueError("Parent production is incomplete")
+    _verify_listening_files(evidence)
+    details = {}
+    verify_output(row, details)
+    preview = details.get(edit + "_preview", {})
+    ctx = preview.get("context", {})
+    root = folder(row) / KINDS[edit]
+    if (
+        ctx.get("status") != "preview"
+        or preview["alternative_sha256"] != info["alternative_sha256"]
+        or evidence["sha"] != [ctx["previews"][label]["sha256"] for label in "AB"]
+        or evidence["sources"]
+        != [str(root / "Context" / (label + ".wav")) for label in "AB"]
+    ):
+        raise ValueError("Vocal edit differs from the auditioned pair")
+    origin = {
+        "parent_job": row["id"],
+        "trial": trial,
+        "edit": edit,
+        "choice": vote["choice"],
+        "decided": vote["decided"],
+        "alternative_sha256": preview["alternative_sha256"],
+    }
+    return _enqueue_vocal_revision(row, root / "Alternative.wav", origin)
+
+
+def vocal_revision_comparison(job: str) -> dict:
+    """Blindly compare the retained parent mix and retained vocal revision. Technical holds remain in force."""
+    from jobs import review_result
+
+    revision = review_result(job)
+    origin = revision.get("vocal_revision")
+    if not origin:
+        raise ValueError("Choose a completed listener-selected vocal revision")
+    parent = review_result(origin["parent_job"])
+
+    def retained_hash(result):
+        check = result["whole_mix"]
+        return (
+            check["source_sha256"]
+            if check["technical_status"] != "pass"
+            else check["candidate_sha256"]
+        )
+
+    return _compare(
+        parent["retained"],
+        revision["retained"],
+        mixer_hashes=[retained_hash(parent), retained_hash(revision)],
+        revision_jobs={"first": origin["parent_job"], "second": job},
+    )
 
 
 def listening_history(limit: int = 10) -> list[dict]:

@@ -57,6 +57,73 @@ class Listening(unittest.TestCase):
             listening.blind_choice(pair["trial"], "tie")
         self.assertIsNone(listening.listening_history()[0]["choice"])
 
+    def test_non_edit_choices(self):
+        with listening.database() as db:
+            for vote in ("tie", "neither", "A"):
+                db.execute(
+                    "INSERT INTO listening(id,evidence,created,choice) VALUES(?,?,?,?)",
+                    (vote, "{}", 1, vote),
+                )
+        for vote in ("tie", "neither", "A", "unknown"):
+            with self.assertRaises(ValueError):
+                listening.enqueue_vocal_choice(vote)
+        with listening.database() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0], 0)
+
+    def test_revision_vote_with_fallback(self):
+        def result(job):
+            parent = job == "parent"
+            path = self.root / ("secret0.wav" if parent else "secret1.wav")
+            key = "source_sha256" if parent else "candidate_sha256"
+            return {
+                "retained": str(path),
+                "whole_mix": {
+                    "technical_status": "review" if parent else "pass",
+                    key: listening.digest(path),
+                },
+                "vocal_revision": {"parent_job": "parent"} if not parent else None,
+            }
+
+        with (
+            patch("jobs.review_result", side_effect=result),
+            patch("listening.secrets.randbelow", return_value=1),
+        ):
+            trial = listening.vocal_revision_comparison("child")
+        self.assertNotIn("preferred_job", listening.listening_history()[0])
+        vote = listening.blind_choice(trial["trial"], "A", "synthetic fixture")
+        self.assertEqual(vote["preferred_job"], "child")
+        self.assertFalse(vote["release_approved"])
+        with self.assertRaisesRegex(ValueError, "vocal edit comparison"):
+            listening.enqueue_vocal_choice(trial["trial"])
+
+    def test_revision_identity(self):
+        evidence = {
+            "folder": str(self.root),
+            "order": [0, 1],
+            "revision_jobs": {"first": "parent", "second": "child"},
+            "before": [{}, {}],
+            "levels": {},
+        }
+        for order in ([0, 1], [1, 0]):
+            evidence["order"] = order
+            for choice in (None, "tie", "neither", "A", "B"):
+                row = {
+                    "id": "trial",
+                    "choice": choice,
+                    "reason": "",
+                    "evidence": json.dumps(evidence),
+                }
+                result = listening._summary(row)
+                if not choice:
+                    self.assertNotIn("preferred_job", result)
+                elif choice in ("tie", "neither"):
+                    self.assertIsNone(result["preferred_job"])
+                else:
+                    self.assertEqual(
+                        result["preferred_job"],
+                        ("parent", "child")[order["AB".index(choice)]],
+                    )
+
     def test_original_only(self):
         with self.assertRaises(ValueError):
             listening.blind_compare("secret0.wav", "secret0.wav")

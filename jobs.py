@@ -247,6 +247,29 @@ def enqueue_production(
     )
 
 
+def _enqueue_vocal_revision(row, alternative, origin):
+    spec = production_spec(row)
+    if not spec or "guide" not in spec["paths"] or spec.get("report_version", 0) < 9:
+        raise ValueError("Requires a guided vocal production")
+    for key in ("paths", "hashes"):
+        del spec[key]["guide"]
+    spec["paths"]["vocal"] = str(alternative)
+    spec["hashes"]["vocal"] = origin["alternative_sha256"]
+    spec["preferences"]["vocal_revision"] = origin
+    for role, path in spec["paths"].items():
+        if media(path) != Path(path) or digest(Path(path)) != spec["hashes"][role]:
+            raise ValueError("Vocal revision input changed")
+    data = json.dumps(spec, sort_keys=True)
+    result = _enqueue(
+        Path(row["source"]),
+        "pass:" + hashlib.sha256(data.encode()).hexdigest(),
+        row["target"],
+        data,
+        reuse_completed=True,
+    )
+    return {**result, "vocal_revision": origin, "release_approved": False}
+
+
 def enqueue_mixer_revision(
     edited, baseline, final, initial, target, before, after, project_hash
 ):
@@ -293,14 +316,14 @@ def enqueue_revision(edited, baseline, final, initial, target, kind, evidence):
     )
 
 
-def _enqueue(path, sha, target_lufs, spec=None):
+def _enqueue(path, sha, target_lufs, spec=None, *, reuse_completed=False):
     with database() as db:
         if stopped(db):
             raise ValueError("Worker stopped locally")
         existing = db.execute(
             """SELECT id FROM jobs WHERE source=? AND sha=? AND target=?
-            AND state IN ('queued','running','paused','pausing','cancelling')""",
-            (str(path), sha, target_lufs),
+            AND (state IN ('queued','running','paused','pausing','cancelling') OR (? AND state='complete'))""",
+            (str(path), sha, target_lufs, reuse_completed),
         ).fetchone()
         if existing:
             return {"job": existing[0], "existing": True}
@@ -541,6 +564,11 @@ def verify_output(row, details=None, *, verified_review=None):
         ):
             raise ValueError("Incomplete production")
         production = json.loads(manifest.read_text())
+        revision = spec["preferences"].get("vocal_revision")
+        if production.get("preferences", {}).get("vocal_revision") != revision:
+            raise ValueError("Vocal revision history changed")
+        if revision and details is not None:
+            details["vocal_revision"] = revision
         if spec.get("report_version", 0) >= 3 or "input_backups" in production:
             if production.get("input_backups") != spec["hashes"]:
                 raise ValueError("Input backup registration mismatch")
