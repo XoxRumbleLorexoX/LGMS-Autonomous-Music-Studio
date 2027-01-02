@@ -23,6 +23,10 @@ def _energy(x, hop):
 
 def _band(x, rate, lo, hi):
     sos = signal.butter(3, [lo, hi], btype="bandpass", fs=rate, output="sos")
+    return _filtered(x, rate, sos)
+
+
+def _filtered(x, rate, sos):
     out = np.empty_like(x, dtype=np.float32)
     # Filter padded blocks to bound scratch memory without shifting the timeline.
     for start in range(0, len(x), rate * 4):
@@ -42,6 +46,81 @@ def _trial_delta(output, rate, hop, active, before, low, high):
         return np.mean(10 ** (values[active] / 10))
 
     return float(10 * np.log10(power(after) / power(before)))
+
+
+def _apply_cut(output, component, rate, hop, desired, attack_ms, release_ms):
+    attack, release = np.exp(-1000 * hop / rate / np.array([attack_ms, release_ms]))
+    control = np.empty_like(desired)
+    current = 0.0
+    for i, value in enumerate(desired):
+        coef = attack if value > current else release
+        current = coef * current + (1 - coef) * value
+        control[i] = current
+    anchors = (np.arange(len(control)) + 0.5) * hop
+    for start in range(0, len(output), rate * 4):
+        end = min(len(output), start + rate * 4)
+        gain = np.interp(np.arange(start, end), anchors, control)
+        output[start:end] += component[start:end] * (
+            10 ** (-gain[:, None] / 20) - 1
+        )
+    windows = np.flatnonzero(
+        np.diff(np.r_[False, control > 0.5, False].astype(int))
+    ).reshape(-1, 2)
+    return control, windows
+
+
+def _split_bands(x, rate, crossovers):
+    # Adjacent low-pass differences telescope to the input, including DC
+    # and the high residual. The dry signal stays in the output once.
+    lower = None
+    for hz in crossovers:
+        sos = signal.butter(4, hz, btype="lowpass", fs=rate, output="sos")
+        upper = _filtered(x, rate, sos)
+        yield upper if lower is None else upper - lower
+        lower = upper
+    yield x - lower
+
+
+def _multiband(x, rate, crossovers, bands):
+    if not 1 <= len(crossovers) <= 4 or len(bands) != len(crossovers) + 1:
+        raise ValueError("Need 1–4 crossovers and one more band than crossovers")
+    last = 0
+    for hz in crossovers:
+        if type(hz) not in (float, int) or not last + 30 <= hz <= rate * 0.48:
+            raise ValueError("Crossovers must ascend by at least 30 Hz, below Nyquist")
+        last = hz
+    ranges = {
+        "threshold_db": (-80, 0), "ratio": (1, 20), "max_cut_db": (0, 12),
+        "attack_ms": (1, 200), "release_ms": (10, 2000),
+    }
+    for band in bands:
+        if not isinstance(band, dict) or band.keys() != ranges.keys():
+            raise ValueError("Supply threshold_db, ratio, max_cut_db, attack_ms and release_ms")
+        for key, (lo, hi) in ranges.items():
+            if type(band[key]) not in (float, int) or not lo <= band[key] <= hi:
+                raise ValueError(f"{key} must be between {lo} and {hi}")
+    edges = [0, *crossovers, rate / 2]
+    output = x.astype(np.float32, copy=True)
+    hop = max(1, round(rate * 0.005))
+    evidence = []
+    for i, part in enumerate(_split_bands(x, rate, crossovers)):
+        band = bands[i]
+        excess = _energy(part, hop) - band["threshold_db"]
+        desired = np.clip(excess * (1 - 1 / band["ratio"]), 0, band["max_cut_db"])
+        control, windows = _apply_cut(
+            output, part, rate, hop, desired, band["attack_ms"], band["release_ms"]
+        )
+        events = [(int(a) * hop, min(int(b) * hop, len(x))) for a, b in windows]
+        evidence.append({
+            **band, "low_hz": edges[i], "high_hz": edges[i + 1],
+            "peak_cut_db": float(control.max()),
+            "active_seconds": sum(b - a for a, b in events) / rate,
+            "event_count": len(events),
+            "first_events": [[a / rate, b / rate] for a, b in events[:30]],
+        })
+    if not np.isfinite(output).all():
+        raise ValueError("Invalid render")
+    return output, evidence
 
 
 def process(
@@ -121,23 +200,9 @@ def process(
             desired = np.minimum(
                 desired, np.clip((levels - middle + 4) * 0.5, 0, limit)
             )
-        attack, release = np.exp(-1000 * hop / rate / np.array([attack_ms, release_ms]))
-        control = np.empty_like(desired)
-        current = 0.0
-        for i, value in enumerate(desired):
-            coef = attack if value > current else release
-            current = coef * current + (1 - coef) * value
-            control[i] = current
-        anchors = (np.arange(len(control)) + 0.5) * hop
-        for start in range(0, len(x), rate * 4):
-            end = min(len(x), start + rate * 4)
-            gain = np.interp(np.arange(start, end), anchors, control)
-            output[start:end] += component[start:end] * (
-                10 ** (-gain[:, None] / 20) - 1
-            )
-        windows = np.flatnonzero(
-            np.diff(np.r_[False, control > 0.5, False].astype(int))
-        ).reshape(-1, 2)
+        control, windows = _apply_cut(
+            output, component, rate, hop, desired, attack_ms, release_ms
+        )
         active = control > 0.5
         if calibration and active.any():
             calibration["trial_high_reduction_db"] = -_trial_delta(
@@ -215,6 +280,22 @@ def dynamic_eq(
     """Apply 1–5 separate downward compression bands to integer PCM WAV. Each needs low_hz, high_hz,
     threshold_db (-80..0 dBFS), ratio (1..20), max_cut_db (0..12). No makeup gain.
     """
+    return _render(source, destination, process, bands, attack_ms, release_ms)
+
+
+def multiband_compress(
+    source: str, destination: str, crossovers_hz: list[float], bands: list[dict]
+) -> dict:
+    """Compress a local PCM WAV in 2–5 stereo-linked bands with no makeup gain.
+    Give 1–4 ascending crossovers in Hz (30 Hz spacing, max 48% of sample rate).
+    Each band, low to high, needs threshold_db (-80..0), ratio (1..20),
+    max_cut_db (0..12), attack_ms (1..200), release_ms (10..2000).
+    Returns reduction events above 0.5 dB and any separate safety trim.
+    """
+    return _render(source, destination, _multiband, crossovers_hz, bands)
+
+
+def _render(source, destination, processor, *args):
     src, dst = media(source), media(destination)
     if src.suffix.lower() != ".wav" or dst.suffix.lower() != ".wav" or dst.exists():
         raise ValueError("Choose a WAV and an unused WAV output")
@@ -222,7 +303,7 @@ def dynamic_eq(
     rate, x = pcm(src)
     if len(x) < rate or x.size > 32_000_000:
         raise ValueError("Use 1 s or more and at most 32 million channel samples")
-    y, evidence = process(x, rate, bands, attack_ms, release_ms)
+    y, evidence = processor(x, rate, *args)
     trim = min(1.0, 0.98 / max(1e-10, float(np.max(abs(y)))))
     with tempfile.TemporaryDirectory(dir=dst.parent) as tmp:
         temp = Path(tmp) / "eq.wav"

@@ -7,7 +7,7 @@ from unittest.mock import patch
 import numpy as np
 from scipy.io import wavfile
 
-from dynamics import deess, dynamic_eq, process
+from dynamics import deess, dynamic_eq, process, _split_bands, _multiband, multiband_compress
 
 
 class Dynamics(unittest.TestCase):
@@ -130,6 +130,55 @@ class Dynamics(unittest.TestCase):
             self.assertEqual(before, src.read_bytes())
             with self.assertRaises(ValueError):
                 dynamic_eq("in.wav", "out.wav", [self.band])
+
+    def test_complementary_split(self):
+        x = np.random.default_rng(7).normal(size=(self.rate * 5 + 7, 2)).astype("float32")
+        splits = [90, 400, 1800, 5500]
+        np.testing.assert_allclose(sum(_split_bands(x, self.rate, splits)), x, atol=1e-6)
+        bypass = dict(threshold_db=-30, ratio=1, max_cut_db=4, attack_ms=5, release_ms=60)
+        y, stats = _multiband(x, self.rate, splits, [bypass] * 5)
+        np.testing.assert_array_equal(y, x)
+        self.assertTrue(all(b["event_count"] == 0 for b in stats))
+
+    def test_crossover_reduction(self):
+        band = dict(threshold_db=-36, ratio=5, max_cut_db=6, attack_ms=4, release_ms=90)
+        x = np.column_stack((self.x, -self.x * 0.25))
+        y, stats = _multiband(x, self.rate, [400, 3500], [
+            band, dict(band, ratio=1), band
+        ])
+        self.assertEqual(stats[1]["peak_cut_db"], 0)
+        self.assertAlmostEqual(stats[2]["first_events"][0][0], 1, delta=0.02)
+        np.testing.assert_allclose(y[:, 1], -y[:, 0] * 0.25, atol=1e-7)
+        def peaks(a):
+            return abs(np.fft.rfft(a[26400:31200, 0]))[[260, 1320]]
+        np.testing.assert_allclose(peaks(y) / peaks(x), [1, 10**(-6/20)], atol=0.01)
+
+    def test_crossover_rejects_invalid_controls(self):
+        band = dict(threshold_db=-30, ratio=2, max_cut_db=4, attack_ms=5, release_ms=60)
+        for edges, values in [
+            ([], [band]), ([900, 500], [band]*3), ([12000], [band]*2),
+            ([500], [band]), ([500], [band, dict(band, ratio=True)]),
+            ([500], [band, dict(band, attack_ms=float("nan"))]),
+            ([500], [band, dict(band, release_ms=1)]),
+        ]:
+            with self.assertRaises(ValueError):
+                _multiband(self.x, self.rate, edges, values)
+
+    def test_multiband_file(self):
+        import hashlib
+        band = dict(threshold_db=-30, ratio=2, max_cut_db=4, attack_ms=5, release_ms=60)
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, LGMS_AUDIO_ROOT=folder):
+            src = Path(folder) / "in.wav"
+            wavfile.write(src, self.rate, (self.x * 32767).astype("int16"))
+            before = src.read_bytes()
+            args = ("in.wav", "out.wav", [3500], [band, band])
+            result = multiband_compress(*args)
+            dst = Path(result["output"])
+            self.assertEqual(hashlib.sha256(dst.read_bytes()).hexdigest(), result["sha256"])
+            self.assertEqual(result["frames"], len(self.x))
+            with self.assertRaises(ValueError):
+                multiband_compress(*args)
+            self.assertEqual(before, src.read_bytes())
 
     def test_reject_bad_stem_sum(self):
         from production import _check_stems

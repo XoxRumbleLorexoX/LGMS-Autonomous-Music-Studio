@@ -451,8 +451,8 @@
     "group": "Mix",
     "name": "Compression",
     "status": "tested",
-    "route": "render_audio / dynamic_eq",
-    "scope": "broadband and up to five dynamic bands, synthetic input"
+    "route": "render_audio / dynamic_eq / multiband_compress",
+    "scope": "broadband, dynamic EQ and 2–5 complementary crossover bands on synthetic PCM"
   },
   {
     "group": "Mix",

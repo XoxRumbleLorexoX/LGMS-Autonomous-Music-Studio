@@ -28,7 +28,7 @@ from projects import inspect_reaper, save_version, local, media, snapshot, verif
 from scores import CONVERSIONS, convert, arrange_notes, plan_sections, arrange_score
 from bounce import master_bounce
 from loops import export_loop
-from dynamics import dynamic_eq
+from dynamics import dynamic_eq, multiband_compress
 from room import convolution_reverb, room_comparison
 from room_learning import room_preferences
 from room_session import prepare_room_session
@@ -90,6 +90,7 @@ mcp.tool()(new_from_template)
 mcp.tool()(master_bounce)
 mcp.tool()(export_loop)
 mcp.tool()(dynamic_eq)
+mcp.tool()(multiband_compress)
 mcp.tool()(convolution_reverb)
 mcp.tool()(room_comparison)
 mcp.tool()(room_preferences)

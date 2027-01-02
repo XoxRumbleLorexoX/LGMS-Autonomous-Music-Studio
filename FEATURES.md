@@ -68,7 +68,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 62 | Mix | Pan | Mac untested | visualfart:gb_set_track_pan also yuta:set_mix with simulated slider readback tested |
 | 63 | Mix | Master volume | Mac untested | visualfart:gb_set_master_volume  |
 | 64 | Mix | EQ | tested | render_audio / dynamic_eq static shelves and linked downward dynamic bands on PCM |
-| 65 | Mix | Compression | tested | render_audio / dynamic_eq broadband and up to five dynamic bands, synthetic input |
+| 65 | Mix | Compression | tested | render_audio / dynamic_eq / multiband_compress broadband, dynamic EQ and 2–5 complementary crossover bands on synthetic PCM |
 | 66 | Mix | Reverb | tested | render_audio / convolution_reverb / room_comparison / room_preferences / prepare_room_session offline stereo room simulation and local impulse responses, editable return, matched comparisons, learned selection, dry fallback, portable room backups and interrupted worker recovery on synthetic PCM |
 | 67 | Mix | Delay | tested | render_audio  |
 | 68 | Mix | Saturation | tested | render_audio  |
