@@ -18,7 +18,7 @@ from release import release_check
 from review import audition
 from acceptance import acceptance_status
 from production import diagnose_audio, production_pass, _produce
-from listening import blind_compare, blind_choice, listening_history, vocal_comparison, vocal_preferences
+from listening import blind_compare, blind_choice, listening_history, mixer_comparison, vocal_comparison, vocal_preferences
 from jobs import (queue_health, enqueue_review, enqueue_production, review_status, control_review, stop_reviews,
                   studio_preferences, save_preference, review_decision, review_result)
 from mix_check import checked_mix, checked_track
@@ -50,6 +50,7 @@ mcp.tool()(production_pass)
 mcp.tool()(blind_compare)
 mcp.tool()(blind_choice)
 mcp.tool()(listening_history)
+mcp.tool()(mixer_comparison)
 mcp.tool()(vocal_comparison)
 mcp.tool()(vocal_preferences)
 for action in (enqueue_review, enqueue_production, review_status, control_review, stop_reviews,

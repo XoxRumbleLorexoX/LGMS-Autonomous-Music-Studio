@@ -13,7 +13,7 @@ from scipy.io import wavfile
 import jobs
 import roundtrip
 import studio
-from acceptance import inspect_actions
+from acceptance import check_mixer_evidence, inspect_actions
 from engineering import render_audio
 
 
@@ -80,9 +80,14 @@ class RoundTrip(unittest.IsolatedAsyncioTestCase):
             (self.active / "Data").write_text(json.dumps(self.mix))
         elif tool == "gb_export_song":
             out = self.active.parent / (args["filename"] + ".aiff")
+            if self.edits and self.failure == "inverted":
+                rate, samples = wavfile.read(self.root / "tone.wav")
+                wavfile.write(self.root / "inverted.wav", rate, -samples)
             await asyncio.to_thread(
                 render_audio,
-                "tone.wav",
+                "inverted.wav"
+                if self.edits and self.failure == "inverted"
+                else "tone.wav",
                 str(out),
                 -3 if self.edits and self.failure != "identical" else 0,
             )
@@ -108,7 +113,66 @@ class RoundTrip(unittest.IsolatedAsyncioTestCase):
         inspect_actions(self.active)
         self.assertEqual(jobs.review_status(result["job"])["state"], "queued")
         self.assertTrue(await asyncio.to_thread(jobs.worker))
-        self.assertTrue(Path(jobs.review_result(result["job"])["report"]).is_file())
+        review = jobs.review_result(result["job"])
+        page = Path(review["report"]).read_text()
+        original = Path(result["baseline"])
+        edited = roundtrip.fingerprint(self.active)
+        check_mixer_evidence(self.active, review, original, edited)
+        with self.assertRaisesRegex(ValueError, "pre-edit"):
+            check_mixer_evidence(self.active, review, Path(result["edited"]), edited)
+        with self.assertRaisesRegex(ValueError, "working copy"):
+            check_mixer_evidence(self.active, review, original, "changed")
+        self.assertIn("Pre-edit GarageBand bounce", page)
+        self.assertIn("volume 120 → 110", page)
+        self.assertNotIn("Dry.wav", page)
+        self.assertEqual(review["baseline"], result["baseline"])
+        previews = review["whole_mix"]["previews"]
+        self.assertLessEqual(abs(previews["A"]["lufs"] - previews["B"]["lufs"]), 0.2)
+        self.assertEqual(review["mixer"]["before"], result["before"])
+        trial = await asyncio.to_thread(studio.mixer_comparison, result["job"])
+        self.assertNotIn("mapping", trial)
+        self.assertTrue(Path(trial["player"]).is_file())
+        with jobs.database() as db:
+            entry = db.execute(
+                "SELECT evidence,choice FROM listening WHERE id=?", (trial["trial"],)
+            ).fetchone()
+        self.assertIsNone(entry["choice"])
+        self.assertEqual(
+            json.loads(entry["evidence"])["sha"],
+            [review["whole_mix"]["source_sha256"], review["selected_sha256"]],
+        )
+        (
+            Path(review["report"]).parent / "OriginalComparison" / "Baseline.wav"
+        ).write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "Whole mix"):
+            jobs.review_result(result["job"])
+
+    async def test_inverted_render_retains_baseline(self):
+        self.failure = "inverted"
+        result = await studio.project_mix_pass("test.band", self.tracks)
+        self.assertTrue(await asyncio.to_thread(jobs.worker))
+        review = jobs.review_result(result["job"])
+        self.assertNotEqual(review["technical_status"], "pass")
+        self.assertTrue(
+            any(
+                e["issue"] == "negative waveform correlation"
+                for e in review["whole_mix"]["events"]
+            )
+        )
+        page = Path(review["report"]).read_text()
+        self.assertIn("0 s · channel 1 · negative waveform correlation", page)
+        self.assertEqual(Path(review["retained"]).name, "Baseline.wav")
+        self.assertEqual(
+            Path(review["retained"]).read_bytes(), Path(result["baseline"]).read_bytes()
+        )
+        self.assertFalse(review["release_approved"])
+
+    async def test_changed_baseline_before_worker(self):
+        result = await studio.project_mix_pass("test.band", self.tracks)
+        Path(result["baseline"]).write_bytes(b"changed")
+        self.assertTrue(await asyncio.to_thread(jobs.worker))
+        self.assertEqual(jobs.review_status(result["job"])["state"], "failed")
+        self.assertFalse(list(self.active.parent.glob("LGMS-Pass-*")))
 
     async def test_reopen_drift(self):
         self.failure = "reopen"

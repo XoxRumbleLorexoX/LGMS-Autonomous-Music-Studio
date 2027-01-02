@@ -45,6 +45,19 @@ def inspect_actions(work):
         raise ValueError("Missing save, reopen and export evidence")
 
 
+def check_mixer_evidence(work, report, first, edited):
+    if "mixer" not in report:
+        return
+    if (
+        first != work.parent / "Baseline.wav"
+        or digest(first) != report["whole_mix"]["source_sha256"]
+        or edited != report["mixer"]["working_sha256"]
+    ):
+        raise ValueError(
+            "Mixer trial must match the pre-edit export and saved working copy"
+        )
+
+
 def proof(working, job, trial):
     work = local(working)
     if not verify_session(str(work))["changed"]:
@@ -68,6 +81,8 @@ def proof(working, job, trial):
         raise ValueError("Expected production files in this session")
     evidence = json.loads(vote["evidence"])
     first, second = map(media, evidence["sources"])
+    edited = fingerprint(work)
+    check_mixer_evidence(work, report, first, edited)
     if (
         not first.is_relative_to(work.parent)
         or second != selected
@@ -89,7 +104,7 @@ def proof(working, job, trial):
         trial,
         record["sha256"],
         _summary(vote)["preferred"],
-        fingerprint(work),
+        edited,
     )
 
 

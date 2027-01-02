@@ -231,6 +231,38 @@ def enqueue_production(
     )
 
 
+def enqueue_mixer_revision(
+    edited, baseline, final, initial, target, before, after, project_hash
+):
+    """Internal handoff of already decoded session WAVs, pinned to export-time hashes."""
+    if (
+        edited.name != "Edited.wav"
+        or baseline != edited.with_name("Baseline.wav")
+        or initial == final
+    ):
+        raise ValueError("Expected distinct session exports")
+    paths = {"source": str(edited), "baseline": str(baseline)}
+    hashes = {"source": final, "baseline": initial}
+    for key, path in paths.items():
+        if digest(media(path)) != hashes[key]:
+            raise ValueError("Session export changed before queue handoff")
+    data = json.dumps(
+        {
+            "paths": paths,
+            "hashes": hashes,
+            "whole_mix": True,
+            "report_version": 1,
+            "target": float(target),
+            "preferences": studio_preferences(),
+            "mixer": {"before": before, "after": after, "working_sha256": project_hash},
+        },
+        sort_keys=True,
+    )
+    return _enqueue(
+        edited, "pass:" + hashlib.sha256(data.encode()).hexdigest(), target, data
+    )
+
+
 def _enqueue(path, sha, target_lufs, spec=None):
     with database() as db:
         if stopped(db):
@@ -409,7 +441,7 @@ def check_source(row):
         raise ValueError("Input changed")
 
 
-def _verify_comparison(parent, production, status):
+def _verify_comparison(parent, production, status, baseline_hash=None):
     check = production.get("whole_mix")
     root = parent / "OriginalComparison"
     if (
@@ -418,11 +450,14 @@ def _verify_comparison(parent, production, status):
         or check["candidate_sha256"] != production["selected_sha256"]
     ):
         raise ValueError("Missing or mismatched whole mix")
+    baseline_name = "Baseline" if baseline_hash else "Dry"
+    if baseline_hash and check["source_sha256"] != baseline_hash:
+        raise ValueError("Mixer baseline mismatch")
     previews = check["previews"]
     if not abs(previews["A"]["lufs"] - previews["B"]["lufs"]) <= 0.2:
         raise ValueError("Whole mix preview levels differ")
     for name, sha in (
-        ("Dry", check["source_sha256"]),
+        (baseline_name, check["source_sha256"]),
         ("A", previews["A"]["sha256"]),
         ("B", previews["B"]["sha256"]),
     ):
@@ -436,7 +471,12 @@ def _verify_comparison(parent, production, status):
         if check["review"] or check["event_count"]
         else "pass"
     )
-    retained = production["selected"] if decision == "pass" else str(root / "Dry.wav")
+    keep_selection = decision == "pass" and (not baseline_hash or status == "pass")
+    retained = (
+        production["selected"]
+        if keep_selection
+        else str(root / (baseline_name + ".wav"))
+    )
     overall = max((decision, status), key=("pass", "review", "fail").index)
     if (
         check["technical_status"],
@@ -481,9 +521,13 @@ def verify_output(row, details=None):
                 details["report"] = str(page)
                 details["history"] = production["history"]
                 details["retained"] = production["retained"]
-            if "vocal" not in spec["hashes"] and (
-                production["retained"] != production["selected"]
-                or production["technical_status"] != report["technical_status"]
+            if (
+                not spec.get("whole_mix")
+                and "vocal" not in spec["hashes"]
+                and (
+                    production["retained"] != production["selected"]
+                    or production["technical_status"] != report["technical_status"]
+                )
             ):
                 raise ValueError("Invalid master retention")
         hashes = spec["hashes"]
@@ -496,7 +540,12 @@ def verify_output(row, details=None):
                 names.update(production["stem_files"])
         if (
             production["input_sha256"]
-            != [hashes[k] for k in ("source", "reference", "vocal") if k in hashes]
+            != [
+                hashes[k]
+                for k in ("source", "reference", "vocal", "baseline")
+                if k in hashes
+            ]
+            or production.get("mixer") != spec.get("mixer")
             or production["preferences"] != spec["preferences"]
             or production["target_lufs"] != row["target"]
             or production["selected_sha256"] != report["selected_sha256"]
@@ -545,7 +594,15 @@ def verify_output(row, details=None):
         ):
             raise ValueError("Invalid selection")
     if spec and (spec.get("whole_mix") or "whole_mix" in production):
-        status = _verify_comparison(parent, production, report["technical_status"])
+        status = _verify_comparison(
+            parent,
+            production,
+            report["technical_status"],
+            spec["hashes"].get("baseline"),
+        )
+        if details is not None and "mixer" in spec:
+            details["mixer"] = spec["mixer"]
+            details["baseline"] = spec["paths"]["baseline"]
         if details is not None:
             details.update(
                 whole_mix=production["whole_mix"],
@@ -636,6 +693,8 @@ def child(job, parent):
             destination=folder(row),
             checkpoint=checkpoint,
             preferences=spec["preferences"],
+            baseline=paths.get("baseline"),
+            mixer=spec.get("mixer"),
         )
     else:
         _audition(row["source"], row["target"], folder(row), checkpoint)

@@ -2,6 +2,7 @@
 
 import itertools
 import json
+import shutil
 import tempfile
 import wave
 from datetime import UTC, datetime
@@ -177,6 +178,10 @@ def _compare_mix(folder, paths, selected, checkpoint):
         _write(raw, rate, samples)
         del samples
         standard_pcm(raw, dry, inspect_audio(raw))
+    return _compare_pair(root, dry, selected, checkpoint, db(min(1.0, 0.98 / peak)))
+
+
+def _compare_pair(root, dry, selected, checkpoint, gain):
     checkpoint("whole_mix_check")
     check = release_check(str(dry), str(selected))
     a, b = check["source"], check["candidate"]
@@ -195,7 +200,7 @@ def _compare_mix(folder, paths, selected, checkpoint):
         previews=previews,
         events=events[:100],
         event_count=len(events),
-        dry_gain_db=db(min(1.0, 0.98 / peak)),
+        dry_gain_db=gain,
         listening_required=True,
     )
 
@@ -246,6 +251,8 @@ def _produce(
     destination=None,
     checkpoint=lambda stage: None,
     preferences=None,
+    baseline=None,
+    mixer=None,
 ):
     history = []
     hook = checkpoint
@@ -261,7 +268,9 @@ def _produce(
     target = target_lufs if target_lufs is not None else prefs.get("target_lufs", -16)
     if not -30 <= target <= -10:
         raise ValueError("Invalid loudness target")
-    paths = [media(s) for s in (source, reference, vocal) if s]
+    if bool(baseline) != bool(mixer) or (baseline and (reference or vocal or existing)):
+        raise ValueError("Invalid mixer evidence")
+    paths = [media(s) for s in (source, reference, vocal, baseline) if s]
     if not source or len({(p.stat().st_dev, p.stat().st_ino) for p in paths}) != len(
         paths
     ):
@@ -366,11 +375,24 @@ def _produce(
     selected = Path(result["folder"]) / result["selected_file"]
     status = result["technical_status"]
     retained = selected
-    if vocal:
-        check = _compare_mix(folder, paths, selected, checkpoint)
+    if vocal or baseline:
+        comparison = folder / "OriginalComparison"
+        if baseline:
+            checkpoint("pre_edit_baseline")
+            comparison.mkdir(mode=0o700)
+            original = comparison / "Baseline.wav"
+            with original.open("xb") as output, paths[-1].open("rb") as audio:
+                shutil.copyfileobj(audio, output)
+            if digest(original) != hashes[-1]:
+                raise ValueError("Baseline copy mismatch")
+            report["mixer"] = mixer
+            check = _compare_pair(comparison, original, selected, checkpoint, 0.0)
+        else:
+            original = comparison / "Dry.wav"
+            check = _compare_mix(folder, paths, selected, checkpoint)
         report["whole_mix"] = check
-        if check["technical_status"] != "pass":
-            retained = folder / "OriginalComparison" / "Dry.wav"
+        if check["technical_status"] != "pass" or (baseline and status != "pass"):
+            retained = original
             status = (
                 "fail" if "fail" in (status, check["technical_status"]) else "review"
             )

@@ -43,7 +43,7 @@ With the [local plugin enabled](SETUP.md#chatgpt-desktop), put two aligned PCM W
 | A finished stereo bounce | [`audition`](SETUP.md#export-and-master-a-copy) | Measure loudness and true peak, render a candidate, check for regressions and keep the premaster available. |
 | An isolated vocal and backing | [`production_pass`](SETUP.md#one-pass-production-checks) | Reduce short sibilant bursts, gently lower competing backing parts and export separate stems. |
 | A saved GarageBand project | [`snapshot`](SETUP.md#first-trial) | Create and verify backup and edit copies. Test live controls on the edit copy only. |
-| A disposable mixer test | [`project_mix_pass`](SETUP.md#verify-a-mixer-change-after-reopening) | Try an explicit mixer change on a duplicate, check it after reopening and queue the export. Requires live Mac validation. |
+| A disposable mixer test | [`project_mix_pass`](SETUP.md#verify-a-mixer-change-after-reopening) | Check a mixer edit after reopening the duplicate. Compare the final render with the pre-edit bounce using `mixer_comparison`. Live Mac validation pending. |
 | A saved MIDI region | [`region_harmony`](SETUP.md#saved-projects-and-local-harmony-layers) | Explore complementary parts as separate MIDI files. Audition them before arranging. |
 | Several local exports | [`enqueue_production`](SETUP.md#queue-a-full-audio-production-pass) | Queue WAV jobs, follow their history, pause or cancel them and recheck output hashes. |
 

@@ -29,11 +29,35 @@ def blind_compare(first: str, second: str) -> dict:
     return _compare(first, second)
 
 
-def _compare(first, second, context=None):
+def mixer_comparison(job: str) -> dict:
+    """Blindly compare the pre-edit GarageBand export with its final mastering selection. No vote is inferred."""
+    with database() as db:
+        row = get(db, job)
+    spec = production_spec(row)
+    if row["state"] != "complete" or not spec or not spec.get("mixer"):
+        raise ValueError("Choose a completed project_mix_pass job")
+    details = {}
+    verify_output(row, details)
+    comparison = details["whole_mix"]
+    selected = folder(row) / "Review"
+    review = json.loads((selected / "Review.json").read_text())
+    name = review["selected_file"]
+    if name not in ("Candidate.wav", "Premaster.wav"):
+        raise ValueError("Invalid mixer review selection")
+    return _compare(
+        spec["paths"]["baseline"],
+        selected / name,
+        mixer_hashes=[spec["hashes"]["baseline"], comparison["candidate_sha256"]],
+    )
+
+
+def _compare(first, second, context=None, *, mixer_hashes=None):
     sources = [media(first), media(second)]
     if sources[0].samefile(sources[1]):
         raise ValueError("Choose two separate exports")
     hashes = [digest(p) for p in sources]
+    if mixer_hashes is not None and hashes != mixer_hashes:
+        raise ValueError("Mixer exports changed before comparison")
     if context and context["expected"] != hashes:
         raise ValueError("The verified vocal mixes changed")
     if hashes[0] == hashes[1]:
@@ -164,7 +188,12 @@ def vocal_comparison(job: str) -> dict:
     with database() as db:
         row = get(db, job)
     spec = production_spec(row)
-    if row["state"] != "complete" or not spec or not spec.get("whole_mix"):
+    if (
+        row["state"] != "complete"
+        or not spec
+        or not spec.get("whole_mix")
+        or "vocal" not in spec["hashes"]
+    ):
         raise ValueError("Choose a completed vocal production with a dry comparison")
     if verify_output(row) == "fail":
         raise ValueError("Resolve the technical failure before comparing")

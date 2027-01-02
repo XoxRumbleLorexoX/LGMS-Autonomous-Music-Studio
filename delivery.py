@@ -32,6 +32,9 @@ def write_report(folder, production, review):
     retained = Path(production["retained"])
     whole = production.get("whole_mix")
     comparison = folder / "OriginalComparison" if whole else review_dir
+    mixer = production.get("mixer")
+    baseline = comparison / ("Baseline.wav" if mixer else "Dry.wav")
+    original = "Pre-edit GarageBand bounce" if mixer else "Original stem balance"
     previews = (whole or review)["previews"]
     if (
         selected != review_dir / review["selected_file"]
@@ -39,9 +42,7 @@ def write_report(folder, production, review):
     ):
         raise ValueError("Selected audio changed before delivery")
     if retained != selected and (
-        not whole
-        or retained != comparison / "Dry.wav"
-        or digest(retained) != whole["source_sha256"]
+        not whole or retained != baseline or digest(retained) != whole["source_sha256"]
     ):
         raise ValueError("Unverified fallback")
 
@@ -61,7 +62,7 @@ def write_report(folder, production, review):
     ]
     if retained != selected:
         lines.append(
-            "<p>The full mix needs review. The original stem balance is retained while the processed version remains available for comparison.</p>"
+            f"<p>The full mix needs review. The {original.lower()} is retained while the processed version remains available for comparison.</p>"
         )
     elif selected.name == "Premaster.wav":
         lines.append("<p>The mastering trial did not replace the premaster.</p>")
@@ -73,9 +74,7 @@ def write_report(folder, production, review):
         f'<p>Difference {gap:.2f} LU. Keep playback volume fixed. These labels are visible.</p><div class="pair">'
     )
     labels = (
-        ("Original stem balance", "Selected render")
-        if whole
-        else ("Premaster", "Mastering trial")
+        (original, "Selected render") if whole else ("Premaster", "Mastering trial")
     )
     for label, title in zip(("A", "B"), labels):
         path = comparison / (label + ".wav")
@@ -93,7 +92,7 @@ def write_report(folder, production, review):
     )
     versions = []
     if whole:
-        versions.append((comparison / "Dry.wav", whole["source"]))
+        versions.append((baseline, whole["source"]))
     versions.extend(
         [
             (review_dir / "Premaster.wav", review["source"]),
@@ -105,7 +104,21 @@ def write_report(folder, production, review):
             f"<tr><td>{link(path, path.name)}</td><td>{stats['lufs']:.2f}</td><td>{stats['dbtp']:.2f}</td><td>{stats['lra']:.1f}</td></tr>"
         )
     lines.append("</table><h2>Production decisions</h2>")
-    if whole:
+    if mixer:
+        lines.append(
+            "<p>GarageBand mixer values checked after reopening the working copy. These are slider positions.</p><ul>"
+        )
+        for before, after in zip(mixer["before"], mixer["after"], strict=True):
+            if before["track"] != after["track"]:
+                raise ValueError("Inconsistent mixer evidence")
+            changes = ", ".join(
+                f"{k} {int(before[k])} → {int(after[k])}"
+                for k in ("volume", "pan")
+                if k in before
+            )
+            lines.append(f"<li>Track {int(before['track'])} · {changes}</li>")
+        lines.append("</ul>")
+    elif whole:
         vocal = production["vocal"]
         cut = production["deess"].get("applied_peak_cut_db", 0)
         lines.append(
@@ -120,8 +133,21 @@ def write_report(folder, production, review):
                 for name in ("Lead.wav", "Backing.wav", "VocalMix.wav")
             )
         )
+    if whole:
         for reason in whole["failures"] + whole["review"]:
             lines.append(f"<p>Full mix · {escape(reason)}</p>")
+        if whole.get("events"):
+            lines.append(
+                f"<details><summary>Changes against baseline · {int(whole['event_count'])} findings</summary><p>First 100 events, measured in one-second windows after compensating for overall level.</p><ul>"
+            )
+            for event in whole["events"]:
+                when = (
+                    f"{int(event['second'])} s" if "second" in event else "Full track"
+                )
+                ch = f" · channel {int(event['channel'])}" if "channel" in event else ""
+                delta = f" · {event['delta_db']:+.2f} dB" if "delta_db" in event else ""
+                lines.append(f"<li>{when}{ch} · {escape(event['issue'])}{delta}</li>")
+            lines.append("</ul></details>")
     for i, trial in enumerate(review["trials"], 1):
         decision = (
             "selected for mastering comparison" if trial["promote"] else "held back"
@@ -147,7 +173,7 @@ def write_report(folder, production, review):
             f"<p>Priority {escape(item['severity'])} · confidence {escape(item['confidence'])}</p><p>{escape(item['possible_cause'])}</p><strong>{escape(item['suggested_check'])}</strong></details>"
         )
     lines.append(
-        "<h2>Playback simulations</h2><p>These checks use the mastering selection, even if the dry mix was retained. Real device listening is still required.</p>"
+        "<h2>Playback simulations</h2><p>These checks use the mastering selection, even if the earlier mix was retained. Real device listening is still required.</p>"
     )
     lines.append(
         " · ".join(

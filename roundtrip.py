@@ -10,9 +10,9 @@ from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 from bounce import digest, inspect_audio, standard_pcm
-from jobs import enqueue_production, queue_health
+from jobs import enqueue_mixer_revision, queue_health
 from mix_check import parse_rows
-from projects import require_saved, snapshot, verify_session
+from projects import fingerprint, require_saved, snapshot, verify_session
 
 
 @asynccontextmanager
@@ -69,6 +69,7 @@ def decode(path, output):
 
 async def mix_pass(project, tracks, target, config, front, dispatch):
     validate(tracks)
+    tracks = sorted(tracks, key=lambda edit: edit["track"])
     if not -30 <= target <= -10:
         raise ValueError("Invalid loudness target")
     for name, required in {
@@ -167,9 +168,18 @@ async def mix_pass(project, tracks, target, config, front, dispatch):
         await asyncio.to_thread(require_saved, work)
         if not (await asyncio.to_thread(verify_session, str(work)))["changed"]:
             raise RuntimeError("Working copy reverted")
-        mark("queue_requested")
+        project_hash = await asyncio.to_thread(fingerprint, work)
+        mark("queue_requested", working_sha256=project_hash)
         queued = await asyncio.to_thread(
-            enqueue_production, str(edited), target_lufs=target
+            enqueue_mixer_revision,
+            edited,
+            baseline,
+            final,
+            initial,
+            target,
+            previous,
+            response["controls"],
+            project_hash,
         )
         mark("queued", job=queued["job"])
         return {
