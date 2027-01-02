@@ -18,6 +18,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import balance_queue
+import submissions
 from bounce import digest, inspect_audio
 from input_copies import ROLES, verify_inputs
 from projects import media, session_identity
@@ -81,6 +82,7 @@ def database():
                 job TEXT PRIMARY KEY REFERENCES jobs(id),attempt INTEGER NOT NULL,
                 sha TEXT)""")
             balance_queue.schema(db)
+            submissions.schema(db)
             db.execute("BEGIN IMMEDIATE")
             yield db
     finally:
@@ -216,15 +218,20 @@ def review_decision(job: str, decision: str, reason: str) -> dict:
     return {"job": job, "decision": decision, "release_approved": False}
 
 
-def enqueue_review(source: str, target_lufs: float | None = None) -> dict:
-    """Queue one local PCM WAV or AIFF for an owner-started worker. No recording or DAW actions."""
-    if target_lufs is None:
-        target_lufs = studio_preferences().get("target_lufs", -16)
-    path = media(source)
-    if not -30 <= target_lufs <= -10:
-        raise ValueError("Invalid target")
-    inspect_audio(path)
-    return _enqueue(path, digest(path), target_lufs)
+def enqueue_review(
+    source: str, target_lufs: float | None = None, request_id: str = ""
+) -> dict:
+    """Queue one local PCM WAV or AIFF for an owner-started worker. No recording or DAW actions. Reuse request_id only for an exact retry."""
+    with submissions.submission("enqueue_review", locals()) as (request, prior):
+        if prior is not None:
+            return prior
+        if target_lufs is None:
+            target_lufs = studio_preferences().get("target_lufs", -16)
+        path = media(source)
+        if not -30 <= target_lufs <= -10:
+            raise ValueError("Invalid target")
+        inspect_audio(path)
+        return _enqueue(path, digest(path), target_lufs, request=request)
 
 
 def enqueue_production(
@@ -238,20 +245,25 @@ def enqueue_production(
     expected_session_sha256: str = "",
     auto_balance: list[int] | None = None,
     learn_balance: bool = False,
+    request_id: str = "",
 ) -> dict:
-    """Queue a local WAV or MixSession.json for production. For a session, auto_balance=[lead_track, backing_track, ...] authorises up to one section automation trial per listed backing on copies using distinct one-based tracks. Optional learn_balance uses verified local preferences to limit the cut. Follow review_status.auto_balance for the child. Sessions include editable stems and support expected_session_sha256 and optional reference, without additional vocal inputs. An aligned isolated guide enables review and separate adaptive pitch and timing alternatives, never part of the mix. Use vocal_chain dry, adaptive or learn only for isolated vocals. Optional harmony takes key, bpm and direction above or below for a separate MIDI and synthetic preview."""
-    return _queue_production(
-        source,
-        reference,
-        vocal,
-        target_lufs,
-        vocal_chain,
-        guide,
-        harmony,
-        expected_session_sha256,
-        auto_balance=auto_balance,
-        learn_balance=learn_balance,
-    )
+    """Queue a local WAV or MixSession.json for production. Reuse request_id only for an exact retry, including after cancellation. For a session, auto_balance=[lead_track, backing_track, ...] authorises up to one section automation trial per listed backing on copies using distinct one-based tracks. Optional learn_balance uses verified local preferences to limit the cut. Follow review_status.auto_balance for the child. Sessions include editable stems and support expected_session_sha256 and optional reference, without additional vocal inputs. An aligned isolated guide enables review and separate adaptive pitch and timing alternatives, never part of the mix. Use vocal_chain dry, adaptive or learn only for isolated vocals. Optional harmony takes key, bpm and direction above or below for a separate MIDI and synthetic preview."""
+    with submissions.submission("enqueue_production", locals()) as (request, prior):
+        if prior is not None:
+            return prior
+        return _queue_production(
+            source,
+            reference,
+            vocal,
+            target_lufs,
+            vocal_chain,
+            guide,
+            harmony,
+            expected_session_sha256,
+            request=request,
+            auto_balance=auto_balance,
+            learn_balance=learn_balance,
+        )
 
 
 def _queue_production(
@@ -267,6 +279,8 @@ def _queue_production(
     revision=None,
     frozen_preferences=None,
     room_origin=None,
+    request=None,
+    preparation=None,
     auto_balance=None,
     learn_balance=False,
 ):
@@ -384,6 +398,8 @@ def _queue_production(
         prefix + hashlib.sha256(data.encode()).hexdigest(),
         target,
         data,
+        request=request,
+        preparation=preparation,
         reuse_completed=bool(revision or auto_balance),
         auto_balance=auto_balance,
         parent=revision["parent_job"]
@@ -755,6 +771,8 @@ def _enqueue(
     target_lufs,
     spec=None,
     *,
+    request=None,
+    preparation=None,
     reuse_completed=False,
     auto_balance=None,
     parent=None,
@@ -783,6 +801,7 @@ def _enqueue(
             (str(path), sha, target_lufs, reuse_completed),
         ).fetchone()
         if existing:
+            submissions.remember(db, request, existing[0], preparation)
             return {"job": existing[0], "existing": True}
         job = uuid.uuid4().hex
         db.execute(
@@ -794,6 +813,7 @@ def _enqueue(
         db.execute("INSERT INTO output_hashes VALUES(?,0,NULL)", (job,))
         balance_queue.stage(db, job, auto_balance, parent)
         mark(db, job, "queued", "pending")
+        submissions.remember(db, request, job, preparation)
         return {"job": job, "existing": False}
 
 

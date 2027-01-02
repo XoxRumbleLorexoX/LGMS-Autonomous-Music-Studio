@@ -745,8 +745,8 @@
     "group": "Advanced",
     "name": "Render queue",
     "status": "partial",
-    "route": "enqueue_review / enqueue_production / render_queue",
-    "scope": "Linux worker with ranked automatic section revisions, portable previous and trial stem sessions, sample replay and one bounded restart before rendering or from a verified master, live DAW excluded"
+    "route": "enqueue_review / enqueue_production / submission_status / render_queue",
+    "scope": "Linux worker with durable request IDs, ranked automatic section revisions, portable previous and trial stem sessions, sample replay and one bounded restart before rendering or from a verified master, live DAW excluded"
   },
   {
     "group": "Advanced",

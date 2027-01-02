@@ -64,10 +64,34 @@ def prepare_room_session(
     return_db: float = -16,
     style: str | None = None,
     queue_production: bool = False,
+    request_id: str = "",
 ) -> dict:
     """Create an editable local room session from aligned PCM WAVs. Keep the return muted
     unless other verified personal trials favour it and technical checks pass.
-    Set queue_production only to authorise production of the selected session."""
+    Set queue_production only to authorise production of the selected session. Reuse request_id to retrieve a prior queued result."""
+    arguments = locals().copy()
+    from submissions import submission
+
+    if request_id and not queue_production:
+        raise ValueError("Use request_id only for queued room sessions")
+    with submission("prepare_room_session", arguments) as (request, prior):
+        if prior is not None:
+            return prior
+        arguments.pop("request_id")
+        return _prepare(**arguments, request=request)
+
+
+def _prepare(
+    source,
+    backing,
+    impulse,
+    decay_s,
+    predelay_ms,
+    return_db,
+    style,
+    queue_production,
+    request,
+):
     from jobs import VERIFY_ERRORS, _queue_production
     from room_delivery import pin
 
@@ -204,6 +228,8 @@ def prepare_room_session(
             "",
             None,
             selected["session_sha256"],
+            request=request,
+            preparation=result,
             room_origin=pin(report, receipt, result["report_sha256"]),
         )
     return result

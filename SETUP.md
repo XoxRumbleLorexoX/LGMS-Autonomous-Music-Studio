@@ -473,6 +473,16 @@ Call blind_compare with first and second set to two aligned local PCM WAV or AIF
 
 Tell LGMS your choice and optionally a short reason. Call blind_choice once with trial, choice (A, B, tie or neither) and reason. Before saving the vote, LGMS rebuilds both previews from the local sources in the recorded random order. It checks the exact audio hashes, measured levels, gain settings and the 0.2 LU limit. New trials also pin the local player file. LGMS reveals the mapping after the choice is saved. Keep the original exports and the whole listening folder together until verification finishes. listening_history retrieves the last decisions. Pending history omits labels and levels. The mapping remains on the local machine in SQLite. This is single-blind listening, not tamper-proof research. Decisions do not grant release permission. The player does not upload media or save decisions.
 
+## Retry a queue request after a disconnect
+
+Give each intended submission a unique `request_id` before calling `enqueue_review`, `enqueue_production` or `prepare_room_session` with `queue_production=true`. Use 1–128 ASCII letters, digits, dots, underscores or hyphens starting with a letter or digit. Keep the ID and original arguments available across conversations. Avoid personal details in IDs.
+
+> Queue Mix.wav with enqueue_production and request_id mix-2027-01-02-take-01. If the reply is lost, look up that ID with submission_status in the same audio root. Retry only with identical arguments and the same ID.
+
+The queue saves the request and job together. A retry returns the recorded job even after cancellation, failure or completion. It does not resume or rerender the job, even if the file at the supplied path has since changed. Use a fresh ID for a deliberate new submission. Existing deduplication still applies to identical active jobs. Changing tools or arguments under a committed ID is rejected.
+
+The ID is local to this audio root and queue database. If `submission_status` returns `found=false`, no matching job has committed there yet. If preparation is in progress, wait and retry with the same ID. An interruption before queue submission may leave a preparation folder. The retry can repeat preparation in a fresh folder. If an emergency stop is active, lookup still works and new submissions stay blocked. A replayed room response contains the paths from submission time. Verify the completed delivery before using those files.
+
 ## Queue a full audio production pass
 
 Finish current work and stop the previous worker before upgrading. Restart from the updated checkout after checking --status and clearing a deliberate stop locally with --reset-stop. Use the same audio root in Terminal and Desktop.

@@ -39,6 +39,7 @@ from balance_learning import balance_preferences
 from production import diagnose_audio, production_pass, _produce
 from listening import transition_comparison, enqueue_transition_choice, stem_revision_comparison, enqueue_vocal_choice, vocal_revision_comparison, arrangement_preferences, blind_compare, blind_choice, listening_history, playback_feedback, mastering_comparison, mixer_comparison, vocal_comparison, vocal_edit_comparison, vocal_preferences
 from input_copies import restore_inputs
+from submissions import submission_status
 from project_delivery import restore_delivery_project
 from delivery_inventory import verify_delivery
 from change_history import production_history
@@ -77,6 +78,7 @@ async def lifespan(server):
 
 mcp = FastMCP("LGMS Autonomous Music Studio", lifespan=lifespan)
 mcp.tool()(snapshot)
+mcp.tool()(submission_status)
 mcp.tool()(region_harmony)
 mcp.tool()(region_arrangement)
 mcp.tool()(arrangement_copy)

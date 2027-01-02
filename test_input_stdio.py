@@ -62,7 +62,8 @@ class InputTransport(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(aligned["second_delay_samples"], 41)
             self.assertEqual(aligned["residual_samples"], 0)
-            job = (await invoke("enqueue_production", source="First.wav"))["job"]
+            args = {"source": "First.wav", "request_id": "disconnected-1"}
+            job = (await invoke("enqueue_production", **args))["job"]
             proc = await asyncio.create_subprocess_exec(
                 sys.executable, str(ROOT / "jobs.py"), "--once", env=env
             )
@@ -77,6 +78,11 @@ class InputTransport(unittest.IsolatedAsyncioTestCase):
             report = await invoke("review_result", job=job)
             self.assertEqual(source.read_bytes(), saved)
             source.rename(root / "Moved.wav")
+            retry = await invoke("enqueue_production", **args)
+            self.assertEqual(retry, {"job": job, "existing": True, "state": "complete"})
+            prior = await invoke("submission_status", request_id=args["request_id"])
+            self.assertEqual(prior["job"], job)
+            self.assertEqual(prior["state"], "complete")
             recovered = await invoke("restore_inputs", job=job)
             self.assertEqual(recovered["sha256"], report["input_backups"])
             self.assertEqual(Path(recovered["files"]["source"]).read_bytes(), saved)
