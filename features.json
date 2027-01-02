@@ -457,9 +457,9 @@
   {
     "group": "Mix",
     "name": "Reverb",
-    "status": "partial",
-    "route": "render_audio",
-    "scope": "short echo network"
+    "status": "tested",
+    "route": "render_audio / convolution_reverb",
+    "scope": "offline stereo room simulation and local impulse responses, aligned wet stems and full tails on synthetic PCM"
   },
   {
     "group": "Mix",

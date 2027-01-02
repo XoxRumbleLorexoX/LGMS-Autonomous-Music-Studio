@@ -1115,3 +1115,15 @@ Open Report.html and expand Playback simulations. The Playback folder contains s
 These are approximate signal tests. They do not measure a room, a listener or any particular hardware. Each short file includes a peak trim when necessary and 10 ms fades at cut edges. The reported RMS change is measured against the direct clip after trimming. Silent clips are marked separately. These differences are expected and do not score artistic quality. Use the loudness-matched A/B pair for preference comparisons.
 
 For a completed queued job, listen to the **retained full WAV** on a real device and give your own observation. Call playback_feedback with job, device, note and optionally second (seconds into the full recording). The accepted device labels are monitors, headphones, earbuds, mobile, car, small speakers and other. Keep notes free of personal information. The job history contains the listener-reported observation, device, audio digest and optional timestamp. The tool cannot independently verify what you heard. Never submit an observation generated from the simulations. Notes do not count as blind votes, change preferences or grant publication rights.
+
+## Room reverb
+
+Ask LGMS to render a separate return using a local WAV under the configured audio root.
+
+> Call `convolution_reverb` on Lead.wav. Save Lead-Room.wav with wet_only true, decay_s 1.1, predelay_ms 25 and return_db -18. Report the safety trim and tail length. Leave the original take untouched.
+
+Place both files at the same start time. The return already includes the predelay. To reproduce the combined print, apply the reported `safety_trim_db` to the dry track only, duplicate mono dry audio equally into both channels if needed, and sum at unity without pan compensation. Leave room for the return to decay after the dry track ends. Use `wet_only=false` for a combined print. Check true peak separately before mastering.
+
+The default stereo simulation uses staggered reflections and a damped diffuse tail. For a measured space, supply `impulse` as an authorised same-rate integer PCM WAV of up to eight seconds and omit `decay_s`. Any direct sound and leading silence in that file are included. Stereo inputs use independent left and right convolution. A mono impulse applies to both channels. A mono take through a stereo room yields stereo output.
+
+The return level is relative to total dry signal energy before a shared sample-peak trim. It is independent of LUFS matching. Output is a fresh 32-bit integer WAV, limited to 32 million channel samples including the tail. This is an optional offline render. It leaves GarageBand effect slots and automatic production runs unchanged.

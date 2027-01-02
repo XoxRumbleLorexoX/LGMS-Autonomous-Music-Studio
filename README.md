@@ -96,6 +96,8 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 
 **Testing editable projects?** Run `.venv/bin/python make_trial.py` from an installed checkout to create a disposable four-bar MIDI starter. [Prepare it in GarageBand and check the copy](SETUP.md#test-an-editable-arrangement-copy) before using personal material.
 
+**Want an editable room effect?** [Render a stereo reverb stem](SETUP.md#room-reverb) using a simulated room or your own local impulse response. Keep the original take dry and adjust the return independently.
+
 ## Get running on macOS
 
 **Already installed? Keep the plugin.** The ZIP launches the code in your local checkout. For routine updates, finish active jobs, [stop the worker](SETUP.md#update-an-existing-installation) and quit ChatGPT Desktop. From the same installation folder run
@@ -122,7 +124,7 @@ Run `bash install-macos.sh` for the Python studio. For GarageBand providers, fol
 
 ## What has been verified?
 
-**42** tested in the documented Linux scope · **28** partial · **39** awaiting Mac tests · **1** pending
+**43** tested in the documented Linux scope · **27** partial · **39** awaiting Mac tests · **1** pending
 
 The [capability ledger](FEATURES.md) lists the evidence for each item. Before inviting a listener, [check the saved session and matched levels](SETUP.md#evidence-for-real-listening-and-project-sessions) with `acceptance_preflight`. The [acceptance benchmark](ONE_PASS_GOAL.md) requires real projects and independent votes. Fully autonomous creative production remains a development goal.
 

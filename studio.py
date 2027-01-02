@@ -29,6 +29,7 @@ from scores import CONVERSIONS, convert, arrange_notes, plan_sections, arrange_s
 from bounce import master_bounce
 from loops import export_loop
 from dynamics import dynamic_eq
+from room import convolution_reverb
 from release import release_check
 from review import audition
 from acceptance import acceptance_preflight, acceptance_status
@@ -85,6 +86,7 @@ mcp.tool()(new_from_template)
 mcp.tool()(master_bounce)
 mcp.tool()(export_loop)
 mcp.tool()(dynamic_eq)
+mcp.tool()(convolution_reverb)
 mcp.tool()(release_check)
 mcp.tool()(audition)
 mcp.tool()(restore_delivery_project)
