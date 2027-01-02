@@ -55,11 +55,19 @@ bash update-macos.sh
 bash update-macos.sh
 ```
 
-The updater fast-forwards a clean branch, verifies bundled sources, refreshes Python dependencies, checks dependencies, runs Python tests with a temporary home and audio root, and probes local stdio. It checks the current audio root's worker lock and takes the local GarageBand writer lock. Stop workers for other audio roots using this checkout before upgrading. The updater does not clear an emergency stop or update local approvals. It does not replace the plugin ZIP. Allow a few minutes for the tests.
+**Check for updates without installing** after you have installed the version that supports this option. Older shell scripts ignore arguments and can start an update. This guarded command checks for support first.
+
+```bash
+grep -Fq '"$@"' update-macos.sh && grep -q -- '"--check"' update_studio.py && bash update-macos.sh --check
+```
+
+The check reads the branch tip from origin and reports local changes. It can run while the worker is busy. Different commits can mean local development or diverged history. Only the full update checks whether a fast-forward is possible.
+
+The updater refuses to overwrite ignored files such as local provider configuration during the merge. It fast-forwards a clean branch, verifies bundled sources, refreshes Python dependencies, checks dependencies, runs Python tests with a temporary home and audio root, and probes local stdio. It checks the current audio root's worker lock and takes the local GarageBand writer lock. Stop workers for other audio roots using this checkout before upgrading. The updater does not clear an emergency stop or update local approvals. It does not replace the plugin ZIP. Allow a few minutes for the tests.
 
 If a check fails after the fast-forward, the new source remains in place. Keep Desktop closed, review the first failure and rerun the updater after correcting it. No automatic reset is performed. For a separate provider rebuild, review the bundled changes and use `source ./mac-env.sh && .venv/bin/python install_upstreams.py --reviewed --rebuild-visualfart --rebuild-yuta`. This runs npm scripts and may install missing providers. Existing approvals are retained.
 
-Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `playback_feedback` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
+Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `mastering_comparison` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
 
 If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
 
@@ -169,7 +177,7 @@ Install both FFmpeg and FFprobe. Older installations need to rebuild visualfart 
 1. Save and close the original. Take a snapshot, open only its Edit.band and verify the intended arrangement. Keep GarageBand in focus.
 2. Ask the studio to call export_master with that working path and an explicit target_lufs. It requests an AIFF with a new random name in the session folder, then checks that exactly one local .aif or .aiff appeared. The AIFF remains available for comparison. If macOS used the previous export folder, check it for the reported Mix identifier before retrying. Do not repeat the export blindly.
 3. To master an existing standalone PCM AIFF or WAV under the audio root, call master_bounce with source, a new WAV destination and target_lufs. This works without an open project. Use mono or stereo, 8–192 kHz, 1 second to 20 minutes. Source and output are separate. The default of -16 LUFS is an audition setting.
-4. The studio retries the loudness pass up to twice. It checks decoded duration (10 ms tolerance), rate, channel count, final loudness (±0.5 LU), true peak (at most -1 dBTP) and the original file digest. It publishes a 24-bit PCM WAV only after these checks. A local volume supporting hard links is required. Compare by ear before accepting a master. The checks cannot establish creative quality or confirm the expected musical content.
+4. The studio makes up to two loudness attempts in total, including the initial render. It checks decoded duration (10 ms tolerance), rate, channel count, final loudness (±0.5 LU), true peak (at most -1 dBTP) and the original file digest. It publishes a 24-bit PCM WAV only after these checks. A local volume supporting hard links is required. Compare by ear before accepting a master. The checks cannot establish creative quality or confirm the expected musical content.
 
 The Linux test harness replaces only the live GarageBand export and front-document check with test doubles. FFmpeg, FFprobe, copy verification, decoding, metering and final publication run locally. A separate Node test exercises the patched polling function with a simulated clock. Real GarageBand export and Desktop operation await a Mac.
 
@@ -276,6 +284,18 @@ The SQLite queue resides under ~/Library/Application Support/LGMS/Queues in a di
 Use save_preference for an explicitly stated style, instruments, avoid, vocal_chain or target_lufs value. Empty clears that key. A saved loudness target or vocal_chain setting applies when a new job omits that option. Style groups personal vocal trials. studio_preferences returns these values to the calling client. Use review_decision with a completed job, prefer_A, prefer_B or reject_both and a short reason. The choice remains in the local job history. It does not train a model or grant publication permission.
 
 Use review_result with a completed job ID to verify the audio hashes and read the technical recommendation. See [selection and stopping rules](PRODUCTION_GOAL.md#automatic-technical-selection). The recommended file can be Premaster.wav even when Candidate.wav exists. A separate listening decision is needed before artistic acceptance.
+
+### Hear each mastering attempt
+
+Open the review folder for a new job. Check `selected_file` and `stop_reason` in Review.json. A compliant premaster needs no new render. Each actual render starts from the same premaster. A level correction counts towards the two-render limit.
+
+| Files | Contents |
+| --- | --- |
+| Premaster.wav and Candidate.wav | Input to mastering and the last trial, even if rejected |
+| A.wav and B.wav | Matched premaster and last trial |
+| Earlier.wav, EarlierA.wav and EarlierB.wav | First trial and its matched pair, only when a second trial exists |
+
+For a blind test, ask LGMS to call `mastering_comparison` with the completed job ID and `attempt=1` or `attempt=2`. Open Listen.html locally. Only use `blind_choice` after a listener responds. The tool checks the job and audio hashes before pairing. It declines missing attempts, unchanged sources, unequal frame counts and identical matched audio. Older jobs without per-render evidence can still use `blind_compare` on suitable exports. A preference does not override a technical hold.
 
 ## Optional start at login
 

@@ -21,7 +21,7 @@ def _audition(source, target_lufs, destination, checkpoint):
     if not -30 <= target_lufs <= -10:
         raise ValueError("Choose -30 to -10 LUFS")
     spec = inspect_audio(src)
-    if shutil.disk_usage(src.parent).free < spec["frames"] * spec["channels"] * 3 * 9:
+    if shutil.disk_usage(src.parent).free < spec["frames"] * spec["channels"] * 3 * 12:
         raise ValueError("Insufficient space for review")
     original = digest(src)
     if destination is None:
@@ -36,6 +36,19 @@ def _audition(source, target_lufs, destination, checkpoint):
         report = select_master(a, b, target_lufs, checkpoint)
         meters = [report["source"], report["candidate"]]
         previews = matched_previews(folder, a, b, meters, checkpoint)
+        if len(report["trials"]) == 2:
+            earlier = folder / "Earlier.wav"
+            prior = report["trials"][0]
+            report["earlier_previews"] = matched_previews(
+                folder,
+                a,
+                earlier,
+                [report["source"], prior["measured"]],
+                checkpoint,
+                prefix="Earlier",
+            )
+        report.update(input_sha256=original, previews=previews)
+        verify_trials(folder, report)
         if (
             original != digest(src)
             or digest(a) != report["source_sha256"]
@@ -43,7 +56,6 @@ def _audition(source, target_lufs, destination, checkpoint):
         ):
             raise ValueError("Review inputs changed")
         checkpoint("manifest")
-        report.update(input_sha256=original, previews=previews)
         with (folder / "Review.json").open("x") as f:
             json.dump(report, f, indent=2, allow_nan=False)
         return {
@@ -55,6 +67,8 @@ def _audition(source, target_lufs, destination, checkpoint):
             "release_approved": False,
             "selected_file": report["selected_file"],
             "trials": report["trials"],
+            "stop_reason": report["stop_reason"],
+            "earlier_previews": report.get("earlier_previews"),
         }
     except BaseException:
         if destination is None:
@@ -62,13 +76,13 @@ def _audition(source, target_lufs, destination, checkpoint):
         raise
 
 
-def matched_previews(folder, a, b, meters, checkpoint):
+def matched_previews(folder, a, b, meters, checkpoint, *, prefix=""):
     target = min(m["lufs"] - max(0, m["dbtp"] + 1.2) for m in meters)
     previews = {}
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         for label, path, stats in zip(("A", "B"), (a, b), meters):
-            checkpoint("preview_" + label)
-            output = folder / (label + ".wav")
+            checkpoint("preview_" + prefix + label)
+            output = folder / (prefix + label + ".wav")
             raw = Path(tmp) / (label + ".wav")
             gain = target - stats["lufs"]
             ffmpeg(
@@ -90,3 +104,38 @@ def matched_previews(folder, a, b, meters, checkpoint):
     if abs(previews["A"]["lufs"] - previews["B"]["lufs"]) > 0.2:
         raise ValueError("Preview loudness mismatch")
     return previews
+
+
+def verify_trials(folder, report):
+    """Validate new trial records, including the files retained after a second attempt."""
+    if "stop_reason" not in report:
+        return
+    trials = report["trials"]
+    if (
+        len(trials) not in (1, 2)
+        or not abs(report["previews"]["A"]["lufs"] - report["previews"]["B"]["lufs"])
+        <= 0.2
+        or any(t["compared_to"] != report["source_sha256"] for t in trials)
+        or any(t["promote"] for t in trials[:-1])
+        or trials[-1]["sha256"] != report["candidate_sha256"]
+        or any(
+            trials[-1]["measured"][k] != report["candidate"][k]
+            for k in ("lufs", "dbtp", "lra")
+        )
+        or report["passes"] != sum(t["passes"] for t in trials)
+        or not 0 <= report["passes"] <= 2
+        or bool(report.get("earlier_previews")) != (len(trials) == 2)
+    ):
+        raise ValueError("Inconsistent mastering trials")
+    if len(trials) == 2:
+        levels = report["earlier_previews"]
+        if not abs(levels["A"]["lufs"] - levels["B"]["lufs"]) <= 0.2:
+            raise ValueError("Earlier trial previews are not matched")
+        for suffix, sha in (
+            ("", trials[0]["sha256"]),
+            ("A", levels["A"]["sha256"]),
+            ("B", levels["B"]["sha256"]),
+        ):
+            path = folder / ("Earlier" + suffix + ".wav")
+            if path.is_symlink() or not path.is_file() or digest(path) != sha:
+                raise ValueError("Earlier mastering trial changed")

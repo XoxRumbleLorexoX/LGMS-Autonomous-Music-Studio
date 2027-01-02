@@ -732,14 +732,14 @@
     "name": "Mastering",
     "status": "partial",
     "route": "master_bounce / export_master",
-    "scope": "AIFF and WAV level mastering tested, live GarageBand export untested"
+    "scope": "AIFF and WAV level mastering plus linked peak control in audition tested locally, live GarageBand export untested"
   },
   {
     "group": "Advanced",
     "name": "Iterative refinement",
     "status": "partial",
     "route": "audition / review_result",
-    "scope": "bounded technical selection and fallback, listening approval required"
+    "scope": "up to two measured renders with matched previews and premaster fallback, listening approval required"
   },
   {
     "group": "Advanced",

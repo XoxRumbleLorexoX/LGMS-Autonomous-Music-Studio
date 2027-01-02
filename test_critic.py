@@ -8,9 +8,9 @@ from unittest.mock import patch
 
 import numpy as np
 
-from critic import compare_sections, evaluate
+from critic import compare_sections, evaluate, inspect_transients
 from engineering import loudness
-from selection import select_master
+from selection import _render_level, select_master
 
 
 class Critic(unittest.TestCase):
@@ -64,9 +64,35 @@ class Critic(unittest.TestCase):
         )
         self.assertFalse(decision["promote"])
 
+    def test_short_dropout_and_inversion(self):
+        y = self.tone.copy()
+        y[44100 : 44100 + 1500] = 0
+        y[-2500:] *= -1
+        self.write(self.b, self.tone, y)
+        self.assertEqual(compare_sections(self.a, self.b, 0), [])
+        events = inspect_transients(self.a, self.b, 0)
+        self.assertEqual(
+            {r["issue"] for r in events}, {"dropout", "short polarity reversal"}
+        )
+        self.assertEqual({r["channel"] for r in events}, {2})
+        self.assertAlmostEqual(events[0]["second"], 1, delta=0.03)
+
+    def test_tail_and_silence(self):
+        self.write(self.b, self.tone[:-1], self.tone[:-1])
+        self.assertEqual(inspect_transients(self.a, self.b, 0)[0]["delta_frames"], -1)
+        silent = self.tone.copy()
+        silent[4000:8000] = 0
+        self.write(self.a, silent, silent)
+        self.write(self.b, self.tone, self.tone)
+        self.assertIn(
+            "new signal in quiet passage",
+            {e["issue"] for e in inspect_transients(self.a, self.b, 0)},
+        )
+
     def test_transparent(self):
         self.write(self.b, self.tone * 2, self.tone * 2)
         self.assertEqual(compare_sections(self.a, self.b, 6.02), [])
+        self.assertEqual(inspect_transients(self.a, self.b, 6.02), [])
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg required")
     def test_already_compliant(self):
@@ -87,7 +113,7 @@ class Critic(unittest.TestCase):
             return {"passes": 1}
 
         with (
-            patch("selection.master_bounce", side_effect=damaged),
+            patch("selection._render_level", side_effect=damaged),
             patch("selection.loudness", return_value={"dbtp": 0, "lufs": -28}),
         ):
             report = select_master(self.a, self.b, -16, lambda stage: None)
@@ -99,16 +125,13 @@ class Critic(unittest.TestCase):
         shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required"
     )
     def test_two_rejected_strategies(self):
-        # Simulate delivery failure in both strategies, keeping the first audition for inspection.
+        # Reject both measured strategies and retain the earlier audio.
         with (
             patch(
                 "selection.evaluate",
                 return_value={"promote": False, "reasons": ["miss"], "event_count": 0},
             ),
-            patch(
-                "selection.master_bounce",
-                side_effect=ValueError("Master failed release thresholds"),
-            ) as second,
+            patch("selection._render_level", wraps=_render_level) as second,
         ):
             report = select_master(self.a, self.b, -16, lambda stage: None)
         self.assertEqual(len(report["trials"]), 2)

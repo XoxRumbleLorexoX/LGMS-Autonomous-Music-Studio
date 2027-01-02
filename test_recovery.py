@@ -14,10 +14,19 @@ import numpy as np
 from scipy.io import wavfile
 
 import jobs
+import listening
 
 CRASH = """
 import os,sys
-import jobs,production
+import jobs,production,selection
+if sys.argv[2]:
+    evaluate=selection.evaluate
+    def hold_first(source,path,report):
+        decision=evaluate(source,path,report)
+        if path.name=="trial1.wav":
+            decision.update(promote=False,reasons=["fixture forces a second render"])
+        return decision
+    selection.evaluate=hold_first
 def interrupt(folder,*args):
     (folder/"Mono.wav").write_bytes(b"incomplete")
     os._exit(79)
@@ -49,7 +58,7 @@ class Resume(unittest.TestCase):
             db.execute("UPDATE jobs SET attempts=1 WHERE id=?", (self.job,))
             jobs.mark(db, self.job, "running", "preflight")
         run = subprocess.run(
-            [sys.executable, "-c", CRASH, self.job],
+            [sys.executable, "-c", CRASH, self.job, vocal],
             cwd=Path(jobs.__file__).parent,
             start_new_session=True,
             timeout=120,
@@ -82,7 +91,16 @@ class Resume(unittest.TestCase):
                 self.assertEqual(jobs.digest(new / name), sha)
         result = jobs.review_result(self.job)
         self.assertTrue(result["recovered_from_master"])
+        self.assertEqual(len(result["trials"]), 2)
+        self.assertTrue(result["earlier_previews"])
+        self.assertIn("EarlierB.wav", Path(result["report"]).read_text())
+        self.assertTrue((new / "Review" / "Earlier.wav").is_file())
         self.assertIn("Delivery resumed", Path(result["report"]).read_text())
+        pair = listening.mastering_comparison(self.job, 1)
+        self.assertTrue(Path(pair["player"]).is_file())
+        self.assertNotIn("order", pair)
+        with self.assertRaises(ValueError):
+            listening.mastering_comparison(self.job, 3)
         stages = [event["stage"] for event in status["history"]]
         self.assertEqual(stages.count("master"), 1)
         self.assertIn("restored_master", stages)

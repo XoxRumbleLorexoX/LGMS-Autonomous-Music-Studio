@@ -15,6 +15,7 @@ from jobs import (
     folder,
     get,
     production_spec,
+    review_dir,
     studio_preferences,
     verify_output,
 )
@@ -27,6 +28,30 @@ def blind_compare(first: str, second: str) -> dict:
     Open Listen.html locally. Keep both originals in place until the choice is recorded.
     """
     return _compare(first, second)
+
+
+def mastering_comparison(job: str, attempt: int) -> dict:
+    """Randomise a verified premaster and render 1 or 2 for a real listener. Includes rejected renders."""
+    if type(attempt) is not int or attempt not in (1, 2):
+        raise ValueError("Choose attempt 1 or 2")
+    with database() as db:
+        row = get(db, job)
+    if row["state"] != "complete":
+        raise ValueError("Choose a completed job")
+    review = {}
+    verify_output(row, verified_review=review)
+    trials = review.get("trials", [])
+    if "stop_reason" not in review or attempt > len(trials):
+        raise ValueError("No verified render for this attempt")
+    trial = trials[attempt - 1]
+    if not trial["passes"]:
+        raise ValueError("Source retained without a render")
+    root = review_dir(row)
+    return _compare(
+        root / "Premaster.wav",
+        root / ("Candidate.wav" if attempt == len(trials) else "Earlier.wav"),
+        mixer_hashes=[review["source_sha256"], trial["sha256"]],
+    )
 
 
 def mixer_comparison(job: str) -> dict:

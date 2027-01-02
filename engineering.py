@@ -91,7 +91,7 @@ def render_audio(source: str, destination: str, gain_db: float = 0, bass_db: flo
                  treble_db: float = 0, compress: bool = False, delay_ms: int = 0,
                  reverb: bool = False, saturate: bool = False, target_lufs: float | None = None,
                  pan: float = 0, fade_seconds: float = 0) -> dict:
-    """Process WAV into a new WAV/AIFF/MP3/M4A. Optionally refine LUFS twice after encoding."""
+    """Process WAV into a new WAV/AIFF/MP3/M4A. Allow at most two measured renders for a LUFS target."""
     src, dst = media(source), media(destination)
     codecs = {".wav": "pcm_s24le", ".aiff": "pcm_s24be", ".aif": "pcm_s24be", ".mp3": "libmp3lame", ".m4a": "aac"}
     codec = codecs[dst.suffix.lower()]
@@ -124,7 +124,7 @@ def render_audio(source: str, destination: str, gain_db: float = 0, bass_db: flo
         level = target_lufs
         if level is not None and not -30 <= level <= -10:
             raise ValueError("Target must be -30 to -10 LUFS")
-        for attempt in range(1, 4):
+        for attempt in range(1, 3):
             effects = chain.copy()
             if level is not None:
                 effects.append(f"loudnorm=I={level}:TP=-2:LRA=11")
@@ -140,7 +140,7 @@ def render_audio(source: str, destination: str, gain_db: float = 0, bass_db: flo
             error = target_lufs - stats["lufs"]
             if abs(error) <= 0.5 and stats["dbtp"] <= -1:
                 break
-            if attempt == 3:
+            if attempt == 2 or abs(error)<=0.5 or min(-6,max(-36,level+error))==level:
                 raise ValueError(f"Master failed release thresholds: {stats}")
             level = min(-6, max(-36, level + error))
             output.unlink()

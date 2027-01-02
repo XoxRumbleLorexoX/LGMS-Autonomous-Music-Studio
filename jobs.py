@@ -505,7 +505,7 @@ def _verify_comparison(parent, production, status, baseline_hash=None):
     return overall
 
 
-def verify_output(row, details=None):
+def verify_output(row, details=None, *, verified_review=None):
     check_source(row)
     root = review_dir(row)
     if root.resolve() != root or not root.is_dir():
@@ -514,6 +514,9 @@ def verify_output(row, details=None):
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 2_000_000:
         raise ValueError("Missing manifest")
     report = json.loads(path.read_text())
+    from review import verify_trials
+
+    verify_trials(root, report)
     spec = production_spec(row)
     expected_input = row["sha"]
     if spec:
@@ -647,6 +650,8 @@ def verify_output(row, details=None):
         verify_checks(parent, production["playback"], media(production["retained"]))
         if details is not None:
             details["playback"] = production["playback"]
+    if verified_review is not None:
+        verified_review.update(report)
     return status
 
 
@@ -673,6 +678,8 @@ def review_result(job: str) -> dict:
                 "failures",
                 "review",
                 "trials",
+                "stop_reason",
+                "earlier_previews",
                 "selected_file",
                 "selected_sha256",
                 "target_lufs",
@@ -693,11 +700,15 @@ def monitor_parent(pid):
     os.killpg(os.getpid(), signal.SIGTERM)
 
 
-def _saved_assets(spec, report):
+def _saved_assets(spec, report, result):
     names = [
         "Review/" + name
         for name in ("Review.json", "Premaster.wav", "Candidate.wav", "A.wav", "B.wav")
     ]
+    if result.get("earlier_previews"):
+        names.extend(
+            ["Review/Earlier.wav", "Review/EarlierA.wav", "Review/EarlierB.wav"]
+        )
     if "vocal" in spec["paths"]:
         names.extend(["VocalMix.wav", "Backing.wav", "Lead.wav"])
     if spec.get("report_version", 0) >= 3 or "input_backups" in report:
@@ -718,8 +729,15 @@ def save_delivery_checkpoint(row, spec, report, result):
     root = folder(row)
     if "input_backups" in report:
         verify_inputs(root / "Inputs", spec["hashes"])
-    hashes = {name: _asset_hash(root, name) for name in _saved_assets(spec, report)}
+    hashes = {
+        name: _asset_hash(root, name) for name in _saved_assets(spec, report, result)
+    }
     review = json.loads((root / "Review" / "Review.json").read_text())
+    from review import verify_trials
+
+    verify_trials(root / "Review", review)
+    if review.get("earlier_previews") != result.get("earlier_previews"):
+        raise ValueError("Earlier trial differs from checkpoint")
     if (
         hashes["Review/Premaster.wav"] != review["source_sha256"]
         or hashes["Review/Candidate.wav"] != review["candidate_sha256"]
@@ -763,7 +781,7 @@ def validated_checkpoint(row, spec):
         raise ValueError("Unexpected checkpoint selection")
     if data["spec"] != row["sha"] or any(
         _asset_hash(root, name) != data["assets"][name]
-        for name in _saved_assets(spec, data["report"])
+        for name in _saved_assets(spec, data["report"], data["result"])
     ):
         raise ValueError("Master checkpoint changed")
     return root, data
@@ -778,7 +796,7 @@ def resume_delivery(row, spec, checkpoint):
     (destination / "Review").mkdir(mode=0o700)
     if "input_backups" in data["report"]:
         (destination / "Inputs").mkdir(mode=0o700)
-    for name in _saved_assets(spec, data["report"]):
+    for name in _saved_assets(spec, data["report"], data["result"]):
         with (
             (root / name).open("rb") as source,
             (destination / name).open("xb") as target,

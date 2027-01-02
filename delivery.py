@@ -109,6 +109,10 @@ def write_report(folder, production, review):
             (review_dir / "Candidate.wav", review["candidate"]),
         ]
     )
+    if review.get("earlier_previews"):
+        versions.insert(
+            -1, (review_dir / "Earlier.wav", review["trials"][0]["measured"])
+        )
     for path, stats in versions:
         lines.append(
             f"<tr><td>{link(path, path.name)}</td><td>{stats['lufs']:.2f}</td><td>{stats['dbtp']:.2f}</td><td>{stats['lra']:.1f}</td></tr>"
@@ -178,9 +182,38 @@ def write_report(folder, production, review):
         lines.append(
             f"<article><strong>Trial {i} · {escape(trial['method'])}{adjustment} · {decision}</strong>"
         )
+        if "maximum_reduction_db" in trial:
+            lines.append(
+                f"<p>Maximum linked reduction {trial['maximum_reduction_db']:.2f} dB · {100 * trial['affected_fraction']:.1f}% of audio reduced by more than 0.1 dB</p>"
+            )
+        if "at" in trial:
+            lines.append(f"<small>{escape(trial['at'])}</small>")
+        if i == 1 and review.get("earlier_previews"):
+            lines.append(
+                "<p>Matched first trial · "
+                + link(review_dir / "EarlierA.wav", "Premaster")
+                + " · "
+                + link(review_dir / "EarlierB.wav", "First render")
+                + "</p>"
+            )
+        if trial.get("events"):
+            lines.append("<details><summary>Mastering findings by time</summary><ul>")
+            for event in trial["events"]:
+                when = (
+                    f"{float(event['second']):.3f} s"
+                    if "second" in event
+                    else "Full track"
+                )
+                channel = (
+                    f" · channel {int(event['channel'])}" if "channel" in event else ""
+                )
+                lines.append(f"<li>{when}{channel} · {escape(event['issue'])}</li>")
+            lines.append("</ul></details>")
         for reason in trial["reasons"]:
             lines.append(f"<p>{escape(reason)}</p>")
         lines.append("</article>")
+    if review.get("stop_reason"):
+        lines.append("<p>Mastering stopped · " + escape(review["stop_reason"]) + "</p>")
     cues = production["diagnosis"]
     lines.append(f"<h2>Where to listen · {cues['event_count']} input findings</h2>")
     lines.append(
