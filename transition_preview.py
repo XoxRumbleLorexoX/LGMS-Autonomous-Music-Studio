@@ -14,6 +14,7 @@ from input_copies import snapshot_inputs, verify_inputs
 from pitch_preview import integer_audio, publish_alternative
 from projects import media
 from reference_pair import geometry
+from repetition import soften_first
 from structure import transition_map
 
 
@@ -98,7 +99,7 @@ def _apply(x, rate, record):
             continue
         x[edit["start_frame"] : edit["end_frame"]] = adjusted
         edits.append(edit)
-    return edits
+    return edits or soften_first(x, rate, record)
 
 
 def render_transition(folder, record, checkpoint):
@@ -112,10 +113,12 @@ def render_transition(folder, record, checkpoint):
         "applied_to_mix": False,
         "listening_required": True,
     }
-    if not eligible(record):
+    if not eligible(record) and not any(
+        m["return_change_db"] <= -2.5 for m in record.get("repeated_passages", [])
+    ):
         return {
             **evidence,
-            "reason": "No sustained level step with similar frequency balance",
+            "reason": "No qualifying level step or quieter repeated passage",
         }
     if shutil.disk_usage(folder).free < info["frames"] * info["channels"] * 24:
         return {**evidence, "reason": "Insufficient space for transition previews"}
@@ -123,7 +126,10 @@ def render_transition(folder, record, checkpoint):
     x = integer_audio(src)
     edits = _apply(x, info["rate"], record)
     if not edits:
-        return {**evidence, "reason": "No abrupt stable step passed local checks"}
+        return {
+            **evidence,
+            "reason": "No step or repeat adjustment passed local checks",
+        }
     evidence["edits"] = edits
     return publish_alternative(
         folder, "Transition", src, info["rate"], x, evidence, checkpoint
@@ -181,7 +187,7 @@ def verify_transition(folder, expected, record, item):
 
 
 def transition_preview(source: str) -> dict:
-    """Try brief stereo-linked cuts at stable level steps on a separate local copy. Never changes the mix. Verify the musical effect by ear."""
+    """Audition stereo-linked cuts at stable steps or soften an earlier passage when a close repeat is quieter. Never changes the mix. Verify the musical effect by ear."""
     src = media(source)
     record = transition_map(str(src))
     hashes = {"source": record["source_sha256"]}

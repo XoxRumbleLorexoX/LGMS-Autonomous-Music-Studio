@@ -403,7 +403,32 @@ def verify_delivery(folder: str = "", expected_sha256: str = "", job: str = "") 
         replay = replay_vocal(root, report)
         if not _matches_controls(report.get("vocal_replay"), replay):
             raise ValueError("Vocal replay record changed")
+    transitions = report.get("diagnosis", {}).get("transition_map", {})
+    checked_repeat = False
+    if transitions.get("repeated_passages") or any(
+        e.get("kind") == "repeated_passage"
+        for e in report.get("transition_preview", {}).get("edits", [])
+    ):
+        from structure import verify_map
+        from transition_preview import verify_transition
+
+        hashes = report["input_backups"]
+        verify_map(
+            root / "Inputs" / "source.wav",
+            "backing" if "vocal" in hashes else "mix",
+            transitions,
+        )
+        if report.get("transition_requested") or "transition_preview" in report:
+            verify_transition(
+                root, hashes["source"], transitions, report.get("transition_preview")
+            )
+            checked_repeat = any(
+                e.get("kind") == "repeated_passage"
+                for e in report["transition_preview"]["edits"]
+            )
     result = receipt(root, report)
+    if checked_repeat:
+        result["repeat_edit_replayed"] = True
     if replay:
         result["vocal_replay"] = replay
     if result["manifest_sha256"] != sha:

@@ -398,6 +398,7 @@ def _produce(
     include_context=True,
     include_hum=True,
     include_transition=True,
+    include_repeats=True,
     include_polarity=True,
     harmony=None,
     stem_bundle=None,
@@ -501,7 +502,7 @@ def _produce(
     )
     checkpoint("transition_map")
     report["diagnosis"]["transition_map"] = analyse_transitions(
-        mix, rate, "backing" if vocal else "mix"
+        mix, rate, "backing" if vocal else "mix", repeats=include_repeats
     )
     if include_polarity and not baseline:
         from polarity import flagged

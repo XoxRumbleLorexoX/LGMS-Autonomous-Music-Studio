@@ -340,7 +340,7 @@
     "name": "Section planning",
     "status": "tested",
     "route": "plan_sections / transition_map",
-    "scope": "timed markers, section clips, repeats and level, balance and gap cues tested on synthetic WAVs"
+    "scope": "timed markers, section clips, aligned waveform repeats and level, balance and gap cues tested on synthetic WAVs"
   },
   {
     "group": "Arrangement",
@@ -487,7 +487,7 @@
     "name": "Automation",
     "status": "partial",
     "route": "render_audio / production_pass / transition_preview / mix_stems / verify_stem_session / export_session_stems / verify_exported_stems",
-    "scope": "editable stem gain curves, portable post-fader WAV sum checks, sample replay, fades, vocal ducking and level previews on synthetic PCM, no live DAW lanes"
+    "scope": "editable stem gain curves, portable post-fader WAV sum checks, sample replay, fades, vocal ducking, step and repeat level previews on synthetic PCM, no live DAW lanes"
   },
   {
     "group": "Analysis",

@@ -570,7 +570,7 @@ def write_report(folder, production, review):
                 lines.append(
                     "<h3>Optional level automation · "
                     + escape(preview["track"])
-                    + "</h3><p>Audition the louder side of each step. The main production is unchanged.</p><p>"
+                    + "</h3><p>Compare the two versions at the times below. The main production is unchanged.</p><p>"
                     + link(root / "A.wav", "Original")
                     + " · "
                     + link(root / "B.wav", "Adjusted")
@@ -579,11 +579,18 @@ def write_report(folder, production, review):
                     + "</p><ul>"
                 )
                 for edit in preview["edits"]:
+                    if edit.get("kind") == "repeated_passage":
+                        lines.append(
+                            f"<li>Softened the first passage at {edit['at_s']:.1f} s for {edit['duration_s']:.1f} s. The return at {edit['return_s']:.1f} s stays untouched. Relative level {edit['before_db']:+.2f} to {edit['after_db']:+.2f} dB.</li>"
+                        )
+                        continue
                     lines.append(
                         f"<li>{edit['at_s']:.3f} s · 100 ms level change {edit['before_db']:+.2f} to {edit['after_db']:+.2f} dB</li>"
                     )
                 lines.append("</ul>")
-            elif transitions["transition_count"]:
+            elif transitions["transition_count"] or transitions.get(
+                "repeated_passages"
+            ):
                 lines.append(
                     "<p>No automation saved. " + escape(preview["reason"]) + ".</p>"
                 )

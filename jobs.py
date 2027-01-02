@@ -361,7 +361,7 @@ def _queue_production(
             **({"harmony": harmony} if harmony else {}),
             **({"stem_bundle": bundle} if bundle else {}),
             **({"auto_balance": auto_balance} if auto_balance else {}),
-            "report_version": 16,
+            "report_version": 17,
             "delivery_inventory": True,
             "hashes": hashes,
             "target": float(target),
@@ -631,7 +631,7 @@ def _enqueue_vocal_revision(row, alternative, origin, ballot):
         del spec[key]["guide"]
     spec["paths"]["vocal"] = str(alternative)
     spec["hashes"]["vocal"] = origin["alternative_sha256"]
-    spec["report_version"] = 16
+    spec["report_version"] = 17
     spec["delivery_inventory"] = True
     spec["preferences"]["vocal_revision"] = origin
     for role, path in spec["paths"].items():
@@ -1201,6 +1201,7 @@ def verify_output(row, details=None, *, verified_review=None):
                 parent / "Inputs" / "source.wav",
                 "backing" if "vocal" in hashes else "mix",
                 production["diagnosis"].get("transition_map"),
+                repeats=spec["report_version"] >= 17,
             )
         if spec.get("report_version", 0) >= 15:
             from polarity import flagged, verify_polarity
@@ -1631,6 +1632,7 @@ def child(job, parent):
             include_context=spec.get("report_version", 0) >= 9,
             include_hum=spec.get("report_version", 0) >= 11,
             include_transition=spec.get("report_version", 0) >= 14,
+            include_repeats=spec.get("report_version", 0) >= 17,
             include_polarity=spec.get("report_version", 0) >= 15,
             baseline=paths.get("baseline"),
             mixer=spec.get("mixer"),

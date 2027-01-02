@@ -911,6 +911,16 @@ Each transition compares two seconds on each side of a half-second boundary. LGM
 
 Listen for a lost entrance, a sudden change in bass weight or a tail that ends early. A rest, a drop or a change of instrumentation may be deliberate. These measurements do not assign verse or chorus labels, make edits or determine release readiness.
 
+## Compare repeated passages
+
+> Run transition_map on Mix.wav. Show where the same passage comes back quieter. If there’s a repeat adjustment in transition_preview, give me the two timestamps and the matched A/B files.
+
+The `repeated_passages` list shows up to eight non-overlapping pairs of closely matching passages at different levels. Each entry gives the first and later start times, shared duration, median change in half-second RMS levels and minimum per-channel waveform correlation. A negative change means the return was quieter.
+
+The search starts on a half-second grid. It screens four-second patterns with at least 3 dB of internal level variation, a mean difference of 2.5–12 dB and a similar volume contour. The best candidates need at least 0.97 correlation in each active channel throughout the match. This favours aligned copies. A replayed performance, a changed instrument or an off-grid loop can be missed. A close match cannot tell you whether the contrast was intentional.
+
+If no abrupt step qualifies for an edit, `transition_preview` can soften the first occurrence of the strongest qualifying quieter return. It uses a linked gain curve with 250 ms tapers, capped at 1.5 dB. The measured gap must shrink by at least 0.3 dB without reversing the balance. The later passage stays untouched in Alternative.wav. A.wav and B.wav have separate overall gains for matched listening. Use `verify_delivery` on a moved delivery to replay the adjustment from the archived input. A successful replay returns `repeat_edit_replayed=true`.
+
 ## Audition a smoother level transition
 
 > Run `transition_preview` on Mix.wav. Give me the matched comparison and the time and measured effect of each edit. Keep my original mix.
@@ -921,7 +931,7 @@ New WAV production jobs also check the original source automatically. See **Repo
 
 LGMS considers sustained changes of 5–16 dB with similar frequency balance. It searches within half a second of the timeline cue at 1 ms intervals, then checks the stability of the surrounding audio. A smooth gain curve reduces the louder side by up to 2 dB, with a 20 ms taper on the quieter side and a 600 ms taper on the louder side. Both channels use the same gain.
 
-The level difference between the adjacent 100 ms windows must shrink by at least 1 dB. The alternative must stay within 0.5 LU of the source and at or below −1 dBTP. Verification replays the edits and checks every output sample. A deliberate drop may lose impact, so compare both before reusing the alternative.
+For step edits, the level difference between the adjacent 100 ms windows must shrink by at least 1 dB. The alternative must stay within 0.5 LU of the source and at or below −1 dBTP. Verification replays the edits and checks every output sample. A deliberate drop may lose impact, so compare both before reusing the alternative.
 
 ## Map keys and chords over time
 

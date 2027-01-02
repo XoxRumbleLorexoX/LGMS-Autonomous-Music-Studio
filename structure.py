@@ -9,6 +9,7 @@ from scipy.fft import rfft
 from bounce import digest
 from engineering import db, pcm
 from projects import media
+from repetition import find_returns
 from vendor.svedki.analysis.gbanalyze.spectral import BANDS
 
 
@@ -75,7 +76,7 @@ def _transitions(levels, bands, active):
     return kept
 
 
-def analyse(x, rate, track):
+def analyse(x, rate, track, *, repeats=True):
     starts = [i * rate // 2 for i in range((len(x) * 2 + rate - 1) // rate)]
     stops = starts[1:] + [len(x)]
     rows = [_measure(x[a:b], rate) for a, b in zip(starts, stops, strict=True)]
@@ -94,7 +95,11 @@ def analyse(x, rate, track):
             gaps.append({"start_s": round(a / rate, 4), "end_s": round(b / rate, 4)})
     transitions = _transitions(levels, bands, active & complete)
     top = [item["at_s"] for item in transitions[:3]]
+    extra = {}
+    if repeats:
+        extra["repeated_passages"] = find_returns(x, rate, levels, active & complete)
     return {
+        **extra,
         "track": track,
         "duration_s": round(len(x) / rate, 4),
         "window_s": 0.5,
@@ -110,7 +115,7 @@ def analyse(x, rate, track):
 
 
 def transition_map(source: str) -> dict:
-    """Find sustained changes in level or frequency balance and interior quiet gaps on a local mix or backing. No edits or artistic judgements."""
+    """Find repeated passages at different levels, sustained changes in level or frequency balance and interior quiet gaps on a local mix or backing. No edits or artistic judgements."""
     path = media(source)
     if path.suffix.lower() != ".wav":
         raise ValueError("Supply a PCM WAV")
@@ -124,9 +129,11 @@ def transition_map(source: str) -> dict:
     return {"source_sha256": sha, **result}
 
 
-def verify_map(source, track, record):
+def verify_map(source, track, record, *, repeats=True):
     rate, x = pcm(source)
-    if not isinstance(record, dict) or record != analyse(x, rate, track):
+    if not isinstance(record, dict) or record != analyse(
+        x, rate, track, repeats=repeats
+    ):
         raise ValueError("Transition map differs from verified input")
 
 
@@ -164,6 +171,15 @@ def report_html(record):
         chart + "</svg>",
         f"<p>0 to {duration:.2f} s · Half-second RMS level from −60 to 0 dBFS. Gold lines mark priority transitions and lavender spans mark internal quiet gaps. Changes and pauses can be intentional.</p>",
     ]
+    if record.get("repeated_passages"):
+        parts.append(
+            "<h4>Repeated passages</h4><p>Similar audio on a half-second grid. Decide whether each change in level serves the arrangement.</p><ul>"
+        )
+        for cue in record["repeated_passages"]:
+            parts.append(
+                f"<li>{cue['first_s']:.1f} s and {cue['return_s']:.1f} s · {cue['duration_s']:.1f} s each · return {cue['return_change_db']:+.2f} dB · minimum waveform correlation {cue['minimum_correlation']:.3f}</li>"
+            )
+        parts.append("</ul>")
     if record["listen_first_s"]:
         parts.append(
             "<p>Listen first at "

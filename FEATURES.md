@@ -52,7 +52,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 46 | Arrangement | Tempo | Mac untested | visualfart:gb_set_tempo  |
 | 47 | Arrangement | Key | tested | arrange_score MIDI key signature only, live LCD untested |
 | 48 | Arrangement | Time signature | tested | arrange_score MIDI meter only, live LCD untested |
-| 49 | Arrangement | Section planning | tested | plan_sections / transition_map timed markers, section clips, repeats and level, balance and gap cues tested on synthetic WAVs |
+| 49 | Arrangement | Section planning | tested | plan_sections / transition_map timed markers, section clips, aligned waveform repeats and level, balance and gap cues tested on synthetic WAVs |
 | 50 | Arrangement | Variation generation | partial | arrange_notes / region_arrangement / arrangement_preferences seeded timing and velocity, sparse and driving variants, synthetic guide comparisons |
 | 51 | Sound | List instruments | Mac untested | yuta:list_sounds  |
 | 52 | Sound | Set instrument | Mac untested | yuta:set_sound  |
@@ -73,7 +73,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 67 | Mix | Delay | tested | render_audio  |
 | 68 | Mix | Saturation | tested | render_audio  |
 | 69 | Mix | Sidechain | tested | duck_track / production_pass full-band ducking and vocal-controlled four-band attenuation on synthetic stems |
-| 70 | Mix | Automation | partial | render_audio / production_pass / transition_preview / mix_stems / verify_stem_session / export_session_stems / verify_exported_stems editable stem gain curves, portable post-fader WAV sum checks, sample replay, fades, vocal ducking and level previews on synthetic PCM, no live DAW lanes |
+| 70 | Mix | Automation | partial | render_audio / production_pass / transition_preview / mix_stems / verify_stem_session / export_session_stems / verify_exported_stems editable stem gain curves, portable post-fader WAV sum checks, sample replay, fades, vocal ducking, step and repeat level previews on synthetic PCM, no live DAW lanes |
 | 71 | Analysis | Peak | tested | analyze_wav  |
 | 72 | Analysis | RMS | tested | analyze_wav  |
 | 73 | Analysis | Clipping | tested | analyze_wav  |
