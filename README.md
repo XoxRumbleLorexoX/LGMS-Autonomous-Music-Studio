@@ -58,6 +58,7 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 | --- | --- | --- |
 | A production folder you’ve moved or backed up | [`verify_delivery`](SETUP.md#verify-an-audio-delivery) | Check the audio, previews, report and input copies against a saved receipt. Find the retained mix even when a revision was rejected. |
 | 2–16 aligned WAV stems | [`mix_stems`](SETUP.md#edit-a-local-stem-mix) | Build a portable, editable LGMS session. Reopen it locally and render a new balance while keeping each earlier version. |
+| A session to take into another DAW | [`export_session_stems`](SETUP.md#print-stems-for-another-daw) | Print aligned 24-bit WAVs with gain, balance, mutes and automation applied. Check their sum against the saved session mix. |
 | Several rounds of stem edits | [Hear the whole chain](SETUP.md#hear-the-whole-revision-chain) | Compare the retained mix with the starting version and catch changes that accumulated across edits. |
 | A history of blind balance comparisons | [Personal balance settings](SETUP.md#learn-from-personal-balance-comparisons) | Opt into smaller dips when you consistently prefer the earlier mix. |
 | A lead and several backing tracks | [One-submission balance trial](SETUP.md#automatic-balance-from-one-submission) | Rank competing tracks, test one edit at a time and compare each revision with the retained mix |

@@ -91,6 +91,13 @@ class Revision(unittest.TestCase):
             verify_delivery(str(moved), receipt["manifest_sha256"])["stem_session"],
             receipt["stem_session"],
         )
+        from stem_export import export_session_stems
+
+        printed = export_session_stems(str(moved), receipt["manifest_sha256"])
+        self.assertEqual(
+            printed["session_sha256"], receipt["previous_stem_session_sha256"]
+        )
+        self.assertFalse(printed["tracks"][1]["muted"])
         manifest = moved / "Production.json"
         original = manifest.read_bytes()
         changed = json.loads(original)

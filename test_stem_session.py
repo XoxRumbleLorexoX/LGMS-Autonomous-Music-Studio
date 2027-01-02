@@ -10,6 +10,7 @@ import numpy as np
 from scipy.io import wavfile
 
 from bounce import digest
+from stem_export import export_session_stems
 from stem_session import mix_stems, verify_stem_session
 
 RATE = 24000
@@ -60,6 +61,95 @@ class Stems(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "balance changed"):
             verify_dry_bundle(root, bundle)
+
+    def test_print_controls(self):
+        mix = mix_stems(
+            self.paths,
+            edits=[
+                {"track": 1, "balance": -1, "automation": [[0, -9], [3, 0]]},
+                {"track": 2, "balance": 1, "gain_db": -3},
+                {"track": 3, "mute": True},
+            ],
+        )
+        result = export_session_stems(mix["session"], mix["session_sha256"])
+        root = Path(result["folder"])
+        self.assertEqual(digest(root / "Stems.json"), result["manifest_sha256"])
+        self.assertEqual(result["restore_bus_gain_db"], 0)
+        self.assertTrue(result["external_hash_checked"])
+        samples = []
+        for track in result["tracks"]:
+            dst = root / track["file"]
+            self.assertEqual(digest(dst), track["sha256"])
+            samples.append(wavfile.read(dst)[1].astype(float) / 2**31)
+        self.assertFalse(samples[2].any())
+        self.assertFalse(samples[0][:, 1].any())
+        self.assertFalse(samples[1][:, 0].any())
+        envelope = np.interp(self.x, [0, RATE * 3], [-9, 0])
+        np.testing.assert_allclose(
+            samples[0][:, 0],
+            self.signals[0] / 32768 * 10 ** (envelope / 20),
+            atol=2**-24,
+            rtol=0,
+        )
+        np.testing.assert_allclose(
+            sum(samples),
+            wavfile.read(mix["mix"])[1] / 2**31,
+            atol=result["tolerance"],
+            rtol=0,
+        )
+        self.assertEqual(digest(Path(mix["session"])), mix["session_sha256"])
+        self.assertNotEqual(export_session_stems(mix["session"])["folder"], str(root))
+
+    def test_print_cancellation(self):
+        for i, mult in enumerate([12, -11]):
+            wavfile.write(self.root / self.paths[i], RATE, self.signals[0] * mult)
+        mix = mix_stems(
+            self.paths[:2], edits=[{"track": i, "gain_db": 12} for i in (1, 2)]
+        )
+        result = export_session_stems(mix["session"])
+        self.assertGreater(result["restore_bus_gain_db"], 10)
+        audio = [
+            wavfile.read(Path(result["folder"]) / t["file"])[1] / 2**31
+            for t in result["tracks"]
+        ]
+        self.assertLess(max(np.max(abs(x)) for x in audio), 0.981)
+        np.testing.assert_allclose(
+            sum(audio) * 10 ** (result["restore_bus_gain_db"] / 20),
+            wavfile.read(mix["mix"])[1] / 2**31,
+            atol=5e-7,
+            rtol=0,
+        )
+
+    def test_print_guards(self):
+        import stem_export
+
+        mix = mix_stems(self.paths)
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            export_session_stems(mix["session"], "a" * 64)
+        with (
+            patch.object(
+                stem_export.shutil,
+                "disk_usage",
+                return_value=shutil._ntuple_diskusage(100, 100, 0),
+            ),
+            self.assertRaisesRegex(ValueError, "space"),
+        ):
+            export_session_stems(mix["session"])
+        real = stem_export._print_track
+
+        def corrupt(dst, *args):
+            sha = real(dst, *args)
+            with dst.open("r+b") as f:
+                f.seek(-1, 2)
+                f.write(b"\x55")
+            return sha
+
+        with (
+            patch.object(stem_export, "_print_track", side_effect=corrupt),
+            self.assertRaisesRegex(ValueError, "samples changed"),
+        ):
+            export_session_stems(mix["session"])
+        self.assertFalse(list(self.root.glob("LGMS-Stems-*/Stems.json")))
 
     def test_version(self):
         before = [digest(self.root / n) for n in self.paths]
@@ -174,6 +264,10 @@ class Stems(unittest.TestCase):
         session = moved / receipt["stem_session"]
         check = verify_stem_session(str(session), receipt["stem_session_sha256"])
         self.assertLessEqual(check["maximum_sample_error"], 2e-7)
+        exported = export_session_stems(str(moved), receipt["manifest_sha256"])
+        self.assertEqual(exported["session_sha256"], receipt["stem_session_sha256"])
+        self.assertEqual(exported["production_sha256"], receipt["manifest_sha256"])
+        self.assertLessEqual(exported["maximum_sample_error"], exported["tolerance"])
         version = mix_stems(
             session=str(session), expected_sha256=receipt["stem_session_sha256"]
         )
@@ -213,6 +307,18 @@ class Transport(unittest.IsolatedAsyncioTestCase):
             result = response.structuredContent or json.loads(response.content[0].text)
             self.assertTrue(np.all(wavfile.read(result["mix"])[1] == 1024 * 65536))
             self.assertTrue(Path(result["session"]).is_file())
+            printed = await client.call_tool(
+                "export_session_stems",
+                {
+                    "session": result["session"],
+                    "expected_sha256": result["session_sha256"],
+                },
+            )
+            self.assertFalse(printed.isError, printed.content)
+            data = printed.structuredContent or json.loads(printed.content[0].text)
+            self.assertEqual(data["pcm_bits"], 24)
+            self.assertTrue(data["tracks"][1]["muted"])
+            self.assertFalse(data["release_approved"])
             verified = await client.call_tool(
                 "verify_stem_session",
                 {
