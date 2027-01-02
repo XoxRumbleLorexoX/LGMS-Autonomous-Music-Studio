@@ -570,8 +570,8 @@
     "group": "Engineering",
     "name": "Phase",
     "status": "partial",
-    "route": "profile / audition / diagnose_audio / align_captures / polarity_preview",
-    "scope": "synthetic cancellation, paired delay correction and stereo polarity previews tested, no drift tracking or live verification"
+    "route": "profile / audition / diagnose_audio / align_captures / polarity_preview / drift_preview",
+    "scope": "synthetic cancellation, fixed delay, polarity and linear clock drift previews tested, real captures unverified"
   },
   {
     "group": "Engineering",

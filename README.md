@@ -62,6 +62,7 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 | An isolated vocal and backing | [`production_pass`](SETUP.md#one-pass-production-checks) | Reduce short sibilant bursts, [make room for the lead](SETUP.md#make-room-for-the-lead) in competing frequency bands and export separate stems. |
 | A stereo mix that disappears in mono | [`polarity_preview`](SETUP.md#check-stereo-cancellation-in-mono) | Audition a possible right-channel inversion in stereo and mono on a verified copy. |
 | Two simultaneous captures of one performance | [`align_captures`](SETUP.md#align-two-captures) | Check for a stable delay and audition an aligned pair with both tails intact. |
+| Two recorders that gradually lose sync | [`drift_preview`](SETUP.md#check-for-clock-drift) | Estimate linear clock drift, verify a corrected pair and audition the combined captures at matched loudness. |
 | A saved GarageBand project | [`snapshot`](SETUP.md#first-trial) | Create and verify backup and edit copies. Test live controls on the edit copy only. |
 | A prepared disposable GarageBand session | [`arrangement_preflight`](SETUP.md#test-an-editable-arrangement-copy) | Test named MIDI regions, then build an experimental editable **Edit.band** with `arrangement_copy`. Live Mac validation pending. |
 | A disposable mixer test | [`project_mix_pass`](SETUP.md#verify-a-mixer-change-after-reopening) | Check a mixer edit after reopening the duplicate. Compare the final render with the pre-edit bounce using `mixer_comparison`. Live Mac validation pending. |

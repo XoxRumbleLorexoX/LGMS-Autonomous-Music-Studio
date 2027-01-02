@@ -67,7 +67,7 @@ The updater refuses to overwrite ignored files such as local provider configurat
 
 If a check fails after the fast-forward, the new source remains in place. Keep Desktop closed, review the first failure and rerun the updater after correcting it. No automatic reset is performed. For a separate provider rebuild, review the bundled changes and use `source ./mac-env.sh && .venv/bin/python install_upstreams.py --reviewed --rebuild-visualfart --rebuild-yuta`. This runs npm scripts and may install missing providers. Existing approvals are retained.
 
-Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `polarity_preview` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
+Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `drift_preview` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
 
 If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
 
@@ -361,6 +361,22 @@ The tool requires at least two active seconds, consistently opposing channels wi
 Use `align_captures` for two simultaneous recordings of the **same performance**, such as a direct feed and a second capture of that feed. Do not use it to time a vocal against a backing track. Use equal-length mono or stereo PCM WAVs with matching channel counts and sample rates. The tool searches within 20 ms in up to twelve 250 ms windows. A positive delay means the second recording arrives later.
 
 On consistent evidence the tool delays the earlier recording with silence, extends both files to preserve tails, checks decoded samples and remeasures the delay. Audition **First.wav** and **Second.wav** together before adopting the alternative. Some spacing between microphones is intentional. The tool leaves ambiguous offsets, changing delay, already aligned signals and reversed polarity alone. **Alignment.json** records the observations. Ignore incomplete folders without that file. No project is changed.
+
+## Check for clock drift
+
+> Run `drift_preview` on RecorderA.wav and RecorderB.wav. They captured the same signal at the same time. Use A as the timing reference. Show me the estimated drift, residual delay and matched listening pair. Keep both originals.
+
+Use this for recordings that gradually slip out of sync, such as two digital recorders connected to the same source. Both WAVs must be local, at least five seconds long, almost equal in duration, with matching sample rates and channel counts. Use 16–32 bit integer PCM at 16–192 kHz with up to 32 million channel samples per input. For a constant delay, use [align_captures](#align-two-captures). Different performances, separate instruments or a vocal against a backing are unsuitable.
+
+LGMS backs up both files, fits a straight line to the delays at 16 positions and checks 15 separate positions. A positive `drift_ppm` means the second capture falls progressively later. The fit requires an initial offset within 20 ms, at least four samples of accumulated drift and a rate difference no larger than 150 parts per million. It checks channel agreement, polarity and timing before rendering. A step change or unreliable evidence can leave the result `unchanged`.
+
+With an `alternative` result, keep the folder and **Drift.json** together.
+
+- **First.wav** preserves the first capture's samples with silence around them as needed. **Second.wav** resamples the second capture on the first clock. Both use a common start and length. Import them together at the same timeline position.
+- **A.wav** combines the original captures at equal weight. **B.wav** combines the aligned captures. The two previews are matched within 0.2 LU when `listening.status` is `matched`. Use `blind_compare` on these two previews for a randomised listen.
+- **validation_after** lists measurements from the decoded pair. Every accepted residual must be at most 0.75 sample. This is a sampled check. An edit or dropout between windows can still go undetected.
+
+The tool leaves GarageBand and the existing mix unchanged. Check the start, middle and ending by ear before adopting a correction. Do not use incomplete folders without the final manifest.
 
 ## Recover production inputs
 
