@@ -119,7 +119,7 @@ Run `bash install-macos.sh` for the Python studio. For GarageBand providers, fol
 
 **42** tested in the documented Linux scope · **28** partial · **39** awaiting Mac tests · **1** pending
 
-The [capability ledger](FEATURES.md) lists the evidence for each item. A technical pass still needs a listener. The [acceptance benchmark](ONE_PASS_GOAL.md) requires real projects and independent votes. Fully autonomous creative production remains a development goal.
+The [capability ledger](FEATURES.md) lists the evidence for each item. Before inviting a listener, [check the saved session and matched levels](SETUP.md#evidence-for-real-listening-and-project-sessions) with `acceptance_preflight`. The [acceptance benchmark](ONE_PASS_GOAL.md) requires real projects and independent votes. Fully autonomous creative production remains a development goal.
 
 ## Privacy and control
 

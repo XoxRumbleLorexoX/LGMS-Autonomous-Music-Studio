@@ -6,14 +6,16 @@ import json
 import platform
 import sqlite3
 import subprocess
+import tempfile
 import time
 import unicodedata
 import wave
 from collections import Counter
+from pathlib import Path
 
 from bounce import digest
 from jobs import database, folder, get, review_dir, verify_output
-from listening import _summary, replay_pair
+from listening import _pair_specs, _render_pair, _summary, replay_pair
 from projects import fingerprint, local, media, verify_session
 
 
@@ -73,7 +75,7 @@ def check_mixer_evidence(work, report, first, edited):
         )
 
 
-def proof(working, job, trial):
+def _session(working, job):
     work = local(working)
     if not verify_session(str(work))["changed"]:
         raise ValueError("No saved change")
@@ -81,20 +83,19 @@ def proof(working, job, trial):
     record = json.loads((work.parent / "snapshot.json").read_text())
     with database() as db:
         row = get(db, job)
-        vote = db.execute("SELECT * FROM listening WHERE id=?", (trial,)).fetchone()
-    if (
-        row["state"] != "complete"
-        or not row["sha"].startswith("pass:")
-        or verify_output(row) != "pass"
-    ):
+    if row["state"] != "complete" or not row["sha"].startswith("pass:"):
         raise ValueError("A verified passing production job is required")
+    manifest = folder(row) / "Production.json"
     if (
-        not vote
-        or vote["choice"] not in ("A", "B", "tie", "neither")
-        or not (0 < vote["created"] <= vote["decided"] <= time.time())
+        manifest.is_symlink()
+        or not manifest.is_file()
+        or manifest.stat().st_size > 2_000_000
     ):
-        raise ValueError("No listening decision")
-    report = json.loads((folder(row) / "Production.json").read_text())
+        raise ValueError("Missing or invalid production manifest")
+    raw = manifest.read_bytes()
+    if verify_output(row) != "pass" or manifest.read_bytes() != raw:
+        raise ValueError("A verified passing production job is required")
+    report = json.loads(raw)
     selected = media(report["selected"])
     if (
         selected.parent != review_dir(row)
@@ -104,19 +105,106 @@ def proof(working, job, trial):
         or digest(selected) != report["selected_sha256"]
     ):
         raise ValueError("Expected production files in this session")
-    evidence = json.loads(vote["evidence"])
-    first, second = map(media, evidence["sources"])
+    return work, record, row, report, selected, raw
+
+
+def _recheck(work, record, row, raw, edited):
+    if (
+        not verify_session(str(work))["changed"]
+        or fingerprint(work) != edited
+        or json.loads((work.parent / "snapshot.json").read_text()) != record
+        or (folder(row) / "Production.json").read_bytes() != raw
+    ):
+        raise ValueError("Session changed during comparison verification")
+    inspect_actions(work)
+
+
+def _baseline(work, report, first):
     edited = fingerprint(work)
     check_mixer_evidence(work, report, first, edited)
-    if (
-        not first.is_relative_to(work.parent)
-        or second != selected
-        or [digest(first), digest(second)] != evidence["sha"]
+    if not first.is_relative_to(work.parent) or first.is_relative_to(
+        media(report["selected"]).parent.parent
     ):
+        raise ValueError("Use the session baseline outside the production output")
+    return edited
+
+
+def acceptance_preflight(working: str, job: str, baseline: str = "") -> dict:
+    """Before inviting a listener, verify the saved Edit.band, pass job and baseline (default session Baseline.wav). Temporarily render matched audio locally. No vote, registration, approval or live attestation."""
+    work, record, row, report, selected, raw = _session(working, job)
+    first = media(baseline or work.parent / "Baseline.wav")
+    edited = _baseline(work, report, first)
+    expected = [digest(first), report["selected_sha256"]]
+    sources = [first, selected]
+    root, specs = _pair_specs(sources)
+    with tempfile.TemporaryDirectory(dir=root, prefix="LGMS-Preflight-") as tmp:
+        _, levels, decoded = _render_pair(Path(tmp), sources, specs, [0, 1])
+    gap = abs(levels["A"]["lufs"] - levels["B"]["lufs"])
+    if not gap <= 0.2 or [digest(p) for p in sources] != expected:
+        raise ValueError("Comparison changed during preflight or failed level matching")
+    _recheck(work, record, row, raw, edited)
+    with database() as db:
+        schema(db)
+        rows = db.execute(
+            "SELECT original,session,project_hash,candidate,notes FROM acceptance"
+        ).fetchall()
+    blockers = []
+    if len(rows) >= 100:
+        blockers.append("cohort_full")
+    if any(
+        r["original"] == record["source"]
+        or r["session"] == str(work)
+        or r["project_hash"] == record["sha256"]
+        for r in rows
+    ):
+        blockers.append("project_already_registered")
+    if any(
+        r["candidate"] == expected[1]
+        or set(decoded).intersection(
+            json.loads(r["notes"]).get("evidence", {}).get("decoded", [])
+        )
+        for r in rows
+    ):
+        blockers.append("audio_already_registered")
+    linked = "arrangement" in report or "mixer" in report
+    return {
+        "job": row["id"],
+        "technical_checks_passed": True,
+        "cohort_blockers": blockers,
+        "measured_gap_lu": gap,
+        "baseline_binding": "project_export"
+        if linked
+        else "owner_confirmation_required",
+        "comparison_tool": None
+        if blockers
+        else "mixer_comparison"
+        if linked
+        else "blind_compare",
+        "live_operation_attested": False,
+        "listener_verified": False,
+        "release_approved": False,
+    }
+
+
+def proof(working, job, trial):
+    work, record, row, report, selected, raw = _session(working, job)
+    with database() as db:
+        vote = db.execute("SELECT * FROM listening WHERE id=?", (trial,)).fetchone()
+    if (
+        not vote
+        or vote["choice"] not in ("A", "B", "tie", "neither")
+        or not (0 < vote["created"] <= vote["decided"] <= time.time())
+    ):
+        raise ValueError("No listening decision")
+    evidence = json.loads(vote["evidence"])
+    first, second = map(media, evidence["sources"])
+    edited = _baseline(work, report, first)
+    if second != selected or [digest(first), digest(second)] != evidence["sha"]:
         raise ValueError(
             "Use the session baseline first and the verified output second"
         )
     decoded = replay_pair(evidence)
+    _recheck(work, record, row, raw, edited)
     # Pin the actual decision, ordering, source and preview evidence, even for a tie.
     ballot = hashlib.sha256(
         json.dumps(dict(vote), sort_keys=True, allow_nan=False).encode()

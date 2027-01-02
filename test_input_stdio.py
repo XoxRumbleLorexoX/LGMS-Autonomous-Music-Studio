@@ -34,6 +34,13 @@ class InputTransport(unittest.IsolatedAsyncioTestCase):
         )
         async with stdio_client(server) as streams, ClientSession(*streams) as client:
             await client.initialize()
+            actions = {item.name: item for item in (await client.list_tools()).tools}
+            self.assertIn("acceptance_preflight", actions)
+            self.assertNotIn("record", actions)
+            rejected = await client.call_tool(
+                "acceptance_preflight", {"working": "First.wav", "job": "unknown"}
+            )
+            self.assertTrue(rejected.isError)
 
             async def invoke(name, **kwargs):
                 result = await client.call_tool(name, kwargs)

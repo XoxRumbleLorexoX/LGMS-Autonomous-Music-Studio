@@ -220,6 +220,15 @@ class Listening(unittest.TestCase):
             patch("acceptance.get", return_value=job),
             patch("acceptance.verify_output", return_value="pass"),
         ):
+            result = acceptance.acceptance_preflight(str(work), job["id"])
+            self.assertEqual(result["comparison_tool"], "blind_compare")
+            self.assertEqual(result["baseline_binding"], "owner_confirmation_required")
+            self.assertLessEqual(result["measured_gap_lu"], 0.2)
+            self.assertFalse(result["live_operation_attested"])
+            self.assertEqual(len(listening.listening_history()), 1)
+            self.assertFalse(list(self.root.glob("LGMS-Preflight-*")))
+            with self.assertRaisesRegex(ValueError, "outside the production"):
+                acceptance.acceptance_preflight(str(work), job["id"], str(b))
             self.assertEqual(acceptance.proof(str(work), job["id"], trial)[5], "second")
             path.write_text(json.dumps(dict(report, retained=str(a))))
             with self.assertRaisesRegex(ValueError, "production files"):

@@ -163,6 +163,66 @@ class Ledger(unittest.TestCase):
             self.assertEqual(status["valid_sessions"], 0)
             self.assertEqual(status["registered"], 2)
 
+    def test_preflight_excludes_repeated_material(self):
+        work = self.root / "Edit.band"
+        first = self.root / "Baseline.wav"
+        first.write_bytes(b"baseline")
+        selected = self.root / "job" / "Review" / "Candidate.wav"
+        selected.parent.mkdir(parents=True)
+        selected.write_bytes(b"result")
+        report = {
+            "selected": str(selected),
+            "selected_sha256": acceptance.digest(selected),
+            "mixer": {"working_sha256": "edit"},
+            "whole_mix": {"source_sha256": acceptance.digest(first)},
+        }
+        session = (
+            work,
+            {"source": "file", "sha256": "fixture"},
+            {"id": "job"},
+            report,
+            selected,
+            b"fixture",
+        )
+        levels = {"A": {"lufs": -14.1}, "B": {"lufs": -14}}
+        with (
+            patch("acceptance._session", return_value=session),
+            patch("acceptance._recheck"),
+            patch("acceptance.fingerprint", return_value="edit"),
+            patch("acceptance._pair_specs", return_value=(self.root, [])),
+            patch(
+                "acceptance._render_pair", return_value=([], levels, ["same", "other"])
+            ),
+        ):
+            ready = acceptance.acceptance_preflight(str(work), "job")
+            self.assertEqual(ready["comparison_tool"], "mixer_comparison")
+            self.assertEqual(ready["cohort_blockers"], [])
+            with acceptance.database() as db:
+                db.execute(
+                    "INSERT INTO acceptance VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        "file",
+                        "session",
+                        "output",
+                        "t",
+                        "hash",
+                        "code",
+                        0,
+                        0,
+                        "tie",
+                        json.dumps({"evidence": {"decoded": ["same", "different"]}}),
+                    ),
+                )
+            blocked = acceptance.acceptance_preflight(str(work), "job")
+            self.assertEqual(
+                blocked["cohort_blockers"],
+                ["project_already_registered", "audio_already_registered"],
+            )
+            self.assertIsNone(blocked["comparison_tool"])
+            levels["B"]["lufs"] = -10
+            with self.assertRaisesRegex(ValueError, "level matching"):
+                acceptance.acceptance_preflight(str(work), "job")
+
     def test_listener_codes(self):
         def fixture(work, job, trial):
             return (
@@ -199,6 +259,36 @@ class Ledger(unittest.TestCase):
             self.assertEqual(status["candidate_preferences"], 0)
             self.assertEqual(status["valid_sessions"], 0)
             self.assertNotIn("panel", json.dumps(status))
+
+    def test_changed_during_preflight(self):
+        from projects import snapshot
+
+        package = self.root / "Fixture.band"
+        package.mkdir()
+        (package / "Data").write_text("initial")
+        work = Path(snapshot(str(package))["working"])
+        (work / "Data").write_text("saved edit")
+        record = json.loads((work.parent / "snapshot.json").read_text())
+        edited = acceptance.fingerprint(work)
+        row = {
+            "sha": "pass:fixture",
+            "source": str(work.parent / "Edited.wav"),
+            "attempts": 1,
+            "id": "test",
+        }
+        output = acceptance.folder(row)
+        output.mkdir()
+        manifest = output / "Production.json"
+        manifest.write_bytes(b"{}")
+        with patch("acceptance.inspect_actions"):
+            acceptance._recheck(work, record, row, b"{}", edited)
+            manifest.write_bytes(b"{ }")
+            with self.assertRaisesRegex(ValueError, "Session changed"):
+                acceptance._recheck(work, record, row, b"{}", edited)
+            manifest.write_bytes(b"{}")
+            (work / "Data").write_text("new edit")
+            with self.assertRaisesRegex(ValueError, "Session changed"):
+                acceptance._recheck(work, record, row, b"{}", edited)
 
     def test_order(self):
         work = self.root / "Edit.band"

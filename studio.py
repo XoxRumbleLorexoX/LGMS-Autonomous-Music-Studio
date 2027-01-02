@@ -31,7 +31,7 @@ from loops import export_loop
 from dynamics import dynamic_eq
 from release import release_check
 from review import audition
-from acceptance import acceptance_status
+from acceptance import acceptance_preflight, acceptance_status
 from balance_learning import balance_preferences
 from production import diagnose_audio, production_pass, _produce
 from listening import stem_revision_comparison, enqueue_vocal_choice, vocal_revision_comparison, arrangement_preferences, blind_compare, blind_choice, listening_history, playback_feedback, mastering_comparison, mixer_comparison, vocal_comparison, vocal_edit_comparison, vocal_preferences
@@ -87,6 +87,7 @@ mcp.tool()(dynamic_eq)
 mcp.tool()(release_check)
 mcp.tool()(audition)
 mcp.tool()(acceptance_status)
+mcp.tool()(acceptance_preflight)
 mcp.tool()(diagnose_audio)
 mcp.tool()(vocal_review)
 mcp.tool()(vocal_harmony_preview)

@@ -589,14 +589,18 @@ Two consecutive holds stop that chain. An accepted technical revision resets the
 Use acceptance_status for the local counts. It re-reads files and may take time on a large set. The ledger is empty until the owner explicitly registers eligible sessions in Terminal. The agent cannot register a session through the studio MCP. Use a predeclared cohort and log failed attempts separately. Never enrol synthetic, simulated or repeated material.
 
 1. On the Mac, use the verified-copy workflow. Export an aligned baseline inside the session. Make a real change on the copy, save, close, reopen and export through the studio. The action log must show the ordered open, save, close, reopen and export sequence without unresolved calls. Confirm the actual musical changes and original integrity.
-2. Run enqueue_production on the updated session WAV, and require verified technical status pass. Run blind_compare with the session baseline first and the selected production WAV second. Record the independent human listener's actual answer using blind_choice. Ties and neither count as non-wins.
-3. Only the owner should run this command, replacing the example values. Use an anonymous listener code. Count routine prompts during the production run, excluding the initial instruction and collecting the later listening vote.
+2. Use the completed job from `project_mix_pass` or `project_arrangement_pass`. For a manual edit, run `enqueue_production` on the updated session WAV. Keep the pre-edit bounce in the session outside the production output.
+3. Before inviting an independent listener, run `acceptance_preflight` with the saved `working` path and completed `job`. It defaults to `Baseline.wav` beside `Edit.band`. For a manual edit, supply `baseline` if the filename differs.
+4. Check `cohort_blockers`. A repeated project, previously registered audio or a full cohort rules out a new entry. For a linked job run `mixer_comparison` with the same job. For a manual edit, confirm the baseline really came from the original before using `blind_compare` with that file first and the retained candidate second. Share only the local blind player with the listener. Record the actual answer using `blind_choice`. Ties and neither count as non-wins.
+5. Only the owner should run this command, replacing the example values. Use an anonymous listener code. Count routine prompts during the production run, excluding the initial instruction and collecting the later listening vote.
 
 ```bash
 .venv/bin/python acceptance.py --working "$WORKING" --job "$JOB" --trial "$TRIAL" \
   --listener "$LISTENER_CODE" --prompts "$PROMPT_COUNT" --device "$PLAYBACK_DEVICE" \
   --attest-real-independent-listening
 ```
+
+The preflight checks the original and backup, saved change, action sequence, technical pass and retained candidate. It measures `measured_gap_lu` on temporary previews and removes them without creating a trial. No slot is reserved. The final registration rechecks the evidence. Legacy entries without decoded audio fingerprints can still collide during revalidation. The tool cannot establish that a real person listened, verify the origin of a manual baseline or certify live Mac operation.
 
 Use the same anonymous code for the same person. LGMS rejects duplicate codes after Unicode compatibility normalisation, case folding, removal of format characters and whitespace cleanup. When older codes collide, both entries are withheld from the totals and appear under `repeated_listener_sessions`. Distinct codes cannot prove independent listeners. Only register genuine independent comparisons.
 
