@@ -181,6 +181,10 @@ def write_report(folder, production, review):
             lines.append(
                 f"<p>Proposed revision compared with the starting mix · {int(chain['event_count'])} local changes flagged.</p>"
             )
+            if guard["keep_parent"] and chain["events"]:
+                lines.append(
+                    "<p>These findings refer to the rejected proposal. The starting pair above plays the retained mix. Hear the proposal in the previous-mix comparison.</p>"
+                )
             for event in chain["events"]:
                 lines.append(f"<p>{_finding(event)}</p>")
         for reason in guard["reasons"]:
@@ -211,6 +215,29 @@ def write_report(folder, production, review):
             f'<article><small>{label} &nbsp; {previews[label]["lufs"]:.2f} LUFS</small><p>{link(path, title)}</p><audio controls preload="none" src="{uri(path)}"></audio></article>'
         )
     lines.append("</div>")
+    if clips := production.get("listening_cues"):
+        lines.append(
+            "<h2>Hear flagged changes</h2><p>These labelled excerpts preserve the gain of the full previews, matched within 0.2 LU. Short passages can differ in loudness. Keep the volume fixed.</p>"
+        )
+        for clip in clips:
+            event = clip["event"]
+            lines.append(
+                f"<article><strong>{_finding(event)}</strong><p>Listen at {clip['cue_frame'] / clip['rate']:.3f} s in this excerpt.</p>"
+            )
+            for mode in ("", "Mono"):
+                if mode + "A" not in clip["files"]:
+                    continue
+                if mode:
+                    lines.append("<p>Mono check · equal left and right average</p>")
+                lines.append('<div class="pair">')
+                for side in "AB":
+                    path = folder / clip["files"][mode + side]
+                    label = side + " · " + clip["labels"][side]
+                    lines.append(
+                        f'<div><p>{link(path, label)}</p><audio controls preload="none" src="{uri(path)}"></audio></div>'
+                    )
+                lines.append("</div>")
+            lines.append("</article>")
     if ref := production.get("reference_comparison"):
         lines.append("<h2>Local reference comparison</h2>")
         if ref["status"] == "matched":

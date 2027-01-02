@@ -38,6 +38,7 @@ With the [local plugin enabled](SETUP.md#chatgpt-desktop), put two aligned PCM W
 | **Mono.wav**, **Quiet.wav**, **SmallSpeaker.wav** | Check the retained version for disappearing layers, buried vocals and weak midrange. |
 | **[Playback/](SETUP.md#playback-checks-and-listener-notes)** | Hear the same passage through six simulated playback conditions. Record real device observations separately with `playback_feedback`. |
 | **[Report.html](SETUP.md#local-production-report)** | Play matched previews locally, compare delivery measurements and find the retained audio, decisions and rollback instructions. |
+| **[Listen/](SETUP.md#hear-flagged-changes)** | Jump to a flagged change in a short before-and-after pair. Compare stereo and mono when a part disappears in mono. |
 | **ChangeHistory.jsonl** | See each attempted edit, which mix survived the checks and when the worker recovered a run. |
 | **[Inputs/](SETUP.md#recover-production-inputs)** | Find verified, untouched WAV copies. Use `restore_inputs` to recover them and the retained editable LGMS session from a verified queue delivery. |
 | **Production.json** | Inspect the technical decision, timestamps, input fingerprints and the version retained for comparison. |

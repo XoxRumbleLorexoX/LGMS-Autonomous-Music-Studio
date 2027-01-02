@@ -172,6 +172,13 @@ def _expected(report, review):
 def inventory(root, report):
     review = _json(root, "Review/Review.json")
     items = _expected(report, review)
+    if "listening_cues" in report:
+        import cue_pairs
+
+        clips, clip_files = cue_pairs.build(root, report, review)
+        if not clips or clips != report["listening_cues"]:
+            raise ValueError("Listening cue selection changed")
+        items.update(clip_files)
     retained = (
         Path(report["retained"])
         .relative_to(Path(report["review"]["folder"]).parent)
@@ -296,6 +303,8 @@ def inventory(root, report):
                 stem_session_sha256=prior["session_sha256"],
                 stem_replay_error=previous["maximum_sample_error"],
             )
+    if "listening_cues" in report:
+        session["listening_cues"] = clips
     if "change_history" in report:
         change_history.verify(root, report, review)
         session["change_history"] = report["change_history"]

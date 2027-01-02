@@ -707,6 +707,11 @@ def finish_delivery(
     review_data = json.loads(review_path.read_text())
     if "input_backups" in report:
         import change_history
+        import cue_pairs
+
+        clips, _ = cue_pairs.build(folder, report, review_data, write=True)
+        if clips:
+            report["listening_cues"] = clips
 
         report["change_history"] = change_history.write(folder, report, review_data)
     report["report_sha256"] = write_report(folder, report, review_data)

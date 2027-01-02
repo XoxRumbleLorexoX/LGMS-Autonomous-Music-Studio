@@ -513,6 +513,18 @@ LGMS compares the active channels over one second and scans overlapping windows 
 
 These checks run during mastering, whole-mix comparisons and comparisons against both the previous and starting mixes where available. A flagged proposal stays available for listening while LGMS keeps the fallback. Each comparison stores up to 100 events. The short-window entries include start and end frames, with the end frame excluded. A gap shorter than one window can escape detection. The checks measure changes relative to a baseline and cannot establish that the source is free of defects.
 
+### Hear flagged changes
+
+Open **Report.html → Hear flagged changes**. Each card gives the time in the full track and the time to listen for in the excerpt. The player labels tell you which two versions you are hearing. The numbered files in **Listen/** work offline if your browser cannot play 24-bit WAVs.
+
+LGMS selects up to three timestamped changes per production, prioritising short-window findings and covering different comparisons before repeating a pair. Each excerpt lasts up to five seconds, normally starting two seconds before the finding. If no comparison has an eligible timestamp, the section is omitted.
+
+- **A and B** contain the exact samples from the corresponding full previews, which were matched within 0.2 LU. A short passage may differ in loudness. Keeping its original gain makes a sudden drop audible.
+- **MonoA and MonoB** appear for stereo cancellation findings. Each file averages left and right without a gain boost. Compare these with the stereo excerpts at the same playback volume.
+- A rejected proposal can differ from the retained mix. When that happens LGMS skips excerpts from the starting-versus-retained pair for findings about the proposal. The previous-versus-proposed previews remain available.
+
+These are labelled listening aids. Use a separate randomised comparison to record a preference. `verify_delivery` rebuilds the expected excerpts from the saved previews in memory, checks their hashes and returns `listening_cues` when present. Keep the entire **Listen/** folder with the delivery.
+
 ### Hear the whole revision chain
 
 > Compare the starting mix with the retained version from my last stem revision. Give me a blind player before showing me which version is which.

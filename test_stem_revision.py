@@ -65,6 +65,17 @@ class Revision(unittest.TestCase):
         )
         receipt = result["delivery"]
         folder = Path(result["report"]).parent
+        clipped = receipt["listening_cues"][0]
+        self.assertEqual(clipped["previews"], "Revision/")
+        self.assertEqual(clipped["event"]["issue"], "brief channel dropout")
+        self.assertEqual(clipped["event"]["channel"], 2)
+        self.assertIn("Hear flagged changes", Path(result["report"]).read_text())
+        for side in "AB":
+            path = folder / clipped["files"][side]
+            _, samples = wavfile.read(path)
+            _, full = wavfile.read(folder / "Revision" / (side + ".wav"))
+            np.testing.assert_array_equal(samples, full)
+            self.assertEqual(bool(samples[:, 1].any()), side == "A")
         self.assertEqual(receipt["premaster"], "Revision/ParentPremaster.wav")
         self.assertEqual(receipt["trial_premaster"], "Review/Premaster.wav")
         baseline = (
@@ -118,7 +129,17 @@ class Revision(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "control edits"):
             verify_delivery(str(moved))
         manifest.write_bytes(original)
-        for name in ["ChangeHistory.jsonl", "Revision/ParentHistory.jsonl"]:
+        changed = json.loads(original)
+        changed["listening_cues"][0]["cue_frame"] += 1
+        manifest.write_text(json.dumps(changed))
+        with self.assertRaisesRegex(ValueError, "cue selection changed"):
+            verify_delivery(str(moved))
+        manifest.write_bytes(original)
+        for name in [
+            "ChangeHistory.jsonl",
+            "Revision/ParentHistory.jsonl",
+            clipped["files"]["B"],
+        ]:
             log = moved / name
             raw = log.read_bytes()
             log.write_bytes(raw + b" ")
