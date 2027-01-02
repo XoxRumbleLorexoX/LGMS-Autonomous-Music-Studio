@@ -12,6 +12,7 @@ from timing_preview import timing_preview
 from hum_preview import hum_preview
 from harmonic_map import harmonic_map
 from structure import transition_map
+from transition_preview import transition_preview
 from editable import arrangement_copy, arrangement_pass, arrangement_preflight, verify_arrangement_copy
 from accompaniment import project_sketch, region_arrangement
 
@@ -85,6 +86,7 @@ mcp.tool()(timing_preview)
 mcp.tool()(hum_preview)
 mcp.tool()(harmonic_map)
 mcp.tool()(transition_map)
+mcp.tool()(transition_preview)
 mcp.tool()(production_pass)
 mcp.tool()(align_captures)
 mcp.tool()(blind_compare)

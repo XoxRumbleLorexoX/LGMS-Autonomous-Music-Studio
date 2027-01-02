@@ -311,6 +311,7 @@ def _produce(
     include_timing=True,
     include_context=True,
     include_hum=True,
+    include_transition=True,
 ):
     history = []
     hook = checkpoint
@@ -383,6 +384,8 @@ def _produce(
     report["diagnosis"]["transition_map"] = analyse_transitions(
         mix, rate, "backing" if vocal else "mix"
     )
+    if include_transition and not baseline:
+        report["transition_requested"] = True
     if include_hum and not baseline:
         from hum_preview import candidates
 
@@ -562,6 +565,15 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
     checkpoint("playback_profiles")
     report["playback"] = render_checks(folder, final, rate, retained)
     del final
+    if report.get("transition_requested"):
+        from transition_preview import render_transition, verify_transition
+
+        record = report["diagnosis"]["transition_map"]
+        hashes_by_role = report["input_backups"]
+        verify_inputs(folder / "Inputs", hashes_by_role)
+        preview = render_transition(folder, record, checkpoint)
+        verify_transition(folder, hashes_by_role["source"], record, preview)
+        report["transition_preview"] = preview
     if requested := report.get("hum_requested"):
         from hum_preview import render_hum, verify_hum
 
@@ -635,6 +647,7 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
         "playback": report["playback"],
         "reference_comparison": report.get("reference_comparison"),
         "hum_previews": report.get("hum_previews", {}),
+        "transition_preview": report.get("transition_preview"),
         "pitch_preview": report.get("pitch_preview"),
         "timing_preview": report.get("timing_preview"),
         "priorities": report["priorities"],

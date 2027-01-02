@@ -486,8 +486,8 @@
     "group": "Mix",
     "name": "Automation",
     "status": "partial",
-    "route": "render_audio / production_pass",
-    "scope": "fade-in, vocal ducking and de-essing envelopes, no live DAW lanes"
+    "route": "render_audio / production_pass / transition_preview",
+    "scope": "fade-in, vocal ducking, de-essing and reversible level step previews on synthetic PCM, no live DAW lanes"
   },
   {
     "group": "Analysis",

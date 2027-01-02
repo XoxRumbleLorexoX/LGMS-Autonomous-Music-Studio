@@ -67,7 +67,7 @@ The updater refuses to overwrite ignored files such as local provider configurat
 
 If a check fails after the fast-forward, the new source remains in place. Keep Desktop closed, review the first failure and rerun the updater after correcting it. No automatic reset is performed. For a separate provider rebuild, review the bundled changes and use `source ./mac-env.sh && .venv/bin/python install_upstreams.py --reviewed --rebuild-visualfart --rebuild-yuta`. This runs npm scripts and may install missing providers. Existing approvals are retained.
 
-Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `transition_map` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
+Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `transition_preview` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
 
 If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
 
@@ -553,6 +553,18 @@ The graph shows half-second RMS levels. Gold lines mark up to three changes to h
 Each transition compares two seconds on each side of a half-second boundary. LGMS flags sustained level changes of at least 5 dB or shifts of at least 40% of the measured energy distribution across five frequency bands. It checks three neighbouring windows on each side and keeps strong cues at least two seconds apart. The report lists up to 60 transitions and 60 gaps. Timestamps are approximate.
 
 Listen for a lost entrance, a sudden change in bass weight or a tail that ends early. A rest, a drop or a change of instrumentation may be deliberate. These measurements do not assign verse or chorus labels, make edits or determine release readiness.
+
+## Audition a smoother level transition
+
+> Run `transition_preview` on Mix.wav. Give me the matched comparison and the time and measured effect of each edit. Keep my original mix.
+
+The tool verifies a local backup and saves **Transition.json**. With a `preview` result, open **Transition/A.wav** and **Transition/B.wav** to hear the original and adjusted versions matched within 0.2 LU. **Transition/Alternative.wav** is the separate 32-bit integer PCM render. To listen blind, give `blind_compare` the backup and Alternative.wav. With an `unchanged` result, read `reason`.
+
+New WAV production jobs also check the original source automatically. See **Report.html** under Arrangement cues, or `transition_preview` in the result. With a separate lead, the preview covers the backing alone. The original production mix, retained choice and GarageBand automation lanes stay untouched. Older queued jobs and project export comparisons skip the preview.
+
+LGMS considers sustained changes of 5–16 dB with similar frequency balance. It searches within half a second of the timeline cue at 1 ms intervals, then checks the stability of the surrounding audio. A smooth gain curve reduces the louder side by up to 2 dB, with a 20 ms taper on the quieter side and a 600 ms taper on the louder side. Both channels use the same gain.
+
+The level difference between the adjacent 100 ms windows must shrink by at least 1 dB. The alternative must stay within 0.5 LU of the source and at or below −1 dBTP. Verification replays the edits and checks every output sample. A deliberate drop may lose impact, so compare both before reusing the alternative.
 
 ## Map keys and chords over time
 

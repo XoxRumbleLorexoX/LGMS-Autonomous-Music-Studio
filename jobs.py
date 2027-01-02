@@ -235,7 +235,7 @@ def enqueue_production(
         {
             "paths": paths,
             "whole_mix": "vocal" in paths,
-            "report_version": 13,
+            "report_version": 14,
             "hashes": {k: digest(Path(v)) for k, v in paths.items()},
             "target": float(target),
             "preferences": prefs,
@@ -255,7 +255,7 @@ def _enqueue_vocal_revision(row, alternative, origin):
         del spec[key]["guide"]
     spec["paths"]["vocal"] = str(alternative)
     spec["hashes"]["vocal"] = origin["alternative_sha256"]
-    spec["report_version"] = 13
+    spec["report_version"] = 14
     spec["preferences"]["vocal_revision"] = origin
     for role, path in spec["paths"].items():
         if media(path) != Path(path) or digest(Path(path)) != spec["hashes"][role]:
@@ -699,6 +699,18 @@ def verify_output(row, details=None, *, verified_review=None):
                 "backing" if "vocal" in hashes else "mix",
                 production["diagnosis"].get("transition_map"),
             )
+        if spec.get("report_version", 0) >= 14:
+            from transition_preview import verify_transition
+
+            preview = production.get("transition_preview")
+            verify_transition(
+                parent,
+                hashes["source"],
+                production["diagnosis"]["transition_map"],
+                preview,
+            )
+            if details is not None:
+                details["transition_preview"] = preview
         if spec.get("report_version", 0) >= 12:
             from harmonic_map import verify_map
 
@@ -1022,6 +1034,7 @@ def child(job, parent):
             include_timing=spec.get("report_version", 0) >= 8,
             include_context=spec.get("report_version", 0) >= 9,
             include_hum=spec.get("report_version", 0) >= 11,
+            include_transition=spec.get("report_version", 0) >= 14,
             baseline=paths.get("baseline"),
             mixer=spec.get("mixer"),
             arrangement=spec.get("arrangement"),

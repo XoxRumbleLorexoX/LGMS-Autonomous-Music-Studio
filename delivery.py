@@ -308,6 +308,29 @@ def write_report(folder, production, review):
         from structure import report_html as transition_html
 
         lines.append(transition_html(transitions))
+        if preview := production.get("transition_preview"):
+            if preview["status"] == "preview":
+                root = folder / "Transition"
+                lines.append(
+                    "<h3>Optional level automation · "
+                    + escape(preview["track"])
+                    + "</h3><p>Audition the louder side of each step. The main production is unchanged.</p><p>"
+                    + link(root / "A.wav", "Original")
+                    + " · "
+                    + link(root / "B.wav", "Adjusted")
+                    + " · "
+                    + link(root / "Alternative.wav", "Full alternative")
+                    + "</p><ul>"
+                )
+                for edit in preview["edits"]:
+                    lines.append(
+                        f"<li>{edit['at_s']:.3f} s · 100 ms level change {edit['before_db']:+.2f} to {edit['after_db']:+.2f} dB</li>"
+                    )
+                lines.append("</ul>")
+            elif transitions["transition_count"]:
+                lines.append(
+                    "<p>No automation saved. " + escape(preview["reason"]) + ".</p>"
+                )
     if harmony := cues.get("harmonic_map"):
         from harmonic_map import report_html
 

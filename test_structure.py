@@ -122,6 +122,18 @@ class Cues(unittest.TestCase):
         page = Path(result["report"])
         self.assertIn("Arrangement cues · mix", page.read_text())
         self.assertEqual(result["diagnosis"]["transition_map"]["transition_count"], 2)
+        preview = result["transition_preview"]
+        self.assertEqual(preview["status"], "preview", preview)
+        self.assertEqual(len(preview["edits"]), 1)
+        self.assertAlmostEqual(preview["edits"][0]["at_s"], 12, delta=0.002)
+        self.assertIn("Transition/B.wav", page.read_text())
+        self.assertFalse(preview["applied_to_mix"])
+        audio = page.parent / "Transition/Alternative.wav"
+        original = audio.read_bytes()
+        audio.write_bytes(b"modified")
+        with self.assertRaisesRegex(ValueError, "Transition preview changed"):
+            jobs.review_result(job)
+        audio.write_bytes(original)
         manifest = page.parent / "Production.json"
         data = json.loads(manifest.read_text())
         data["diagnosis"]["transition_map"]["transitions"][0]["at_s"] = 1.5
