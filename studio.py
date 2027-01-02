@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from mcp.server.fastmcp import FastMCP
 from audio_metrics import measure
 from alignment import align_captures
+from editable import arrangement_copy, arrangement_pass, arrangement_preflight, verify_arrangement_copy
 from accompaniment import project_sketch, region_arrangement
 
 import asyncio
@@ -59,6 +60,9 @@ mcp = FastMCP("LGMS Autonomous Music Studio", lifespan=lifespan)
 mcp.tool()(snapshot)
 mcp.tool()(region_harmony)
 mcp.tool()(region_arrangement)
+mcp.tool()(arrangement_copy)
+mcp.tool()(arrangement_preflight)
+mcp.tool()(verify_arrangement_copy)
 mcp.tool()(arrangement_preferences)
 mcp.tool()(compare_session)
 mcp.tool()(new_from_template)
@@ -195,8 +199,12 @@ async def _dispatch(provider, tool, arguments, working, *, expected_rows=None):
         arguments = {"index": index, "rename": rename}
     if provider == "visualfart" and tool == "gb_import_midi":
         midi = media(arguments["path"])
-        if midi.suffix.lower() not in {".mid", ".midi"}:
-            raise ValueError("Local MIDI required")
+        if (midi.suffix.lower() not in {".mid", ".midi"} or not midi.is_file()
+                or midi.stat().st_size > 5 * 1024 * 1024):
+            raise ValueError("Local MIDI file up to 5 MiB required")
+        with midi.open("rb") as stream:
+            if stream.read(4) != b"MThd":
+                raise ValueError("Expected a Standard MIDI File")
         arguments = {"path": str(midi)}
     candidates = []
     if provider == "visualfart" and tool == "gb_export_song":
@@ -238,6 +246,9 @@ async def _dispatch(provider, tool, arguments, working, *, expected_rows=None):
                 audit("unverified")
                 raise RuntimeError("Cannot verify the active document after operation")
         await asyncio.to_thread(verify_session, str(work))
+        if (provider, tool) == ("visualfart", "gb_import_midi") and not result.get("isError"):
+            result["destination"] = "provider memory"
+            result["inserted_into_project"] = False
         if candidates and not result.get("isError"):
             found = [p for p in candidates if p.is_file() and not p.is_symlink() and p.stat().st_size]
             if len(found) != 1:
@@ -246,6 +257,18 @@ async def _dispatch(provider, tool, arguments, working, *, expected_rows=None):
             result["confirmed_export"] = str(found[0])
         audit("error" if result.get("isError") else "returned")
         return result
+
+
+@mcp.tool()
+async def project_arrangement_pass(project: str, region: int, parts: list[str], feel: str = "sparse",
+                                   target_lufs: float | None = None) -> dict:
+    """Experimental Mac test on a closed disposable 4/4 .band with prepared LGMS slots.
+    Create two protected copies, export baseline, save and reopen the arranged copy, export
+    and queue a production comparison. Leaves arranged copy open. No publication.
+    """
+    target = target_lufs if target_lufs is not None else studio_preferences().get("target_lufs",-16)
+    async with exclusive_session(gate):
+        return await arrangement_pass(project,region,parts,feel,target,providers(),front,_dispatch)
 
 
 @mcp.tool()

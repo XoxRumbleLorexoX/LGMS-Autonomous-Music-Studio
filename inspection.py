@@ -41,6 +41,19 @@ console.log(JSON.stringify({tempo, bars_4_4_equivalent:bars, tracks,
 """
 
 
+def stage_reader(base):
+    node = shutil.which("node")
+    if not node:
+        raise RuntimeError("Install Node 22.13+ to inspect project metadata")
+    # Node strips types but cannot map the upstream .js imports to adjacent .ts sources.
+    (base/"band").mkdir()
+    (base/"package.json").write_text('{"type":"module"}')
+    for module in MODULES:
+        source = (SRC/(module+".ts")).read_text()
+        (base/(module+".ts")).write_text(source.replace('.js"', '.ts"'))
+    return node
+
+
 def inspect_project(project: str, include_names: bool = False) -> dict:
     """Read saved .band or .logicx ProjectData. No media leaves the package. Track names opt-in."""
     return _read_saved(project, include_names, 0)
@@ -53,17 +66,9 @@ def _read_saved(project, include_names, region):
     data = package / "Alternatives/000/ProjectData"
     if data.resolve() != data or not data.is_file() or data.stat().st_size > 16*1024*1024:
         raise ValueError("Missing, linked or oversized ProjectData")
-    node = shutil.which("node")
-    if not node:
-        raise RuntimeError("Install Node 22.13+ to inspect project metadata")
-    # Node strips types but cannot map the upstream .js imports to adjacent .ts sources.
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
-        (base/"band").mkdir()
-        (base/"package.json").write_text('{"type":"module"}')
-        for module in MODULES:
-            source = (SRC/(module+".ts")).read_text()
-            (base/(module+".ts")).write_text(source.replace('.js"', '.ts"'))
+        node = stage_reader(base)
         (base/"inspect.mjs").write_text(ENTRY)
         with data.open("rb") as stream:
             result = subprocess.run([node, "--experimental-strip-types", "inspect.mjs",

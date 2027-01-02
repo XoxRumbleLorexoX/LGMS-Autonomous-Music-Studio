@@ -221,7 +221,7 @@
     "name": "Import MIDI",
     "status": "Mac untested",
     "route": "visualfart:gb_import_midi",
-    "scope": ""
+    "scope": "provider memory only, project insertion requires a separate action"
   },
   {
     "group": "Composition",
@@ -311,8 +311,8 @@
     "group": "Arrangement",
     "name": "Backing track",
     "status": "partial",
-    "route": "extao15:garageband_arrange_tab_to_midi / region_arrangement",
-    "scope": "tab accompaniment and separate verified chord-based MIDI parts"
+    "route": "extao15:garageband_arrange_tab_to_midi / region_arrangement / arrangement_copy",
+    "scope": "tab accompaniment, separate MIDI and prepared .band slots on fixtures"
   },
   {
     "group": "Arrangement",
@@ -409,8 +409,8 @@
     "group": "Sound",
     "name": "Drum pattern",
     "status": "partial",
-    "route": "generate_midi / region_arrangement",
-    "scope": "supplied notes and two 4/4 percussion patterns gated by supported beats"
+    "route": "generate_midi / region_arrangement / arrangement_copy",
+    "scope": "two 4/4 patterns, offline drum slot readback only"
   },
   {
     "group": "Sound",
@@ -710,8 +710,8 @@
     "group": "Advanced",
     "name": "Harmony generation",
     "status": "partial",
-    "route": "region_harmony / arrange_notes / region_arrangement",
-    "scope": "scale layers and chord-tone bass and plucks from saved regions, live import untested"
+    "route": "region_harmony / region_arrangement / project_arrangement_pass",
+    "scope": "synthetic chord-based edits and simulated Mac exports, live verification pending"
   },
   {
     "group": "Advanced",
@@ -752,8 +752,8 @@
     "group": "Advanced",
     "name": "Project snapshots",
     "status": "tested",
-    "route": "snapshot / compare_session",
-    "scope": "verified copies and saved metadata changes on synthetic packages"
+    "route": "snapshot / compare_session / verify_arrangement_copy",
+    "scope": "verified copies and deterministic replay of prepared slots from a synthetic backup"
   },
   {
     "group": "Advanced",

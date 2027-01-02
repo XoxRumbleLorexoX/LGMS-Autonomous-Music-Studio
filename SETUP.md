@@ -179,10 +179,41 @@ For a new project based on a saved local template, close the source and use new_
 
 1. Call inspect_project on the working copy. The regions array lists one-based MIDI region indexes in saved record order. These are independent of track numbers. Names are omitted by default.
 2. To audition an additional part, call region_harmony with the working path, a region index, the confirmed key and a signed scale distance. For instance, tonic 0, mode major and steps 2 place each note a diatonic third above the supplied C-major material. Minor means natural minor. The tool declines chromatic notes, percussion channel 10 and overlapping notes of the same pitch and channel. It uses the first tempo and converts 960 ticks per quarter to 480. Velocity is reduced to 80 percent.
-3. The tool creates a separate MIDI file alongside Edit.band after a local parser verifies the track and note counts. Timing starts at the region origin. Controllers, bends, project offsets, loops and tempo changes are excluded. Check alignment before using gb_import_midi on a verified copy. This step requires a Mac. The tool returns a filename and summary, keeping note data local.
+3. The tool creates a separate MIDI file alongside Edit.band after a local parser verifies the track and note counts. Timing starts at the region origin. Controllers, bends, project offsets, loops and tempo changes are excluded. The visualfart tool gb_import_midi parses local MIDI into provider memory. It does not insert a region into the open project. Playing and recording imported layers are separate operations. No microphone permission is implied. The tool returns a filename and summary, keeping note data local.
 4. After saving and closing the copy, call compare_session. Each changed count, tempo or length is reported as [backup, working]. File content can change without these metrics changing. Compare the actual exports separately to assess the sound.
 
 These workflows were exercised on synthetic ProjectData. Compatibility with specific GarageBand saves needs local testing.
+
+## Test an editable arrangement copy
+
+**Experimental. Use a disposable, saved and closed GarageBand project.** The parser and writer use assumptions about the binary ProjectData format. Synthetic Linux tests cover the saved bytes. They cannot prove that a specific GarageBand version will open, play or save the result. Keep private projects out of this trial.
+
+For a starter with no private material, run the following from the installed checkout.
+
+```bash
+.venv/bin/python make_trial.py
+```
+
+The command writes **LGMS-Trial.mid** to the configured audio root (normally **~/Music**) and refuses to overwrite an existing file. Give it another filename ending in .mid to repeat the exercise. The file contains a four-bar chord exercise at 100 BPM and three quiet marker tracks. It does not launch GarageBand. Import the MIDI into a new disposable session on the Mac. Check the tempo and patch choices. Adjust the marker regions to span four bars without looping or stretching the notes. Confirm the region names and save as **Test.band** under the audio root. GarageBand’s interpretation of the starter has not been verified.
+
+1. In a disposable fixed-tempo 4/4 session, make a block-chord region covering 1–32 bars with a whole-number tempo. Use `inspect_project` to identify its one-based saved MIDI region index. Track numbers and region indexes differ.
+2. Prepare a separate software instrument track with the desired patch for each requested part. Give each track a single MIDI region that starts with the chords and has the same length. Name the **regions** exactly **LGMS Bass**, **LGMS Pluck** or **LGMS Drums**. Choose only the parts you need. The writer retains the existing instrument channel and program.
+3. Use empty regions if the saved format retains them. If necessary put one disposable marker note at the region start, MIDI pitch 60, velocity 1 and duration at most one quarter note. The marker will be replaced in the new copy. Controllers, bends, additional notes, shared note lists, ambiguous placement and mismatched slots cause a refusal. Save and close the project.
+4. Run `arrangement_preflight` with the project, chord region index, requested parts and either sparse or driving feel. This checks a temporary candidate without creating a session. If it fails, keep the project untouched and try the separate MIDI workflow below.
+5. Run `arrangement_copy` with the same arguments to create a verified backup and a new **Edit.band**. The writer changes the named MIDI event lists in that copy. It checks the remaining binary records and other package files, then reads the notes back. Use `verify_arrangement_copy` on the returned working path to regenerate the expected data from **Backup.band**. This checks saved contents only. An incomplete session without **ArrangementCopy.json** needs inspection.
+6. For the first Mac test, inspect the disposable copy in GarageBand. Confirm track positions, patches, lengths, notes, gaps, transitions and playback. A successful offline check alone gives no evidence about these live behaviours. Use `restore_copy` on the working path for a fresh copy of the backup.
+
+Example for a prepared test session with the chords in saved MIDI region 1
+
+> Run arrangement_preflight on Test.band with region 1, parts ["Bass", "Drums"] and feel "driving". If eligible, run arrangement_copy and verify_arrangement_copy. Give me the new working path and the number of notes on each changed track. Leave GarageBand closed.
+
+### Combined Mac trial
+
+After the disposable offline test, `project_arrangement_pass` takes the same project parameters and an optional target_lufs. It creates its own new sessions. Reserve space for four project copies plus audio outputs. Close open projects. The local visualfart allowlist must already permit opening, saving, closing and exporting. The tool checks the queue stop flag between commands.
+
+The pass opens a separate baseline duplicate for the first export. It then opens, saves, closes and reopens the arranged copy, checks the package fingerprint and exports again. It leaves the arranged copy open. Changed package bytes, even metadata-only changes, stop this conservative check. Identical PCM or mismatched formats also block queue submission. Inspect **ArrangementPass.jsonl** before retrying. Never replay an uncertain edit.
+
+The authorised local worker handles the queued audio comparison. Check `review_result` for the retained WAV and production report, then use `mixer_comparison` for a blind comparison of the baseline against the mastering selection. Retaining the baseline audio does not undo the separate editable project. Keep or restore the original if the arrangement is rejected. The offline receipt retains `garageband_verified=false`. Opening and exporting a project do not establish its musical quality.
 
 ## Compare accompaniment ideas
 

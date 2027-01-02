@@ -35,7 +35,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 29 | Tracks | Rename | Mac untested | extao15:garageband_set_track rename by index in copy-enabled profile |
 | 30 | Tracks | Duplicate | partial | yuta:duplicate_track_settings settings only, simulated readback, English Mac UI untested |
 | 31 | Composition | Generate MIDI | tested | generate_midi  |
-| 32 | Composition | Import MIDI | Mac untested | visualfart:gb_import_midi  |
+| 32 | Composition | Import MIDI | Mac untested | visualfart:gb_import_midi provider memory only, project insertion requires a separate action |
 | 33 | Composition | Play note | Mac untested | visualfart:gb_play_note  |
 | 34 | Composition | Play chord | Mac untested | visualfart:gb_play_chord  |
 | 35 | Composition | Play sequence | Mac untested | visualfart:gb_play_sequence  |
@@ -48,7 +48,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 42 | Arrangement | Tab import | tested | extao15:garageband_tab_to_midi  |
 | 43 | Arrangement | Score validation | tested | extao15:garageband_validate_score_spec  |
 | 44 | Arrangement | Score conversion | tested | extao15:garageband_score_spec_to_midi  |
-| 45 | Arrangement | Backing track | partial | extao15:garageband_arrange_tab_to_midi / region_arrangement tab accompaniment and separate verified chord-based MIDI parts |
+| 45 | Arrangement | Backing track | partial | extao15:garageband_arrange_tab_to_midi / region_arrangement / arrangement_copy tab accompaniment, separate MIDI and prepared .band slots on fixtures |
 | 46 | Arrangement | Tempo | Mac untested | visualfart:gb_set_tempo  |
 | 47 | Arrangement | Key | tested | arrange_score MIDI key signature only, live LCD untested |
 | 48 | Arrangement | Time signature | tested | arrange_score MIDI meter only, live LCD untested |
@@ -62,7 +62,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 56 | Sound | AudioUnit discovery | partial | sound_inventory component files, fixture only |
 | 57 | Sound | Preset discovery | partial | sound_inventory aupreset filenames, fixture only |
 | 58 | Sound | Sound library | Mac untested | yuta:list_sounds  |
-| 59 | Sound | Drum pattern | partial | generate_midi / region_arrangement supplied notes and two 4/4 percussion patterns gated by supported beats |
+| 59 | Sound | Drum pattern | partial | generate_midi / region_arrangement / arrangement_copy two 4/4 patterns, offline drum slot readback only |
 | 60 | Sound | Layer instruments | tested | arrange_score multitrack MIDI |
 | 61 | Mix | Volume | Mac untested | visualfart:gb_set_track_volume also yuta:set_mix with simulated slider readback tested |
 | 62 | Mix | Pan | Mac untested | visualfart:gb_set_track_pan also yuta:set_mix with simulated slider readback tested |
@@ -105,12 +105,12 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 99 | Workflow | Approval gate | partial | invoke_tool local allowlist |
 | 100 | Workflow | Health check | partial | desktop.py stdio probe |
 | 101 | Advanced | Vocal generation | pending | -  |
-| 102 | Advanced | Harmony generation | partial | region_harmony / arrange_notes / region_arrangement scale layers and chord-tone bass and plucks from saved regions, live import untested |
+| 102 | Advanced | Harmony generation | partial | region_harmony / region_arrangement / project_arrangement_pass synthetic chord-based edits and simulated Mac exports, live verification pending |
 | 103 | Advanced | Humanisation | tested | arrange_notes  |
 | 104 | Advanced | Quantisation | tested | arrange_notes  |
 | 105 | Advanced | Mastering | partial | master_bounce / export_master AIFF and WAV level mastering tested, live GarageBand export untested |
 | 106 | Advanced | Iterative refinement | partial | audition / review_result bounded technical selection and fallback, listening approval required |
 | 107 | Advanced | Render queue | partial | enqueue_review / enqueue_production / render_queue background stem, reference and review processing on Linux, live DAW excluded |
-| 108 | Advanced | Project snapshots | tested | snapshot / compare_session verified copies and saved metadata changes on synthetic packages |
+| 108 | Advanced | Project snapshots | tested | snapshot / compare_session / verify_arrangement_copy verified copies and deterministic replay of prepared slots from a synthetic backup |
 | 109 | Advanced | Logic adapter | partial | inspect_project read-only Logic-compatible package metadata, synthetic fixture |
 | 110 | Advanced | REAPER adapter | partial | inspect_reaper read-only RPP track count, items and tempo, synthetic fixture |

@@ -261,6 +261,7 @@ def _produce(
     preferences=None,
     baseline=None,
     mixer=None,
+    arrangement=None,
     save_review=None,
 ):
     history = []
@@ -277,8 +278,10 @@ def _produce(
     target = target_lufs if target_lufs is not None else prefs.get("target_lufs", -16)
     if not -30 <= target <= -10:
         raise ValueError("Invalid loudness target")
-    if bool(baseline) != bool(mixer) or (baseline and (reference or vocal or existing)):
-        raise ValueError("Invalid mixer evidence")
+    if bool(baseline) != (bool(mixer) + bool(arrangement)) or (
+        baseline and (reference or vocal or existing)
+    ):
+        raise ValueError("Invalid project evidence")
     paths = [media(s) for s in (source, reference, vocal, baseline) if s]
     if not source or len({(p.stat().st_dev, p.stat().st_ino) for p in paths}) != len(
         paths
@@ -397,16 +400,22 @@ def _produce(
         ] != digest(Path(existing["folder"]) / existing["selected_file"]):
             raise ValueError("Existing review files changed")
     return finish_delivery(
-        folder, list(originals.values()), report, result, hook, mixer
+        folder,
+        list(originals.values()),
+        report,
+        result,
+        hook,
+        mixer,
+        arrangement,
     )
 
 
-def finish_delivery(folder, paths, report, result, hook, mixer=None):
+def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement=None):
     """Finish a new or verified checkpointed production without re-running mastering."""
     hashes = report["input_sha256"]
     prefs = report["preferences"]
     vocal = "stem_files" in report
-    baseline = mixer is not None
+    baseline = mixer is not None or arrangement is not None
 
     def checkpoint(stage):
         hook(stage)
@@ -433,7 +442,10 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None):
                 shutil.copyfileobj(audio, output)
             if digest(original) != hashes[-1]:
                 raise ValueError("Baseline copy mismatch")
-            report["mixer"] = mixer
+            if arrangement:
+                report["arrangement"] = arrangement
+            else:
+                report["mixer"] = mixer
             check = _compare_pair(comparison, original, selected, checkpoint, 0.0)
         else:
             original = comparison / "Dry.wav"

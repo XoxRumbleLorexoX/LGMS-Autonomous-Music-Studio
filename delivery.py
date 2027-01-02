@@ -34,8 +34,13 @@ def write_report(folder, production, review):
     whole = production.get("whole_mix")
     comparison = folder / "OriginalComparison" if whole else review_dir
     mixer = production.get("mixer")
-    baseline = comparison / ("Baseline.wav" if mixer else "Dry.wav")
-    original = "Pre-edit GarageBand bounce" if mixer else "Original stem balance"
+    arrangement = production.get("arrangement")
+    baseline = comparison / ("Baseline.wav" if mixer or arrangement else "Dry.wav")
+    original = (
+        "Pre-edit GarageBand bounce"
+        if mixer or arrangement
+        else "Original stem balance"
+    )
     previews = (whole or review)["previews"]
     if (
         selected != review_dir / review["selected_file"]
@@ -109,7 +114,18 @@ def write_report(folder, production, review):
             f"<tr><td>{link(path, path.name)}</td><td>{stats['lufs']:.2f}</td><td>{stats['dbtp']:.2f}</td><td>{stats['lra']:.1f}</td></tr>"
         )
     lines.append("</table><h2>Production decisions</h2>")
-    if mixer:
+    if arrangement:
+        lines.append(
+            "<p>Experimental arrangement · "
+            + escape(arrangement["feel"])
+            + " · compare the two full exports before choosing a version.</p><ul>"
+        )
+        for slot in arrangement["slots"]:
+            lines.append(
+                f"<li>Track {int(slot['track'])} · {escape(slot['part'])} · {int(slot['count'])} notes</li>"
+            )
+        lines.append("</ul>")
+    elif mixer:
         lines.append(
             "<p>GarageBand mixer values checked after reopening the working copy. These are slider positions.</p><ul>"
         )

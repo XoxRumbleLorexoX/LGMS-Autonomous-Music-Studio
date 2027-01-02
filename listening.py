@@ -30,12 +30,18 @@ def blind_compare(first: str, second: str) -> dict:
 
 
 def mixer_comparison(job: str) -> dict:
-    """Blindly compare the pre-edit GarageBand export with its final mastering selection. No vote is inferred."""
+    """Blindly compare an arrangement or mixer baseline with its final mastering selection. No vote is inferred."""
     with database() as db:
         row = get(db, job)
     spec = production_spec(row)
-    if row["state"] != "complete" or not spec or not spec.get("mixer"):
-        raise ValueError("Choose a completed project_mix_pass job")
+    if (
+        row["state"] != "complete"
+        or not spec
+        or not (spec.get("mixer") or spec.get("arrangement"))
+    ):
+        raise ValueError(
+            "Choose a completed project_mix_pass or project_arrangement_pass job"
+        )
     details = {}
     verify_output(row, details)
     comparison = details["whole_mix"]

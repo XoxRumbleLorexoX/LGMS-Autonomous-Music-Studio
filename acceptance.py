@@ -46,6 +46,16 @@ def inspect_actions(work):
 
 
 def check_mixer_evidence(work, report, first, edited):
+    if "arrangement" in report:
+        if (
+            first != work.parent / "Baseline.wav"
+            or digest(first) != report["whole_mix"]["source_sha256"]
+            or edited != report["arrangement"]["working_sha256"]
+        ):
+            raise ValueError(
+                "Arrangement trial must match the baseline and saved working copy"
+            )
+        return
     if "mixer" not in report:
         return
     if (

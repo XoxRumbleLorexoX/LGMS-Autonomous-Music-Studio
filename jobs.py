@@ -238,7 +238,21 @@ def enqueue_production(
 def enqueue_mixer_revision(
     edited, baseline, final, initial, target, before, after, project_hash
 ):
+    return enqueue_revision(
+        edited,
+        baseline,
+        final,
+        initial,
+        target,
+        "mixer",
+        {"before": before, "after": after, "working_sha256": project_hash},
+    )
+
+
+def enqueue_revision(edited, baseline, final, initial, target, kind, evidence):
     """Internal handoff of already decoded session WAVs, pinned to export-time hashes."""
+    if kind not in ("mixer", "arrangement") or not -30 <= target <= -10:
+        raise ValueError("Unsupported project revision")
     if (
         edited.name != "Edited.wav"
         or baseline != edited.with_name("Baseline.wav")
@@ -258,7 +272,7 @@ def enqueue_mixer_revision(
             "report_version": 3,
             "target": float(target),
             "preferences": studio_preferences(),
-            "mixer": {"before": before, "after": after, "working_sha256": project_hash},
+            kind: evidence,
         },
         sort_keys=True,
     )
@@ -559,6 +573,7 @@ def verify_output(row, details=None):
                 if k in hashes
             ]
             or production.get("mixer") != spec.get("mixer")
+            or production.get("arrangement") != spec.get("arrangement")
             or production["preferences"] != spec["preferences"]
             or production["target_lufs"] != row["target"]
             or production["selected_sha256"] != report["selected_sha256"]
@@ -614,6 +629,9 @@ def verify_output(row, details=None):
             report["technical_status"],
             spec["hashes"].get("baseline"),
         )
+        if details is not None and "arrangement" in spec:
+            details["arrangement"] = spec["arrangement"]
+            details["baseline"] = spec["paths"]["baseline"]
         if details is not None and "mixer" in spec:
             details["mixer"] = spec["mixer"]
             details["baseline"] = spec["paths"]["baseline"]
@@ -782,6 +800,7 @@ def resume_delivery(row, spec, checkpoint):
         data["result"],
         checkpoint,
         spec.get("mixer"),
+        arrangement=spec.get("arrangement"),
     )
 
 
@@ -827,6 +846,7 @@ def child(job, parent):
             preferences=spec["preferences"],
             baseline=paths.get("baseline"),
             mixer=spec.get("mixer"),
+            arrangement=spec.get("arrangement"),
             save_review=lambda report, result: save_delivery_checkpoint(
                 row, spec, report, result
             ),

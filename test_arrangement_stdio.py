@@ -14,6 +14,7 @@ from mcp.client.stdio import stdio_client
 
 from engineering import loudness
 from test_accompaniment import chords
+from test_editable import prepared
 
 ROOT = Path(__file__).resolve().parent
 
@@ -45,6 +46,19 @@ class ArrangementTransport(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(result.isError, result.content)
                 return result.structuredContent or json.loads(result.content[0].text)
 
+            template = root / "Prepared.band" / relative
+            template.parent.mkdir(parents=True)
+            template.write_bytes(prepared())
+            args = {"project": "Prepared.band", "region": 1, "parts": ["Bass", "Drums"]}
+            probe = await invoke("arrangement_preflight", **args)
+            self.assertTrue(probe["offline_compatible"])
+            self.assertFalse((root / "LGMS-Sessions").exists())
+            changed = await invoke("arrangement_copy", **args)
+            proof = await invoke("verify_arrangement_copy", working=changed["working"])
+            self.assertEqual(proof["slots"], probe["slots"])
+            self.assertTrue(proof["reproduced_from_backup"])
+            self.assertFalse(proof["garageband_verified"])
+            self.assertEqual(template.read_bytes(), prepared())
             session = await invoke("snapshot", project="Chords.band")
             sketch = await invoke(
                 "region_arrangement",
