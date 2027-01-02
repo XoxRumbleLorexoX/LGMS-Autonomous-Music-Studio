@@ -581,6 +581,17 @@ def write_report(folder, production, review):
             for event in whole["events"]:
                 lines.append(f"<li>{_finding(event)}</li>")
             lines.append("</ul></details>")
+    if pattern := review.get("mastering_preferences"):
+        votes = pattern["counts"]
+        lines.append(
+            "<h3>Personal mastering preferences</h3>"
+            f"<p>{escape(pattern['processor'])} · {int(votes['premaster'])} premaster, "
+            f"{int(votes['render'])} render, {int(votes['tie'])} tie, "
+            f"{int(votes['neither'])} neither. Recorded before rendering.</p>"
+        )
+        if review.get("personal_hold"):
+            lines.append("<p>The trial passed the technical checks. Your earlier blind choices "
+                         "favoured the premaster, so LGMS kept it for the next comparison.</p>")
     for i, trial in enumerate(review["trials"], 1):
         decision = (
             "selected for mastering comparison" if trial["promote"] else "held back"

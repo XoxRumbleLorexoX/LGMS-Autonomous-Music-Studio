@@ -30,7 +30,56 @@ def publish_record(path, report, save_hash=None):
         os.link(stream.name, path)
 
 
-def _audition(source, target_lufs, destination, checkpoint, save_hash=None, *, learn_mastering=False):
+PERSONAL_HOLD = "Personal blind comparisons favour the premaster for this processor"
+
+
+def _processing_method(trial):
+    return "loudnorm" if trial["method"] == "corrected loudnorm" else trial["method"]
+
+
+def _apply_mastering_policy(report, policy):
+    trial = report["trials"][-1]
+    method = _processing_method(trial)
+    if not trial["promote"] or method not in ("linked peaks", "loudnorm"):
+        return
+    pattern = policy[method]
+    report["mastering_preferences"] = pattern
+    report["personal_hold"] = pattern["recommendation"] == "premaster"
+    if report["personal_hold"]:
+        trial.update(technical_pass=True, promote=False)
+        trial["reasons"].append(PERSONAL_HOLD)
+        report["review"].append(PERSONAL_HOLD)
+        report.update(technical_status="review", stop_reason=PERSONAL_HOLD,
+                      selected_file="Premaster.wav", selected_sha256=report["source_sha256"])
+
+
+def verify_mastering_policy(report, policy):
+    """Verify the recorded decision against submission-time evidence without reading new votes."""
+    if policy is None and "mastering_preferences" not in report and not report.get("personal_hold"):
+        return
+    trial = report["trials"][-1]
+    method = _processing_method(trial)
+    prior_pass = trial.get("technical_pass", False)
+    eligible = (policy is not None and (trial["promote"] or prior_pass)
+                and method in ("linked peaks", "loudnorm"))
+    pattern = policy[method] if eligible else None
+    held = bool(pattern and pattern["recommendation"] == "premaster")
+    if (report.get("mastering_preferences") != pattern
+            or report.get("personal_hold", False) is not held
+            or prior_pass is not held):
+        raise ValueError("Mastering preference evidence changed")
+    if held and (trial["promote"] or trial["event_count"] or report["failures"]
+                 or report["technical_status"] != "review"
+                 or report["selected_file"] != "Premaster.wav"
+                 or report["selected_sha256"] != report["source_sha256"]
+                 or report["stop_reason"] != PERSONAL_HOLD
+                 or trial["reasons"] != [PERSONAL_HOLD]
+                 or report["review"] != [PERSONAL_HOLD]):
+        raise ValueError("Invalid personal mastering hold")
+
+
+def _audition(source, target_lufs, destination, checkpoint, save_hash=None, *,
+              learn_mastering=False, mastering_policy=None):
     src = media(source)
     if not -30 <= target_lufs <= -10:
         raise ValueError("Choose -30 to -10 LUFS")
@@ -62,12 +111,15 @@ def _audition(source, target_lufs, destination, checkpoint, save_hash=None, *, l
                 checkpoint,
                 prefix="Earlier",
             )
-        if learn_mastering and report["technical_status"] == "pass":
+        if mastering_policy is not None:
+            _apply_mastering_policy(report, mastering_policy)
+            verify_mastering_policy(report, mastering_policy)
+        elif learn_mastering and report["technical_status"] == "pass":
             from listening import mastering_preferences
 
             method = report["trials"][-1]["method"]
             if method in ("linked peaks", "loudnorm", "corrected loudnorm"):
-                processor = "linked peaks" if method == "linked peaks" else "loudnorm"
+                processor = _processing_method(report["trials"][-1])
                 prefs = mastering_preferences(processor)
                 report["mastering_preferences"] = prefs
                 report["personal_hold"] = prefs["recommendation"] == "premaster"
@@ -83,6 +135,7 @@ def _audition(source, target_lufs, destination, checkpoint, save_hash=None, *, l
         publish_record(folder / "Review.json", report, save_hash)
         return {
             "folder": str(folder),
+            "personal_hold": report.get("personal_hold", False),
             "technical_status": report["technical_status"],
             "failures": report["failures"],
             "review": report["review"],

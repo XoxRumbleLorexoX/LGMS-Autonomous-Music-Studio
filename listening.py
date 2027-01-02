@@ -851,6 +851,14 @@ def mastering_preferences(processor: str, style: str | None = None) -> dict:
     return {**_personal(style, processor=processor, mastering=True), "processor": processor}
 
 
+def freeze_mastering(prefs):
+    """Pin both eligible processors before queueing, outside any worker transaction."""
+    style = prefs.get("style", "")
+    policy = {name: mastering_preferences(name, style)
+              for name in ("linked peaks", "loudnorm")}
+    return {**prefs, "mastering_policy": policy}
+
+
 def arrangement_preferences(style: str | None = None) -> dict:
     """Replay up to 12 distinct personal sparse versus driving comparisons. Verify guide audio and saved MIDI before counting."""
     return _personal(style, arrangement=True)

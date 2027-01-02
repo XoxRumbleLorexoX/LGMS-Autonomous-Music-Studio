@@ -246,9 +246,14 @@ def enqueue_production(
     auto_balance: list[int] | None = None,
     learn_balance: bool = False,
     request_id: str = "",
+    learn_mastering: bool = False,
 ) -> dict:
-    """Queue a local WAV or MixSession.json for production. Reuse request_id only for an exact retry, including after cancellation. For a session, auto_balance=[lead_track, backing_track, ...] authorises up to one section automation trial per listed backing on copies using distinct one-based tracks. Optional learn_balance uses verified local preferences to limit the cut. Follow review_status.auto_balance for the child. Sessions include editable stems and support expected_session_sha256 and optional reference, without additional vocal inputs. An aligned isolated guide enables review and separate adaptive pitch and timing alternatives, never part of the mix. Use vocal_chain dry, adaptive or learn only for isolated vocals. Optional harmony takes key, bpm and direction above or below for a separate MIDI and synthetic preview."""
-    with submissions.submission("enqueue_production", locals()) as (request, prior):
+    """Queue a local WAV or MixSession.json for production. Set learn_mastering to freeze blind preferences now and retain the premaster for disfavoured dynamics. Reuse request_id only for an exact retry, including after cancellation. For a session, auto_balance=[lead_track, backing_track, ...] authorises up to one section automation trial per listed backing on copies using distinct one-based tracks. Optional learn_balance uses verified local preferences to limit the cut. Follow review_status.auto_balance for the child. Sessions include editable stems and support expected_session_sha256 and optional reference, without additional vocal inputs. An aligned isolated guide enables review and separate adaptive pitch and timing alternatives, never part of the mix. Use vocal_chain dry, adaptive or learn only for isolated vocals. Optional harmony takes key, bpm and direction above or below for a separate MIDI and synthetic preview."""
+    arguments = locals().copy()
+    if not learn_mastering:
+        # Keep the signature of earlier submissions unchanged.
+        arguments.pop("learn_mastering")
+    with submissions.submission("enqueue_production", arguments) as (request, prior):
         if prior is not None:
             return prior
         return _queue_production(
@@ -263,6 +268,7 @@ def enqueue_production(
             request=request,
             auto_balance=auto_balance,
             learn_balance=learn_balance,
+            learn_mastering=learn_mastering,
         )
 
 
@@ -283,6 +289,7 @@ def _queue_production(
     preparation=None,
     auto_balance=None,
     learn_balance=False,
+    learn_mastering=False,
 ):
     from vocal_harmony import harmony_request
 
@@ -321,6 +328,10 @@ def _queue_production(
         if frozen_preferences is None
         else frozen_preferences.copy()
     )
+    if learn_mastering:
+        from listening import freeze_mastering
+
+        prefs = freeze_mastering(prefs)
     if learn_balance:
         if not auto_balance or not bundle:
             raise ValueError("Use learn_balance with an auto_balance stem session")
@@ -1119,6 +1130,10 @@ def verify_output(row, details=None, *, verified_review=None):
 
     verify_trials(root, report)
     spec = production_spec(row)
+    if spec:
+        from review import verify_mastering_policy
+
+        verify_mastering_policy(report, spec["preferences"].get("mastering_policy"))
     expected_input = row["sha"]
     if spec:
         parent = folder(row)
@@ -1503,6 +1518,8 @@ def review_result(job: str) -> dict:
                 "stop_reason",
                 "earlier_previews",
                 "selected_file",
+                "personal_hold",
+                "mastering_preferences",
                 "selected_sha256",
                 "target_lufs",
             )
@@ -1584,6 +1601,9 @@ def save_delivery_checkpoint(row, spec, report, result):
     from review import verify_trials
 
     verify_trials(root / "Review", review)
+    from review import verify_mastering_policy
+
+    verify_mastering_policy(review, spec["preferences"].get("mastering_policy"))
     if review.get("earlier_previews") != result.get("earlier_previews"):
         raise ValueError("Earlier trial differs from checkpoint")
     if (
@@ -1627,6 +1647,8 @@ def validated_checkpoint(row, spec):
     data = json.loads(saved[0])
     if data["result"]["selected_file"] not in ("Candidate.wav", "Premaster.wav"):
         raise ValueError("Unexpected checkpoint selection")
+    if data["report"]["preferences"] != spec["preferences"]:
+        raise ValueError("Checkpoint preferences changed")
     if data["report"].get("harmony_requested") != spec.get("harmony"):
         raise ValueError("Harmony checkpoint changed")
     if data["spec"] != row["sha"] or any(

@@ -353,17 +353,25 @@ def production_pass(
     vocal_chain: str = "",
     guide: str = "",
     harmony: dict | None = None,
+    learn_mastering: bool = False,
 ) -> dict:
     """Run a technical production pass on a mix or on backing plus isolated aligned vocal.
     Supply vocal only when source contains no lead vocal. Optional local reference adds band statistics and matched listening previews.
     An aligned isolated guide enables review and, in adaptive mode, separate pitch and timing alternatives. It never enters the mix.
     Set vocal_chain dry to retain stem balance, adaptive to process, or learn to use personal trials.
     Optional harmony accepts key, bpm and direction above or below for a separate MIDI and vowel preview.
+    Set learn_mastering to retain the premaster for dynamics you consistently reject in blind trials.
     Creates a versioned mix, playback checks, matched previews, measurements and local report.
     """
     if vocal_chain and not vocal:
         raise ValueError("vocal_chain requires isolated vocal")
-    prefs = freeze_policy(studio_preferences(), vocal_chain) if vocal else None
+    prefs = studio_preferences()
+    if vocal:
+        prefs = freeze_policy(prefs, vocal_chain)
+    if learn_mastering:
+        from listening import freeze_mastering
+
+        prefs = freeze_mastering(prefs)
     return _produce(
         source,
         reference,
@@ -608,7 +616,8 @@ def _produce(
     result = (
         copy_review(folder, existing)
         if existing
-        else _audition(str(stem_mix), target, folder / "Review", checkpoint)
+        else _audition(str(stem_mix), target, folder / "Review", checkpoint,
+                       mastering_policy=prefs.get("mastering_policy"))
     )
     if hashes != [digest(p) for p in originals.values()]:
         raise ValueError("An input changed. Discard this production pass")
@@ -844,6 +853,7 @@ def finish_delivery(
         "report": str(folder / "Report.html"),
         "input_backups": report.get("input_backups"),
         "selected": str(selected),
+        "personal_hold": result.get("personal_hold", False),
         "technical_status": status,
         "retained": str(retained),
         "vocal_policy": prefs.get("vocal_policy"),

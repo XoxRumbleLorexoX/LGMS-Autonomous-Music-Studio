@@ -68,9 +68,9 @@ class Resume(unittest.TestCase):
                 (np.sin(2 * np.pi * hz * t) * 3000).astype("int16"),
             )
 
-    def crash(self, vocal="", reference="", guide="", harmony=None):
+    def crash(self, vocal="", reference="", guide="", harmony=None, **options):
         self.job = jobs.enqueue_production(
-            "back.wav", vocal=vocal, reference=reference, guide=guide, harmony=harmony
+            "back.wav", vocal=vocal, reference=reference, guide=guide, harmony=harmony, **options
         )["job"]
         with jobs.database() as db:
             db.execute("UPDATE jobs SET attempts=1 WHERE id=?", (self.job,))
@@ -272,6 +272,33 @@ class Resume(unittest.TestCase):
         stages = [event["stage"] for event in result["history"]]
         self.assertEqual(stages.count("reference_listening"), 1)
         self.assertEqual(stages.count("master"), 1)
+
+    def test_recover_personal_hold(self):
+        from test_peak_control import write24
+        from engineering import loudness
+
+        n = 24000
+        tone = 0.08 * np.sin(np.arange(n * 4) * 2 * np.pi * 440 / n)
+        tone[n] = 0.45
+        write24(self.root / "back.wav", tone[:, None], n)
+        meter = loudness("back.wav")
+        target = meter["lufs"] - meter["dbtp"] + 0.5
+
+        def fixture(processor, style):
+            return dict(processor=processor, style=style, recommendation="premaster",
+                        counts=dict(premaster=3, render=0, tie=0, neither=0),
+                        trial_ids=["simulated-1", "simulated-2", "simulated-3"])
+
+        with patch.object(listening, "mastering_preferences", side_effect=fixture):
+            first = self.crash(learn_mastering=True, target_lufs=target)
+        jobs.save_preference("style", "other")
+        self.assertTrue(jobs.worker())
+        result = jobs.review_result(self.job)
+        self.assertTrue(result["recovered_from_master"])
+        self.assertTrue(result["personal_hold"])
+        self.assertEqual(result["selected_file"], "Premaster.wav")
+        self.assertEqual(jobs.digest(first / "Review/Premaster.wav"), result["selected_sha256"])
+        self.assertEqual(result["mastering_preferences"]["processor"], "linked peaks")
 
     def test_changed_preview(self):
         old = self.crash()

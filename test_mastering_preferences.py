@@ -71,6 +71,44 @@ class PersonalMasters(unittest.TestCase):
         self.assertEqual(pattern["unverified"], 2)
         self.assertIsNone(pattern["recommendation"])
 
+    def test_frozen_production_hold_and_retry(self):
+        for i in range(3):
+            job = jobs.enqueue_review(*self.signal(i))["job"]
+            self.assertTrue(jobs.worker())
+            self.vote(job, i % 2)
+        path, target = self.signal(3)
+        args = dict(source=path, target_lufs=target, request_id="freeze-1")
+        job = jobs.enqueue_production(**args, learn_mastering=True)["job"]
+        jobs.save_preference("style", "different")
+        with patch("listening.mastering_preferences", side_effect=AssertionError("replayed")):
+            retry = jobs.enqueue_production(**args, learn_mastering=True)
+            self.assertEqual(retry["job"], job)
+            with self.assertRaisesRegex(ValueError, "different instructions"):
+                jobs.enqueue_production(**args)
+        self.assertTrue(jobs.worker())
+        result = jobs.review_result(job)
+        self.assertTrue(result["personal_hold"])
+        self.assertEqual(result["mastering_preferences"]["style"], "fixture")
+        self.assertEqual(result["technical_status"], "review")
+        self.assertEqual(result["selected_file"], "Premaster.wav")
+        self.assertEqual(Path(result["retained"]).name, "Premaster.wav")
+        self.assertIn("Personal mastering preferences", Path(result["report"]).read_text())
+        self.assertIsNone(result["delivery"]["candidate"])
+        self.assertFalse(result["release_approved"])
+        from delivery_inventory import verify_delivery
+        self.assertEqual(verify_delivery(job=job)["retained"], "Review/Premaster.wav")
+
+    def test_no_policy_evidence_for_gain(self):
+        from production import production_pass
+
+        path, _ = self.signal(0)
+        target = loudness(path)["lufs"] + 1
+        result = production_pass(path, target_lufs=target, learn_mastering=True)
+        review = json.loads((Path(result["folder"]) / "Review/Review.json").read_text())
+        self.assertEqual(review["trials"][0]["method"], "gain")
+        self.assertNotIn("mastering_preferences", review)
+        self.assertFalse(result["personal_hold"])
+
     def test_modified_manifest_blocks_choice(self):
         job = jobs.enqueue_review(*self.signal(0))["job"]
         self.assertTrue(jobs.worker())

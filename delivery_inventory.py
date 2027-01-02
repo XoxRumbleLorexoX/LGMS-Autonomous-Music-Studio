@@ -171,6 +171,10 @@ def _expected(report, review):
 
 def inventory(root, report):
     review = _json(root, "Review/Review.json")
+    if "mastering_policy" in report.get("preferences", {}):
+        from review import verify_mastering_policy
+
+        verify_mastering_policy(review, report["preferences"]["mastering_policy"])
     items = _expected(report, review)
     if room := report.get("room"):
         from room_delivery import assets, verify_selection
