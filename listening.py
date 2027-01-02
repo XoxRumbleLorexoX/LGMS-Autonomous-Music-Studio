@@ -170,6 +170,7 @@ def _summary(row):
                 zip(("first", "second"), pair, strict=True)
             ).get(mapping.get(row["choice"]), row["choice"])
         if "vocal_trial" in evidence:
+            data["processor"] = evidence["vocal_trial"].get("processor", "broadband")
             data["vocal_chain"] = {"first": "dry", "second": "adaptive"}.get(
                 mapping.get(row["choice"]), row["choice"]
             )
@@ -248,15 +249,15 @@ def vocal_comparison(job: str) -> dict:
     policy = spec["preferences"].get("vocal_policy", {})
     if policy.get("mode", "adaptive") != "adaptive":
         raise ValueError("Supply an adaptive vocal production")
-    if (
-        not report["vocal"]["maximum_backing_reduction_db"]
-        and not report["deess"]["peak_cut_db"]
+    if not report["vocal"]["maximum_backing_reduction_db"] and not report["deess"].get(
+        "applied_peak_cut_db", report["deess"]["peak_cut_db"]
     ):
         raise ValueError("No vocal treatment to compare")
     return _compare(
         root / "OriginalComparison" / "Dry.wav",
         root / "Review" / "Premaster.wav",
         {
+            "processor": policy.get("processor", "broadband"),
             "expected": [report["whole_mix"]["source_sha256"], review["source_sha256"]],
             "style": spec["preferences"].get("style", "").strip().casefold(),
             "inputs": [spec["hashes"]["source"], spec["hashes"]["vocal"]],
@@ -264,7 +265,7 @@ def vocal_comparison(job: str) -> dict:
     )
 
 
-def _pattern(rows, style, *, arrangement=False):
+def _pattern(rows, style, *, arrangement=False, processor="broadband"):
     seen = set()
     options = ("sparse", "driving") if arrangement else ("dry", "adaptive")
     counts = dict.fromkeys((*options, "tie", "neither"), 0)
@@ -272,6 +273,12 @@ def _pattern(rows, style, *, arrangement=False):
     for row in rows:
         evidence = json.loads(row["evidence"])
         context = evidence.get("arrangement_trial" if arrangement else "vocal_trial")
+        if (
+            not arrangement
+            and context
+            and context.get("processor", "broadband") != processor
+        ):
+            continue
         if arrangement and context and tuple(context["pair"]) != options:
             continue
         if (
@@ -303,15 +310,20 @@ def _pattern(rows, style, *, arrangement=False):
     }
 
 
-def vocal_preferences(style: str | None = None) -> dict:
-    """Summarise completed personal vocal trials for one style. No publication or acceptance votes."""
+def vocal_preferences(style: str | None = None, processor: str = "selective") -> dict:
+    """Summarise personal trials for the current selective processor or earlier broadband processing."""
+    if processor not in ("selective", "broadband"):
+        raise ValueError("Choose selective or broadband")
     if style is None:
         style = studio_preferences().get("style", "")
     with database() as db:
         rows = db.execute(
             "SELECT id, evidence, choice FROM listening WHERE choice IS NOT NULL ORDER BY decided DESC, rowid DESC"
         )
-        return _pattern(rows, style.strip().casefold())
+        return {
+            **_pattern(rows, style.strip().casefold(), processor=processor),
+            "processor": processor,
+        }
 
 
 def arrangement_preferences(style: str | None = None) -> dict:
@@ -331,6 +343,7 @@ def freeze_policy(prefs, override):
         raise ValueError("Choose dry, adaptive or learn for vocal_chain")
     policy = {
         "requested": requested,
+        "processor": "selective",
         "origin": "instruction"
         if override
         else "saved"

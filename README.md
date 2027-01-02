@@ -50,7 +50,7 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 | You have | Start with | What LGMS can do |
 | --- | --- | --- |
 | A finished stereo bounce | [`audition`](SETUP.md#export-and-master-a-copy) | Measure loudness and true peak, render a candidate, check for regressions and keep the premaster available. |
-| An isolated vocal and backing | [`production_pass`](SETUP.md#one-pass-production-checks) | Reduce short sibilant bursts, gently lower competing backing parts and export separate stems. |
+| An isolated vocal and backing | [`production_pass`](SETUP.md#one-pass-production-checks) | Reduce short sibilant bursts, [make room for the lead](SETUP.md#make-room-for-the-lead) in competing frequency bands and export separate stems. |
 | Two simultaneous captures of one performance | [`align_captures`](SETUP.md#align-two-captures) | Check for a stable delay and audition an aligned pair with both tails intact. |
 | A saved GarageBand project | [`snapshot`](SETUP.md#first-trial) | Create and verify backup and edit copies. Test live controls on the edit copy only. |
 | A prepared disposable GarageBand session | [`arrangement_preflight`](SETUP.md#test-an-editable-arrangement-copy) | Test named MIDI regions, then build an experimental editable **Edit.band** with `arrangement_copy`. Live Mac validation pending. |

@@ -23,7 +23,7 @@ class Production(unittest.TestCase):
         self.rate = 24000
         t = np.arange(self.rate * 5) / self.rate
         self.x = 0.12 * np.sin(2 * np.pi * 1400 * t)
-        self.y = 0.05 * np.sin(2 * np.pi * 1650 * t)
+        self.y = 0.05 * np.sin(2 * np.pi * 1275 * t)
         self.y[: self.rate] = 0
         for name, x in (
             ("back", self.x),
@@ -125,6 +125,8 @@ class Production(unittest.TestCase):
         self.assertNotIn(str(self.root), page)
         self.assertNotIn("<script", page)
         self.assertEqual(page.count("<audio"), 4)
+        self.assertIn("Vocal space", page)
+        self.assertEqual(result["vocal"]["processor"], "selective")
         self.assertIn("Local reference comparison", page)
         self.assertIn("Rechecked on the processed stems", page)
         self.assertEqual(result["outcomes"], data["outcomes"])
@@ -181,10 +183,16 @@ class Production(unittest.TestCase):
         self.assertEqual(listening.vocal_preferences("acoustic")["trial_ids"], [])
         result = listening.blind_choice(trial["trial"], "B")
         self.assertEqual(result["vocal_chain"], "dry")
+        self.assertEqual(result["processor"], "selective")
+        self.assertEqual(
+            listening.vocal_preferences("acoustic", "broadband")["trial_ids"], []
+        )
         self.assertEqual(listening.vocal_preferences("acoustic")["counts"]["dry"], 1)
         self.assertEqual(listening.vocal_preferences()["counts"]["dry"], 0)
         details = jobs.review_result(job)
         report = Path(details["report"])
+        self.assertEqual(details["vocal"]["bands"][0]["event_count"], 1)
+        self.assertEqual(details["vocal"]["bands"][1]["peak_cut_db"], 0)
         self.assertEqual(details["history"], manifest["history"])
         self.assertEqual(details["outcomes"], manifest["outcomes"])
         self.assertEqual(details["outcomes"]["alert_count"], 0)

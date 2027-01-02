@@ -479,8 +479,8 @@
     "group": "Mix",
     "name": "Sidechain",
     "status": "tested",
-    "route": "duck_track",
-    "scope": ""
+    "route": "duck_track / production_pass",
+    "scope": "full-band ducking and vocal-controlled four-band attenuation on synthetic stems"
   },
   {
     "group": "Mix",

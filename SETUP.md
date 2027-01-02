@@ -328,7 +328,7 @@ For a saved, closed disposable project, call project_production_pass with projec
 
 For a standalone integer PCM WAV, call production_pass with source. If source is an instrumental backing, you may supply a separate isolated vocal. Align their starts beforehand. Both must have identical sample rates and lengths. Keep each input between 16 and 192 kHz with one or two channels and at most 32 million channel samples, including any reference. The selected review file must fit the same bound. A stereo minute at 48 kHz uses 5.76 million channel samples. A reference is optional and must be an authorised local file.
 
-The pass estimates tempo and key over the first minute, reports changes between eight-second energy windows and compares relative band power against the reference. Energy changes are cues for listening, not inferred verse or chorus labels. The vocal path measures overlapping 1–4.5 kHz energy and attenuates the backing by up to 2.5 dB with smoothing. This cannot assess pronunciation, correct tuning or isolate a voice from a stereo mix. Check the resulting balance by ear. Mono.wav, Quiet.wav and SmallSpeaker.wav provide mono, reduced-level and 300–4000 Hz limited-band checks. See [playback checks and listener notes](#playback-checks-and-listener-notes) for short previews under additional conditions. Production.json records the selection, measurements and output hashes. A failed pass may leave partial files. Treat a missing report as incomplete.
+The pass estimates tempo and key over the first minute, reports changes between eight-second energy windows and compares relative band power against the reference. Energy changes are cues for listening, not inferred verse or chorus labels. The [adaptive vocal chain](#make-room-for-the-lead) can reduce competing backing frequencies by up to 2.5 dB. This cannot assess pronunciation, correct tuning or isolate a voice from a stereo mix. Check the resulting balance by ear. Mono.wav, Quiet.wav and SmallSpeaker.wav provide mono, reduced-level and 300–4000 Hz limited-band checks. See [playback checks and listener notes](#playback-checks-and-listener-notes) for short previews under additional conditions. Production.json records the selection, measurements and output hashes. A failed pass may leave partial files. Treat a missing report as incomplete.
 
 ## Compare with a local reference
 
@@ -390,7 +390,7 @@ Each registration requires a distinct original path, original package hash, edit
 
 For an instrumental backing and a separate aligned vocal, both production_pass and enqueue_production now produce Lead.wav and Backing.wav alongside VocalMix.wav. They are processed, bus-trimmed, 32-bit integer PCM stems. Sum them at unity with no additional panning or effects to reconstruct VocalMix.wav. The workflow reads them back and checks maximum absolute reconstruction error against 0.0000002 on a full-scale range of ±1. This is before loudness mastering. A stereo mix alone does not yield these stems.
 
-The vocal path detects bursts of high-frequency energy relative to the 1–4 kHz band on the isolated vocal. Reduction is limited to 3 dB in the 5–10.5 kHz band, with the upper edge capped at 46% of sample rate. It bypasses the whole treatment when reduction above 0.5 dB would occupy over 35% of the file or last over 800 ms continuously. These are conservative heuristics. Check breath sounds and consonants by ear. Production.json contains the proposed and applied peak reductions, activity times and stem_sum_max_error. After updating an existing worker, restart it to load the new checks.
+The vocal path detects bursts of high-frequency energy relative to the 1–4 kHz band on the isolated vocal. Reduction is limited to 3 dB in the 5–10.5 kHz band, with the upper edge capped at 46% of sample rate. It bypasses de-essing when reduction above 0.5 dB would occupy over 35% of the file or last over 800 ms continuously. These are conservative heuristics. Check breath sounds and consonants by ear. Production.json contains the proposed and applied peak reductions, activity times and stem_sum_max_error. After updating an existing worker, restart it to load the new checks.
 
 For direct control, call dynamic_eq on an integer mono or stereo WAV under the audio root. Use a fresh WAV output. This example attenuates only when the selected bands exceed their thresholds.
 
@@ -415,6 +415,16 @@ For a separate backing and vocal, start with OriginalComparison/A.wav and B.wav.
 
 Production.json records whole_mix measurements, review reasons and up to 100 timestamped events. When whole_mix flags a problem, retained points to Dry.wav for comparison and the overall status cannot pass. The selected path still identifies the mastering choice for audition. Review/A.wav and Review/B.wav in a queued job cover only the mastering stage. Earlier jobs lack the new full-chain check. Submit a new job to evaluate them.
 
+
+## Make room for the lead
+
+> Run `production_pass` on Backing.wav with Lead.wav as the isolated vocal and `vocal_chain="adaptive"`. Show me the affected bands, the first three places to listen and the matched comparison.
+
+New adaptive passes use the vocal to control EQ on the backing. The detector checks 1–1.5, 1.5–2.2, 2.2–3.2 and 3.2–4.5 kHz separately every 10 ms in approximately 40 ms windows. A band qualifies when the lead exceeds −52 dBFS, sits within 12 dB of the strongest vocal presence band and the backing exceeds it by at least 3 dB. The same gain applies to left and right. The cut is capped at 2.5 dB with 25 ms attack, 120 ms release and 100 Hz transitions. These are control settings. Actual changes depend on the signal.
+
+Read **Vocal space** in Report.html for peak reductions and intervals above or equal to 0.5 dB. The `vocal.bands` field in the production result and queued `review_result` includes the first 20 intervals per band. Check consonants, snare attack and harmonics against the original balance. A lack of qualifying overlap leaves the backing EQ alone. The de-esser, shared gain trim and mastering can still affect the result. To skip vocal treatment, choose `dry`.
+
+The worker keeps the previous broadband processor for jobs queued before this change. New adaptive and learned jobs use the selective processor. Earlier choices remain available with `vocal_preferences(processor="broadband")`. The default history and new learned decisions use only choices made on the selective processor. A blind comparison evaluates the combined vocal chain.
 
 ## Personal vocal trials
 

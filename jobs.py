@@ -593,6 +593,19 @@ def verify_output(row, details=None, *, verified_review=None):
                 or digest(asset) != production["checks"][name]
             ):
                 raise ValueError("Playback or mix changed")
+        if "vocal" in hashes:
+            policy = spec["preferences"].get("vocal_policy", {})
+            vocal = production.get("vocal", {})
+            if "processor" in policy:
+                expected = "dry" if policy["mode"] == "dry" else policy["processor"]
+                if vocal.get("processor") != expected:
+                    raise ValueError("Vocal treatment differs from queued policy")
+                if expected == "selective":
+                    from vocal_space import verify_controls
+
+                    verify_controls(vocal)
+            if details is not None:
+                details["vocal"] = vocal
         if spec.get("report_version", 0) >= 5 or "outcomes" in production:
             from outcome import HOLD
 

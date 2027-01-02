@@ -179,6 +179,28 @@ def write_report(folder, production, review):
         lines.append(
             f"<p>Maximum de-essing cut {cut:.2f} dB · maximum backing reduction {vocal['maximum_backing_reduction_db']:.2f} dB · common stem gain {vocal['bus_gain_db']:.2f} dB.</p>"
         )
+        if vocal.get("processor") == "selective":
+            lines.append(
+                "<h3>Vocal space</h3><p>The vocal controls the backing in four bands. Times show the first three reductions of at least 0.5 dB per band.</p>"
+            )
+            if not vocal["maximum_backing_reduction_db"]:
+                lines.append(
+                    "<p>No qualifying overlap. The backing EQ stayed unchanged.</p>"
+                )
+            else:
+                lines.append(
+                    "<table><tr><th>Band (Hz)</th><th>Peak cut</th><th>Events</th><th>First intervals (s)</th></tr>"
+                )
+                for band in vocal["bands"]:
+                    lo, hi = band["band_hz"]
+                    times = ", ".join(
+                        f"{start:.2f}–{end:.2f}"
+                        for start, end in band["first_events"][:3]
+                    )
+                    lines.append(
+                        f"<tr><td>{int(lo)}–{int(hi)}</td><td>{band['peak_cut_db']:.2f} dB</td><td>{int(band['event_count'])}</td><td>{times or '—'}</td></tr>"
+                    )
+                lines.append("</table>")
         lines.append(
             "<p>Sum the two stems at unity to reconstruct the processed mix before mastering.</p>"
         )

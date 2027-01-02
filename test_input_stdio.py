@@ -64,3 +64,41 @@ class InputTransport(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(recovered["sha256"], report["input_backups"])
             self.assertEqual(Path(recovered["files"]["source"]).read_bytes(), saved)
             self.assertFalse(source.exists())
+
+    async def test_selective_mix(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        env = {**os.environ, "HOME": str(root), "LGMS_AUDIO_ROOT": str(root)}
+        t = np.arange(96000) / 24000
+        bed = (
+            5500 * np.sin(2 * np.pi * 2500 * t) + 4500 * np.sin(2 * np.pi * 75 * t)
+        ).astype("int16")
+        lead = (1650 * np.sin(2 * np.pi * 2650 * t)).astype("int16")
+        lead[:24000] = 0
+        wavfile.write(root / "Bed.wav", 24000, bed)
+        wavfile.write(root / "Lead.wav", 24000, lead)
+        server = StdioServerParameters(
+            command=sys.executable, args=[str(ROOT / "studio.py")], env=env
+        )
+        async with stdio_client(server) as streams, ClientSession(*streams) as client:
+            await client.initialize()
+            result = await client.call_tool(
+                "production_pass", {"source": "Bed.wav", "vocal": "Lead.wav"}
+            )
+            self.assertFalse(result.isError, result.content)
+            report = result.structuredContent or json.loads(result.content[0].text)
+            self.assertEqual(report["vocal"]["processor"], "selective")
+            self.assertEqual(report["vocal"]["bands"][2]["event_count"], 1)
+            self.assertFalse(report["release_approved"])
+            self.assertEqual(report["outcomes"]["alert_count"], 0)
+            sr, out = wavfile.read(Path(report["folder"]) / "Backing.wav")
+            self.assertEqual(sr, 24000)
+            self.assertEqual(out.shape, bed.shape)
+            _, original = wavfile.read(root / "Bed.wav")
+            np.testing.assert_array_equal(original, bed)
+            span = slice(sr * 2, sr * 3)
+            before = np.abs(np.fft.rfft(bed[span] / 2**15))
+            after = np.abs(np.fft.rfft(out[span] / 2**31))
+            for hz, expected in ((75, 0), (2500, -2.5)):
+                self.assertAlmostEqual(
+                    20 * np.log10(after[hz] / before[hz]), expected, delta=0.01
+                )

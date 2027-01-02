@@ -72,7 +72,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 66 | Mix | Reverb | partial | render_audio short echo network |
 | 67 | Mix | Delay | tested | render_audio  |
 | 68 | Mix | Saturation | tested | render_audio  |
-| 69 | Mix | Sidechain | tested | duck_track  |
+| 69 | Mix | Sidechain | tested | duck_track / production_pass full-band ducking and vocal-controlled four-band attenuation on synthetic stems |
 | 70 | Mix | Automation | partial | render_audio / production_pass fade-in, vocal ducking and de-essing envelopes, no live DAW lanes |
 | 71 | Analysis | Peak | tested | analyze_wav  |
 | 72 | Analysis | RMS | tested | analyze_wav  |

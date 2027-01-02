@@ -29,6 +29,7 @@ from reference_pair import render_reference
 from release import release_check
 from review import _audition, matched_previews
 from vendor.svedki.analysis.gbanalyze import rhythm, tonality
+from vocal_space import make_space
 
 
 def _geometry(path):
@@ -101,7 +102,7 @@ def _presence(x, rate):
     )
 
 
-def _vocal_mix(backing, voice, rate, stems=None, *, adaptive=True):
+def _broadband_mix(backing, voice, rate, adaptive):
     v, b = _presence(voice, rate), _presence(backing, rate)
     active = (v > max(-60, float(np.percentile(v, 95)) - 24)) & (b > -60)
     if adaptive and not active.any():
@@ -122,6 +123,26 @@ def _vocal_mix(backing, voice, rate, stems=None, *, adaptive=True):
         out[start:stop] = (
             backing[start:stop] * 10 ** (-control[:, None] / 20) + voice[start:stop]
         )
+    return out, {
+        "active_seconds": float(active.sum()) * (rate // 4) / rate,
+        "median_backing_minus_vocal_db": float(np.median(gap)) if gap.size else None,
+        "maximum_backing_reduction_db": float(smoothed.max()),
+        "processor": "broadband" if adaptive else "dry",
+        "measure": "1–4.5 kHz energy, intelligibility requires listening",
+    }
+
+
+def _vocal_mix(
+    backing, voice, rate, stems=None, *, adaptive=True, processor="selective"
+):
+    if processor not in ("selective", "broadband"):
+        raise ValueError("Unknown vocal processor")
+    if adaptive and processor == "selective":
+        treated, evidence = make_space(backing, voice, rate)
+        out = (treated + voice).astype(np.float32, copy=False)
+        del treated
+    else:
+        out, evidence = _broadband_mix(backing, voice, rate, adaptive)
     peak = float(np.max(np.abs(out)))
     if peak < 1e-6:
         raise ValueError("Stem cancellation")
@@ -133,13 +154,7 @@ def _vocal_mix(backing, voice, rate, stems=None, *, adaptive=True):
     if stems is not None:
         stems.update(Lead=lead * gain, Backing=bed * gain)
     out *= gain
-    return out, {
-        "active_seconds": float(active.sum()) * (rate // 4) / rate,
-        "median_backing_minus_vocal_db": float(np.median(gap)) if gap.size else None,
-        "maximum_backing_reduction_db": float(smoothed.max()),
-        "bus_gain_db": db(gain),
-        "measure": "1–4.5 kHz energy, intelligibility requires listening",
-    }
+    return out, {**evidence, "bus_gain_db": db(gain)}
 
 
 def _write(path, rate, x):
@@ -348,7 +363,11 @@ def _produce(
                 "Review sustained upper-band energy. Automatic de-essing bypassed"
             )
         stems = {}
-        mix, report["vocal"] = _vocal_mix(mix, voice, rate, stems, adaptive=adaptive)
+        processor = prefs.get("vocal_policy", {}).get("processor", "broadband")
+        checkpoint("backing_" + processor if adaptive else "backing_dry")
+        mix, report["vocal"] = _vocal_mix(
+            mix, voice, rate, stems, adaptive=adaptive, processor=processor
+        )
         del voice
         report["priorities"].append(
             "Audition lead definition against the backing during overlapping phrases"
@@ -529,6 +548,7 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
         "technical_status": status,
         "retained": str(retained),
         "vocal_policy": prefs.get("vocal_policy"),
+        "vocal": report.get("vocal"),
         "diagnosis": report["diagnosis"],
         "outcomes": report.get("outcomes"),
         "playback": report["playback"],
