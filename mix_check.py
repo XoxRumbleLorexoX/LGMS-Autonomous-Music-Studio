@@ -17,13 +17,15 @@ def parse_rows(reply):
     return rows
 
 
-async def checked_mix(arguments, send, check_document):
+async def checked_mix(arguments, send, check_document, expected_rows=None):
     changes = arguments.get("tracks")
     if set(arguments) != {"tracks"} or not isinstance(changes, list):
         raise ValueError("Provide a tracks array")
     query = {"tracks": []}
     before_reply = await send("yuta", "set_mix", query)
     before = parse_rows(before_reply)
+    if expected_rows is not None and before != expected_rows:
+        raise RuntimeError("Mixer changed since baseline. No edit sent")
     if not changes:
         return before_reply
     expected = [dict(row) for row in before]

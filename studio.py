@@ -22,6 +22,7 @@ from listening import blind_compare, blind_choice, listening_history, vocal_comp
 from jobs import (queue_health, enqueue_review, enqueue_production, review_status, control_review, stop_reviews,
                   studio_preferences, save_preference, review_decision, review_result)
 from mix_check import checked_mix, checked_track
+from roundtrip import exclusive_session, mix_pass
 from connectivity import permission_status, window_probe
 from inspection import inspect_project, sound_inventory
 from session_music import region_harmony, compare_session, new_from_template
@@ -124,11 +125,11 @@ READ = {"visualfart": {"gb_check_permissions", "gb_list_tracks", "gb_get_tempo",
 @mcp.tool()
 async def invoke_tool(provider: str, tool: str, arguments: dict, working: str = "") -> dict:
     """Invoke a local allowlisted operation. For edits supply the snapshot working path."""
-    async with gate:
+    async with exclusive_session(gate):
         return await _dispatch(provider, tool, arguments, working)
 
 
-async def _dispatch(provider, tool, arguments, working):
+async def _dispatch(provider, tool, arguments, working, *, expected_rows=None):
     """Caller holds gate for the entire interaction with GarageBand."""
     provider = ALIAS.get(provider, provider)
     if tool not in providers().get(provider, {}).get("allowed_tools", []):
@@ -197,7 +198,7 @@ async def _dispatch(provider, tool, arguments, working):
                 return await asyncio.to_thread(save_version, str(work), "BeforeTrack-" + uuid.uuid4().hex)
             try:
                 if tool == "set_mix":
-                    result = await checked_mix(arguments, request, check_document)
+                    result = await checked_mix(arguments, request, check_document, expected_rows)
                 else:
                     result = await checked_track(tool, arguments, request, check_document, checkpoint)
             except Exception:
@@ -222,6 +223,17 @@ async def _dispatch(provider, tool, arguments, working):
 
 
 @mcp.tool()
+async def project_mix_pass(project: str, tracks: list[dict], target_lufs: float | None = None) -> dict:
+    """On a closed saved project, create verified copies, bounce baseline, apply explicit mixer settings,
+    save, close, reopen, check and export, then queue WAV production. Leaves Edit.band open.
+    Use one-based track numbers with volume 0–233 or pan 0–127. Test on disposable projects first.
+    """
+    target = target_lufs if target_lufs is not None else studio_preferences().get("target_lufs", -16)
+    async with exclusive_session(gate):
+        return await mix_pass(project, tracks, target, providers(), front, _dispatch)
+
+
+@mcp.tool()
 async def project_audition(project: str, target_lufs: float = -16) -> dict:
     """With projects closed, back up, open only the duplicate and export its AIFF for local A/B.
     Leaves the editing copy open. No edits, publication, recording or automatic retries.
@@ -231,7 +243,7 @@ async def project_audition(project: str, target_lufs: float = -16) -> dict:
         raise ValueError("Choose -30 to -10 LUFS")
     if not all(shutil.which(t) for t in ("ffmpeg","ffprobe","node")):
         raise RuntimeError("Install FFmpeg, FFprobe and Node before starting")
-    async with gate:
+    async with exclusive_session(gate):
         allowed = providers().get("visualfart", {}).get("allowed_tools", [])
         if not {"gb_open_project","gb_export_song"}.issubset(allowed):
             raise ValueError("Open and export must already be enabled")
