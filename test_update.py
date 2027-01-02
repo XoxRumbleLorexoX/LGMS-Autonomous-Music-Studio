@@ -27,6 +27,7 @@ class Updater(unittest.TestCase):
             )
         )
         src = root / "origin"
+        self.src = src
         self.repo = root / "studio"
 
         def run(*args, cwd=root):
@@ -75,6 +76,39 @@ class Updater(unittest.TestCase):
             self.assertEqual(Path(name).read_bytes(), b"preserved")
         self.assertEqual(commands[-1], ["desktop.py", "--diagnose"])
         self.assertIn(["-m", "unittest", "discover"], commands)
+
+    def test_check_only(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        before = updater.git("rev-parse", "HEAD")
+        Path("studio.py").write_text("my edits")
+        with (
+            redirect_stdout(StringIO()) as out,
+            patch.object(updater, "idle_studio", side_effect=AssertionError),
+        ):
+            updater.check_update()
+        self.assertIn("Different commits", out.getvalue())
+        self.assertIn("Local changes", out.getvalue())
+        self.assertEqual(updater.git("rev-parse", "HEAD"), before)
+        self.assertEqual(Path("studio.py").read_text(), "my edits")
+        self.assertFalse(Path(".git/FETCH_HEAD").exists())
+        Path("studio.py").write_text("original")
+        self.run_git("pull", "--ff-only", cwd=self.repo)
+        with redirect_stdout(StringIO()) as out:
+            updater.check_update()
+        self.assertIn("Same commit", out.getvalue())
+
+    def test_protect_ignored_config(self):
+        name = "providers.local.json"
+        (self.src / name).write_text("upstream fixture")
+        self.run_git("add", "-f", name, cwd=self.src)
+        self.run_git("commit", "-m", "collision", cwd=self.src)
+        Path(name).write_text("local fixture")
+        with self.assertRaises(subprocess.CalledProcessError):
+            updater.update()
+        self.assertEqual(Path(name).read_text(), "local fixture")
+        self.assertEqual(Path("studio.py").read_text(), "original")
 
     def test_guards(self):
         with (jobs.state_dir() / "worker.lock").open("a") as stream:

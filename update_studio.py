@@ -1,5 +1,6 @@
 """Fast-forward the local studio in place. Keep Desktop configuration unchanged."""
 
+import argparse
 import fcntl
 import os
 import subprocess
@@ -30,6 +31,27 @@ def idle_studio():
         yield
 
 
+def check_update():
+    """Compare Git revisions without fetching, taking worker locks or running installation."""
+    if git("branch", "--show-current") != BRANCH:
+        raise SystemExit("Expected branch " + BRANCH)
+    ref = "refs/heads/" + BRANCH
+    local = git("rev-parse", "HEAD")
+    remote, name = git("ls-remote", "--exit-code", "origin", ref).split()
+    if name != ref:
+        raise SystemExit("Unexpected branch response")
+    print("Local revision", local)
+    print("Origin revision", remote)
+    if local == remote:
+        print("Same commit. No source update needed.")
+    else:
+        print(
+            "Different commits. The updater checks fast-forward eligibility before installing."
+        )
+    if git("status", "--porcelain"):
+        print("Local changes present. Preserve them before updating.")
+
+
 def update():
     if git("branch", "--show-current") != BRANCH:
         raise SystemExit("Expected branch " + BRANCH)
@@ -52,7 +74,10 @@ def update():
             raise SystemExit("Local history diverges. No reset or merge attempted.")
         changes = git("diff", "--name-only", before, latest).splitlines()
         if before != latest:
-            subprocess.run(["git", "merge", "--ff-only", latest], check=True)
+            subprocess.run(
+                ["git", "merge", "--ff-only", "--no-overwrite-ignore", latest],
+                check=True,
+            )
         print("Installed source revision", latest, flush=True)
         if any(p.startswith("vendor/") for p in changes):
             print(
@@ -79,4 +104,11 @@ def update():
 
 if __name__ == "__main__":
     os.chdir(Path(__file__).resolve().parent)
-    update()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--check", action="store_true", help="Compare with origin without installing"
+    )
+    if parser.parse_args().check:
+        check_update()
+    else:
+        update()
