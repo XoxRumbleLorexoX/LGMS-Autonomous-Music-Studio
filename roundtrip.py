@@ -180,6 +180,7 @@ async def mix_pass(project, tracks, target, config, front, dispatch):
             previous,
             response["controls"],
             project_hash,
+            session["sha256"],
         )
         mark("queued", job=queued["job"])
         return {
@@ -199,3 +200,168 @@ async def mix_pass(project, tracks, target, config, front, dispatch):
         raise RuntimeError(
             f"{exc}. Inspect {root} before retrying. No automatic replay."
         ) from exc
+
+
+def _pass_journal(root):
+    journals = [
+        (name, root / filename)
+        for name, filename in (
+            ("mixer", "Mixer.jsonl"),
+            ("arrangement", "ArrangementPass.jsonl"),
+        )
+        if (root / filename).exists() or (root / filename).is_symlink()
+    ]
+    if len(journals) != 1:
+        raise ValueError("Expected exactly one mixer or arrangement journal")
+    kind, path = journals[0]
+    if (
+        path.is_symlink()
+        or not path.is_file()
+        or path.stat().st_nlink != 1
+        or path.stat().st_size > 2_000_000
+    ):
+        raise ValueError("Unsafe project journal")
+    raw = path.read_bytes()
+    last = None
+    job = None
+    for line in raw.splitlines(keepends=True):
+        if not line.endswith(b"\n"):
+            return kind, last, job, True
+        item = json.loads(line)
+        stage = item["stage"]
+        if not isinstance(stage, str) or not stage.isidentifier() or len(stage) > 64:
+            raise ValueError("Invalid project stage")
+        last = stage
+        if stage == "queued":
+            job = item["job"]
+            if not isinstance(job, str) or not job:
+                raise ValueError("Missing journal job ID")
+    return kind, last, job, False
+
+
+def _action_state(root):
+    """Never infer an action's outcome just because a later entry is present."""
+    log = root / "actions.jsonl"
+    if (
+        log.is_symlink()
+        or not log.is_file()
+        or log.stat().st_nlink != 1
+        or log.stat().st_size > 2_000_000
+    ):
+        return {"state": "unavailable"}
+    pending = None
+    last = None
+    for line in log.read_bytes().splitlines(keepends=True):
+        if not line.endswith(b"\n"):
+            return {"state": "uncertain", "tool": pending[1] if pending else None}
+        try:
+            _, provider, tool, state = json.loads(line)
+        except (ValueError, TypeError):
+            return {"state": "uncertain"}
+        if not isinstance(tool, str) or not tool.isidentifier() or len(tool) > 100:
+            return {"state": "uncertain"}
+        if pending is None and state == "started":
+            pending = (provider, tool)
+        elif pending == (provider, tool) and state == "returned":
+            last = tool
+            pending = None
+        else:
+            return {"state": "uncertain", "tool": pending[1] if pending else tool}
+    if pending:
+        return {"state": "uncertain", "tool": pending[1]}
+    return {"state": "returned", "tool": last} if last else {"state": "unavailable"}
+
+
+def project_pass_status(working: str = "") -> dict:
+    """Find the last ten mixer or arrangement sessions, or check one saved Edit.band after disconnection. Never opens GarageBand, edits files, submits a job or resumes transport."""
+    from jobs import check_source, database, production_spec, review_status
+    from projects import local
+
+    sessions = local() / "LGMS-Sessions"
+    if sessions.is_symlink():
+        raise ValueError("Unexpected session location")
+    if not working:
+        recent = []
+        if sessions.is_dir():
+            for root in sessions.iterdir():
+                if root.is_symlink() or not root.is_dir():
+                    continue
+                for name in ("Mixer.jsonl", "ArrangementPass.jsonl"):
+                    path = root / name
+                    if path.is_file() and not path.is_symlink():
+                        recent.append(
+                            (path.stat().st_mtime_ns, str(root / "Edit.band"))
+                        )
+                        break
+        return {
+            "working_copies": [p for _, p in sorted(recent, reverse=True)[:10]],
+            "automatic_replay": False,
+        }
+    work = local(working)
+    if work.parent.parent != sessions or work.name != "Edit.band":
+        raise ValueError("Select the session Edit.band")
+    root = work.parent
+    with writer_lock():
+        kind, last, logged, torn = _pass_journal(root)
+        with database() as db:
+            rows = db.execute(
+                "SELECT * FROM jobs WHERE source=? AND sha LIKE 'pass:%'",
+                (str(root / "Edited.wav"),),
+            ).fetchall()
+        matches = []
+        for row in rows:
+            spec = production_spec(row)
+            if kind in spec:
+                matches.append((row, spec))
+        if len(matches) > 1 or (
+            logged and (not matches or matches[0][0]["id"] != logged)
+        ):
+            raise ValueError(
+                "Conflicting queue and journal records. Inspect locally before retrying"
+            )
+        result = {
+            "kind": kind,
+            "last_stage": last,
+            "provider_log": _action_state(root),
+            "partial_journal_line": torn,
+            "automatic_replay": False,
+            "job": None,
+            "release_approved": False,
+        }
+        if not matches:
+            snapshot_state = verify_session(str(work))
+            return {
+                **result,
+                "saved_change": snapshot_state["changed"],
+                "next": "inspect_project_and_exports",
+                "handoff": "unconfirmed",
+            }
+        row, spec = matches[0]
+        status = review_status(row["id"])
+        result.update(
+            job=row["id"],
+            state=status["state"],
+            worker_stage=status["stage"],
+            handoff="confirmed" if logged else "recovered_from_queue",
+            project_pinned="project_identity" in spec,
+        )
+        try:
+            check_source(row)
+            if "project_identity" not in spec and (
+                not verify_session(str(work))["changed"]
+                or fingerprint(work) != spec[kind]["working_sha256"]
+            ):
+                raise ValueError("Saved copy changed")
+        except (ValueError, OSError, KeyError, TypeError):
+            return {
+                **result,
+                "inputs_verified": False,
+                "next": "inspect_project_and_exports",
+            }
+        return {
+            **result,
+            "inputs_verified": True,
+            "next": "review_result"
+            if status["state"] == "complete"
+            else "review_status",
+        }

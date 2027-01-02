@@ -36,6 +36,7 @@ class InputTransport(unittest.IsolatedAsyncioTestCase):
             await client.initialize()
             actions = {item.name: item for item in (await client.list_tools()).tools}
             self.assertIn("acceptance_preflight", actions)
+            self.assertIn("project_pass_status", actions)
             self.assertNotIn("record", actions)
             rejected = await client.call_tool(
                 "acceptance_preflight", {"working": "First.wav", "job": "unknown"}
@@ -47,6 +48,9 @@ class InputTransport(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(result.isError, result.content)
                 return result.structuredContent or json.loads(result.content[0].text)
 
+            self.assertEqual(
+                (await invoke("project_pass_status"))["working_copies"], []
+            )
             aligned = await invoke(
                 "align_captures", first="First.wav", second="Second.wav"
             )

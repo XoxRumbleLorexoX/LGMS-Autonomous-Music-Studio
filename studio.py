@@ -41,7 +41,7 @@ from change_history import production_history
 from jobs import (stem_balance_review, enqueue_stem_revision, queue_health, enqueue_review, enqueue_production, review_status, control_review, stop_reviews,
                   studio_preferences, save_preference, review_decision, review_result)
 from mix_check import checked_mix, checked_track
-from roundtrip import exclusive_session, mix_pass
+from roundtrip import exclusive_session, mix_pass, project_pass_status
 from connectivity import permission_status, window_probe
 from inspection import inspect_project, sound_inventory
 from session_music import region_harmony, compare_session, new_from_template
@@ -86,6 +86,7 @@ mcp.tool()(export_loop)
 mcp.tool()(dynamic_eq)
 mcp.tool()(release_check)
 mcp.tool()(audition)
+mcp.tool()(project_pass_status)
 mcp.tool()(acceptance_status)
 mcp.tool()(acceptance_preflight)
 mcp.tool()(diagnose_audio)

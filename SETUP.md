@@ -966,6 +966,24 @@ For a completed production pass, open the local file returned as `report`. A que
 Keep all evidence files private. The HTML uses relative links and contains no scripts. Linked JSON files can include local paths and preferences. Do not share the folder as a public website.
 
 
+## Recover a disconnected GarageBand pass
+
+If Desktop disconnects during `project_mix_pass` or `project_arrangement_pass`, leave the saved files in place. Do not repeat the edit or export. Ask LGMS to locate the existing job.
+
+> Call project_pass_status with no arguments. Find the matching working copy among the ten most recent mixer and arrangement sessions. Call it again with that Edit.band path as working. Report the last recorded stage, any uncertain provider call, the job ID and queue state. Do not change the project.
+
+| Result | Next step |
+|---|---|
+| `confirmed` | The queue and journal agree. Continue with the existing job ID. |
+| `recovered_from_queue` | The queue committed before a complete job ID reached the journal. Use that same ID, including for paused or cancelled work. |
+| `unconfirmed` | No matching queued pass was found. Inspect the saved copy and exports locally before deciding what to do. |
+| `inputs_verified=false` or conflicting records | Check the original, backup, saved edit and both exports. Preserve every version. |
+| `provider_log.state=uncertain` | An action lacks a reliable completion record. Check GarageBand directly. A missing reply cannot establish whether the action happened. |
+
+The status check never controls GarageBand or submits another job. The session list uses journal modification times. An interrupted final journal line is flagged and ignored. If another LGMS process still holds the GarageBand lock, let its operation finish before checking the copy.
+
+New mixer and arrangement jobs pin the snapshot record, original and saved edit. The queue verifies the original and backup against the same fingerprint and rechecks the edit and both exports. Keep those files unchanged through review. Changing a project later can invalidate live queue verification. Keep the separate delivery receipt for `verify_delivery` on an archived audio folder. Jobs created before this update lack the snapshot pin.
+
 ## Verify a mixer change after reopening
 
 Use `project_mix_pass` only after enabling the required local routes and checking the server connection. Begin with a saved, closed disposable project under the private audio root. The workflow needs the visualfart open, save, close and export tools plus yuta set_mix. Start the local worker for automatic processing. A stopped queue prevents the run. An idle queue without a worker retains the submitted job until a worker starts.

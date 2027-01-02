@@ -70,14 +70,31 @@ def snapshot(project: str) -> dict:
 
 def verify_session(working: str) -> dict:
     """Verify source and backup, and report whether the working package changed."""
+    identity = session_identity(working)
+    return {"verified": True, "changed": identity["working_sha256"] != identity["source_sha256"]}
+
+
+def session_identity(working):
+    """Read a saved editing session and bind its verified packages to the snapshot."""
     work = local(working)
     if work.name != "Edit.band" or work.parent.parent != local("LGMS-Sessions"):
         raise ValueError("Expected a studio editing copy")
-    data = json.loads((work.parent / "snapshot.json").read_text())
-    for path in (local(data["source"]), work.parent / "Backup.band"):
-        if path.is_symlink() or fingerprint(path) != data["sha256"]:
+    path = work.parent / "snapshot.json"
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
+        raise ValueError("Invalid project snapshot")
+    raw = path.read_bytes()
+    data = json.loads(raw)
+    source = local(data["source"])
+    if str(source) != data["source"]:
+        raise ValueError("Original location changed")
+    for package in (source, work.parent / "Backup.band"):
+        if package.is_symlink() or fingerprint(package) != data["sha256"]:
             raise ValueError("Original or backup changed")
-    return {"verified": True, "changed": fingerprint(work) != data["sha256"]}
+    current = fingerprint(work)
+    if path.read_bytes() != raw:
+        raise ValueError("Snapshot changed during verification")
+    return {"snapshot_sha256": hashlib.sha256(raw).hexdigest(),
+            "source_sha256": data["sha256"], "working_sha256": current}
 
 
 def front():

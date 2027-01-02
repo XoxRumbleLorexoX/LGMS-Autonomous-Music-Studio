@@ -89,6 +89,8 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 | A saved MIDI region | [`region_harmony`](SETUP.md#saved-projects-and-local-harmony-layers) | Explore complementary parts as separate MIDI files. Audition them before arranging. |
 | Several local exports | [`enqueue_production`](SETUP.md#queue-a-full-audio-production-pass) | Queue WAV jobs, pause or cancel them and [recover interrupted delivery](SETUP.md#resume-delivery-after-mastering) from a verified master. |
 
+**Desktop disconnected during a mixer or arrangement pass?** [Find the existing job](SETUP.md#recover-a-disconnected-garageband-pass) with `project_pass_status` before attempting another edit.
+
 **Testing editable projects?** Run `.venv/bin/python make_trial.py` from an installed checkout to create a disposable four-bar MIDI starter. [Prepare it in GarageBand and check the copy](SETUP.md#test-an-editable-arrangement-copy) before using personal material.
 
 ## Get running on macOS

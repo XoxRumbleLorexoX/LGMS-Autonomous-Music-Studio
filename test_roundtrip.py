@@ -171,6 +171,68 @@ class RoundTrip(unittest.IsolatedAsyncioTestCase):
         )
         self.assertFalse(review["release_approved"])
 
+    async def test_disconnected_after_commit(self):
+        def interrupted(*args):
+            jobs.enqueue_mixer_revision(*args)
+            raise asyncio.CancelledError()
+
+        with (
+            patch.object(roundtrip, "enqueue_mixer_revision", side_effect=interrupted),
+            self.assertRaises(asyncio.CancelledError),
+        ):
+            await studio.project_mix_pass("test.band", self.tracks)
+        recent = studio.project_pass_status()
+        self.assertEqual(recent["working_copies"], [str(self.active)])
+        journal = self.active.parent / "Mixer.jsonl"
+        with journal.open("ab") as stream:
+            stream.write(b'{"stage":"que')
+        with patch.object(
+            studio, "request", side_effect=AssertionError("unexpected replay")
+        ):
+            result = studio.project_pass_status(str(self.active))
+            self.assertEqual(result["handoff"], "recovered_from_queue")
+            self.assertTrue(result["partial_journal_line"])
+            self.assertTrue(result["project_pinned"])
+            self.assertTrue(result["inputs_verified"])
+            self.assertFalse(result["automatic_replay"])
+            self.assertEqual(result["last_stage"], "queue_requested")
+            self.assertEqual(result["provider_log"]["state"], "returned")
+            self.assertEqual(
+                [r["id"] for r in jobs.review_status()["jobs"]], [result["job"]]
+            )
+            jobs.control_review(result["job"], "cancel")
+            self.assertEqual(
+                studio.project_pass_status(str(self.active))["state"], "cancelled"
+            )
+            self.assertEqual((self.opens, self.edits), (2, 1))
+
+    async def test_changed_working_copy_blocks_worker(self):
+        result = await studio.project_mix_pass("test.band", self.tracks)
+        self.assertEqual(
+            studio.project_pass_status(result["working"])["handoff"], "confirmed"
+        )
+        (self.active / "Data").write_text("changed after export")
+        self.assertFalse(
+            studio.project_pass_status(result["working"])["inputs_verified"]
+        )
+        self.assertTrue(await asyncio.to_thread(jobs.worker))
+        self.assertEqual(jobs.review_status(result["job"])["state"], "failed")
+        self.assertFalse(list(self.active.parent.glob("LGMS-Pass-*")))
+
+    async def test_changed_snapshot_blocks_worker(self):
+        result = await studio.project_mix_pass("test.band", self.tracks)
+        path = self.active.parent / "snapshot.json"
+        replacement = self.root / "replacement.band"
+        shutil.copytree(self.src, replacement)
+        record = json.loads(path.read_text())
+        record["source"] = str(replacement)
+        path.write_text(json.dumps(record))
+        self.assertFalse(
+            studio.project_pass_status(result["working"])["inputs_verified"]
+        )
+        self.assertTrue(await asyncio.to_thread(jobs.worker))
+        self.assertEqual(jobs.review_status(result["job"])["state"], "failed")
+
     async def test_changed_baseline_before_worker(self):
         result = await studio.project_mix_pass("test.band", self.tracks)
         Path(result["baseline"]).write_bytes(b"changed")
@@ -183,7 +245,29 @@ class RoundTrip(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeError, "differs after reopen"):
             await studio.project_mix_pass("test.band", self.tracks)
         self.assertEqual(self.edits, 1)
+        status = studio.project_pass_status(str(self.active))
+        self.assertEqual(status["handoff"], "unconfirmed")
+        self.assertIsNone(status["job"])
         self.assertFalse(jobs.review_status()["jobs"])
+
+    async def test_unconfirmed_save(self):
+        from projects import snapshot
+
+        work = Path(snapshot(str(self.src))["working"])
+        (work.parent / "Mixer.jsonl").write_text(
+            json.dumps({"stage": "readback"}) + "\n"
+        )
+        log = work.parent / "actions.jsonl"
+        log.write_text(
+            json.dumps([0, "visualfart", "gb_save_project", "started"]) + "\n"
+        )
+        status = studio.project_pass_status(str(work))
+        self.assertEqual(
+            status["provider_log"], {"state": "uncertain", "tool": "gb_save_project"}
+        )
+        self.assertEqual(status["next"], "inspect_project_and_exports")
+        self.assertFalse(jobs.review_status()["jobs"])
+        self.assertEqual(self.opens, 0)
 
     async def test_export_drift(self):
         self.failure = "drift"

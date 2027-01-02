@@ -20,7 +20,7 @@ from pathlib import Path
 import balance_queue
 from bounce import digest, inspect_audio
 from input_copies import ROLES, verify_inputs
-from projects import media
+from projects import media, session_identity
 from revision_guard import checkpoint_origin, parent_files
 
 # Damaged media and unavailable decoders must not stop unrelated queue entries.
@@ -650,7 +650,7 @@ def _enqueue_vocal_revision(row, alternative, origin, ballot):
 
 
 def enqueue_mixer_revision(
-    edited, baseline, final, initial, target, before, after, project_hash
+    edited, baseline, final, initial, target, before, after, project_hash, source_hash
 ):
     return enqueue_revision(
         edited,
@@ -659,7 +659,12 @@ def enqueue_mixer_revision(
         initial,
         target,
         "mixer",
-        {"before": before, "after": after, "working_sha256": project_hash},
+        {
+            "before": before,
+            "after": after,
+            "working_sha256": project_hash,
+            "source_sha256": source_hash,
+        },
     )
 
 
@@ -673,6 +678,11 @@ def enqueue_revision(edited, baseline, final, initial, target, kind, evidence):
         or initial == final
     ):
         raise ValueError("Expected distinct session exports")
+    identity = session_identity(edited.parent / "Edit.band")
+    if identity["source_sha256"] == identity["working_sha256"] or any(
+        identity[key] != evidence[key] for key in ("source_sha256", "working_sha256")
+    ):
+        raise ValueError("Project changed before queue handoff")
     paths = {"source": str(edited), "baseline": str(baseline)}
     hashes = {"source": final, "baseline": initial}
     for key, path in paths.items():
@@ -688,6 +698,7 @@ def enqueue_revision(edited, baseline, final, initial, target, kind, evidence):
             "target": float(target),
             "preferences": studio_preferences(),
             kind: evidence,
+            "project_identity": identity,
         },
         sort_keys=True,
     )
@@ -897,6 +908,13 @@ def stop_reviews() -> dict:
 def check_source(row):
     spec = production_spec(row)
     if spec:
+        if "project_identity" in spec:
+            work = Path(row["source"]).parent / "Edit.band"
+            if (
+                work.resolve() != work
+                or session_identity(work) != spec["project_identity"]
+            ):
+                raise ValueError("Saved project changed since export")
         if bundle := spec.get("stem_bundle"):
             path = media(Path(row["source"]).parent / "MixSession.json")
             if digest(path) != bundle["session_sha256"]:
