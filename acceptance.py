@@ -3,12 +3,13 @@
 import argparse
 import json
 import platform
+import subprocess
 import time
-from pathlib import Path
+import wave
 
 from bounce import digest
 from jobs import database, folder, get, review_dir, verify_output
-from listening import _summary
+from listening import _summary, replay_pair
 from projects import fingerprint, local, media, verify_session
 
 
@@ -83,11 +84,21 @@ def proof(working, job, trial):
         or verify_output(row) != "pass"
     ):
         raise ValueError("A verified passing production job is required")
-    if not vote or vote["choice"] is None:
+    if (
+        not vote
+        or vote["choice"] not in ("A", "B", "tie", "neither")
+        or not (0 < vote["created"] <= vote["decided"])
+    ):
         raise ValueError("No listening decision")
     report = json.loads((folder(row) / "Production.json").read_text())
     selected = media(report["selected"])
-    if selected.parent != review_dir(row) or not selected.is_relative_to(work.parent):
+    if (
+        selected.parent != review_dir(row)
+        or not selected.is_relative_to(work.parent)
+        or media(report["retained"]) != selected
+        or selected.name != "Candidate.wav"
+        or digest(selected) != report["selected_sha256"]
+    ):
         raise ValueError("Expected production files in this session")
     evidence = json.loads(vote["evidence"])
     first, second = map(media, evidence["sources"])
@@ -101,12 +112,7 @@ def proof(working, job, trial):
         raise ValueError(
             "Use the session baseline first and the verified output second"
         )
-    for label in ("A", "B"):
-        if (
-            digest(media(Path(evidence["folder"]) / (label + ".wav")))
-            != evidence["levels"][label]["sha256"]
-        ):
-            raise ValueError("Preview changed")
+    replay_pair(evidence)
     return (
         record["source"],
         str(work),
@@ -121,7 +127,12 @@ def proof(working, job, trial):
 def record(working, job, trial, listener, prompts, device):
     if platform.system() != "Darwin":
         raise ValueError("Live registration is limited to the local Mac")
-    if not listener.strip() or prompts < 0 or not device.strip():
+    if (
+        not listener.strip()
+        or type(prompts) is not int
+        or prompts < 0
+        or not device.strip()
+    ):
         raise ValueError(
             "Provide an anonymous listener code, prompt count and real playback device"
         )
@@ -158,6 +169,13 @@ def acceptance_status() -> dict:
     for row in rows:
         try:
             notes = json.loads(row["notes"])
+            if (
+                not notes["device"].strip()
+                or not row["listener"].strip()
+                or type(row["prompts"]) is not int
+                or row["prompts"] < 0
+            ):
+                raise ValueError("Missing owner attestation")
             expected = (
                 row["original"],
                 row["session"],
@@ -171,7 +189,18 @@ def acceptance_status() -> dict:
                 raise ValueError("Changed session")
             counts[row["status"]] += 1
             unattended += int(row["prompts"] == 0)
-        except (ValueError, KeyError, IndexError, TypeError, OSError):
+        except (
+            ValueError,
+            KeyError,
+            IndexError,
+            TypeError,
+            OSError,
+            AttributeError,
+            RuntimeError,
+            subprocess.SubprocessError,
+            wave.Error,
+            EOFError,
+        ):
             invalid += 1
     return {
         "registered": len(rows),
@@ -181,9 +210,13 @@ def acceptance_status() -> dict:
         "baseline_preferences": counts["first"],
         "ties": counts["tie"],
         "neither": counts["neither"],
-        "missing": 100 - len(rows),
+        "missing": max(0, 100 - len(rows)),
+        "valid_sessions_needed": max(0, 100 - sum(counts.values())),
+        "candidate_preferences_needed": max(0, 90 - counts["second"]),
+        "prompted_sessions": sum(counts.values()) - unattended,
         "zero_prompt_sessions": unattended,
-        "numeric_targets_met": unattended == 100 and counts["second"] >= 90,
+        "numeric_targets_met": len(rows) == unattended == 100
+        and counts["second"] >= 90,
         "independence": "owner attestation only",
         "release_approved": False,
     }

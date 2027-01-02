@@ -55,6 +55,53 @@ class Ledger(unittest.TestCase):
             self.assertEqual(status["unverified"], 1)
             self.assertEqual(status["candidate_preferences"], 0)
 
+    def test_synthetic_threshold_and_revalidation(self):
+        # Temporary database with dummy identifiers only. No audio or listener claims.
+        def simulated(working, job, trial):
+            index = int(job)
+            return (
+                f"source-{job}",
+                working,
+                f"output-{job}",
+                trial,
+                f"hash-{job}",
+                "second" if index < 90 else "tie",
+                "edit",
+            )
+
+        with (
+            patch("acceptance.platform.system", return_value="Darwin"),
+            patch("acceptance.proof", side_effect=simulated) as proof,
+        ):
+            for i in range(100):
+                acceptance.record(
+                    f"work-{i}", str(i), f"trial-{i}", f"listener-{i}", 0, "fixture"
+                )
+            status = acceptance.acceptance_status()
+            self.assertTrue(status["numeric_targets_met"])
+            self.assertEqual(status["ties"], 10)
+            self.assertFalse(status["release_approved"])
+            with self.assertRaisesRegex(ValueError, "full"):
+                acceptance.record("extra", "100", "extra", "extra", 0, "fixture")
+            with acceptance.database() as db:
+                db.execute("UPDATE acceptance SET prompts=1 WHERE trial='trial-94'")
+            status = acceptance.acceptance_status()
+            self.assertFalse(status["numeric_targets_met"])
+            self.assertEqual(status["prompted_sessions"], 1)
+
+            def broken(work, job, trial):
+                if job == "0":
+                    raise RuntimeError("Unavailable audio decoder")
+                return simulated(work, job, trial)
+
+            proof.side_effect = broken
+            status = acceptance.acceptance_status()
+            self.assertEqual(status["valid_sessions_needed"], 1)
+            self.assertEqual(status["candidate_preferences_needed"], 1)
+            self.assertEqual(status["missing"], 0)
+            self.assertEqual(status["unverified"], 1)
+            self.assertFalse(status["numeric_targets_met"])
+
     def test_order(self):
         work = self.root / "Edit.band"
         log = work.parent / "actions.jsonl"

@@ -50,6 +50,113 @@ class Listening(unittest.TestCase):
         with self.assertRaises(ValueError):
             listening.blind_choice(pair["trial"], "B")
 
+    def test_replay_rejects_swapped_order_and_altered_player(self):
+        pair = self.pair()
+        trial = pair["trial"]
+        with listening.database() as db:
+            raw = db.execute(
+                "SELECT evidence FROM listening WHERE id=?", (trial,)
+            ).fetchone()[0]
+            altered = json.loads(raw)
+            altered["order"].reverse()
+            db.execute(
+                "UPDATE listening SET evidence=? WHERE id=?",
+                (json.dumps(altered), trial),
+            )
+        with self.assertRaisesRegex(ValueError, "reproduced"):
+            listening.blind_choice(trial, "A")
+        self.assertFalse(list(self.root.glob("LGMS-Replay-*")))
+        with listening.database() as db:
+            db.execute("UPDATE listening SET evidence=? WHERE id=?", (raw, trial))
+        Path(pair["player"]).write_text("changed")
+        with self.assertRaisesRegex(ValueError, "player changed"):
+            listening.blind_choice(trial, "B")
+        self.assertIsNone(listening.listening_history()[0]["choice"])
+
+    def test_record_requires_unchanged_evidence(self):
+        pair = self.pair()
+        trial = pair["trial"]
+
+        def change(evidence):
+            with listening.database() as db:
+                db.execute(
+                    "UPDATE listening SET evidence=evidence || ' ' WHERE id=?", (trial,)
+                )
+
+        with (
+            patch("listening.replay_pair", side_effect=change),
+            self.assertRaisesRegex(ValueError, "trial changed"),
+        ):
+            listening.blind_choice(trial, "tie")
+        self.assertIsNone(listening.listening_history()[0]["choice"])
+
+    def test_acceptance_replays_completed_vote(self):
+        import acceptance
+        from projects import snapshot
+
+        project = self.root / "Fixture.band"
+        project.mkdir()
+        (project / "Data").write_text("initial")
+        work = Path(snapshot(str(project))["working"])
+        (work / "Data").write_text("test edit")
+        log = work.parent / "actions.jsonl"
+        log.write_text(
+            "".join(
+                json.dumps([0, "visualfart", "gb_" + tool, state]) + "\n"
+                for tool in (
+                    "open_project",
+                    "save_project",
+                    "close_project",
+                    "open_project",
+                    "export_song",
+                )
+                for state in ("started", "returned")
+            )
+        )
+        job = {
+            "id": "example",
+            "state": "complete",
+            "source": str(work.parent / "Edited.wav"),
+            "sha": "pass:fixture",
+            "attempts": 1,
+        }
+        folder = listening.folder(job)
+        (folder / "Review").mkdir(parents=True)
+        a = (self.root / "secret0.wav").rename(work.parent / "Baseline.wav")
+        b = (self.root / "secret1.wav").rename(folder / "Review/Candidate.wav")
+        report = {
+            "selected": str(b),
+            "retained": str(b),
+            "selected_sha256": listening.digest(b),
+        }
+        path = folder / "Production.json"
+        path.write_text(json.dumps(report))
+        with patch("listening.secrets.randbelow", return_value=0):
+            trial = listening.blind_compare(str(a), str(b))["trial"]
+        listening.blind_choice(trial, "B", "synthetic fixture")
+        with (
+            patch("acceptance.get", return_value=job),
+            patch("acceptance.verify_output", return_value="pass"),
+        ):
+            self.assertEqual(acceptance.proof(str(work), job["id"], trial)[5], "second")
+            path.write_text(json.dumps(dict(report, retained=str(a))))
+            with self.assertRaisesRegex(ValueError, "production files"):
+                acceptance.proof(str(work), job["id"], trial)
+            path.write_text(json.dumps(report))
+            with listening.database() as db:
+                raw = db.execute(
+                    "SELECT evidence FROM listening WHERE id=?", (trial,)
+                ).fetchone()[0]
+                altered = json.loads(raw)
+                altered["levels"]["A"]["gain_db"] += 1
+                db.execute(
+                    "UPDATE listening SET evidence=? WHERE id=?",
+                    (json.dumps(altered), trial),
+                )
+            with self.assertRaisesRegex(ValueError, "reproduced"):
+                acceptance.proof(str(work), job["id"], trial)
+        self.assertEqual(acceptance.acceptance_status()["registered"], 0)
+
     def test_changed(self):
         pair = self.pair()
         Path(pair["player"]).with_name("B.wav").write_bytes(b"changed")

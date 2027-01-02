@@ -98,7 +98,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 92 | Workflow | Export MP3 | tested | render_audio  |
 | 93 | Workflow | Export AIFF | tested | render_audio  |
 | 94 | Workflow | Export M4A | tested | render_audio  |
-| 95 | Workflow | Compare versions | tested | compare_versions / blind_compare / enqueue_vocal_choice / vocal_revision_comparison randomised matched PCM trials and vocal revision rollback tested on synthetic inputs, live listening unverified |
+| 95 | Workflow | Compare versions | tested | compare_versions / blind_compare / enqueue_vocal_choice / vocal_revision_comparison randomised PCM trials, local replay before voting and vocal revision rollback tested on synthetic inputs, live listening unverified |
 | 96 | Workflow | Audit log | partial | invoke_tool / review_status / acceptance_status / verify_delivery SQLite stage histories, portable audio checksums and opt-in evidence checks, live tests pending |
 | 97 | Workflow | Provider discovery | tested | studio_catalogue  |
 | 98 | Workflow | Namespaced tools | tested | run_route  |

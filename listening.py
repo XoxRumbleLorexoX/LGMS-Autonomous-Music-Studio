@@ -111,6 +111,44 @@ def vocal_edit_comparison(job: str, edit: str) -> dict:
     )
 
 
+def _pair_specs(sources):
+    specs = [inspect_audio(p) for p in sources]
+    if any(specs[0][k] != specs[1][k] for k in ("rate", "channels", "frames")):
+        raise ValueError(
+            "Match start, duration, rate and channel count before listening"
+        )
+    root = media(".")
+    if shutil.disk_usage(root).free < specs[0]["frames"] * specs[0]["channels"] * 3 * 7:
+        raise ValueError("Insufficient space for matched previews")
+    return root, specs
+
+
+def _render_pair(folder, sources, specs, order):
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        pcm = [Path(tmp) / f"{i}.wav" for i in order]
+        for i in range(2):
+            standard_pcm(sources[order[i]], pcm[i], specs[order[i]])
+        if digest(pcm[0]) == digest(pcm[1]):
+            raise ValueError("Decoded audio is identical")
+        meters = [loudness(str(p)) for p in pcm]
+        levels = matched_previews(folder, *pcm, meters, lambda stage: None)
+    if levels["A"]["sha256"] == levels["B"]["sha256"]:
+        raise ValueError("No difference remains after matching")
+    return meters, levels
+
+
+def replay_pair(evidence):
+    """Rebuild the exact anonymous previews locally before counting a real vote."""
+    _verify_listening_files(evidence)
+    sources = [media(s) for s in evidence["sources"]]
+    root, specs = _pair_specs(sources)
+    with tempfile.TemporaryDirectory(dir=root, prefix="LGMS-Replay-") as tmp:
+        meters, levels = _render_pair(Path(tmp), sources, specs, evidence["order"])
+    if meters != evidence["before"] or levels != evidence["levels"]:
+        raise ValueError("Blind comparison could not be reproduced")
+    _verify_listening_files(evidence)
+
+
 def _compare(
     first,
     second,
@@ -133,28 +171,12 @@ def _compare(
         raise ValueError("The verified vocal mixes changed")
     if hashes[0] == hashes[1]:
         raise ValueError("Files are identical")
-    specs = [inspect_audio(p) for p in sources]
-    if any(specs[0][k] != specs[1][k] for k in ("rate", "channels", "frames")):
-        raise ValueError(
-            "Match start, duration, rate and channel count before listening"
-        )
-    root = media(".")
-    if shutil.disk_usage(root).free < specs[0]["frames"] * specs[0]["channels"] * 3 * 7:
-        raise ValueError("Insufficient space for matched previews")
+    root, specs = _pair_specs(sources)
     folder = Path(tempfile.mkdtemp(prefix="LGMS-Listen-", dir=root))
     trial = uuid.uuid4().hex
     order = [0, 1] if secrets.randbelow(2) == 0 else [1, 0]
     try:
-        with tempfile.TemporaryDirectory(dir=folder) as tmp:
-            pcm = [Path(tmp) / f"{i}.wav" for i in order]
-            for i in range(2):
-                standard_pcm(sources[order[i]], pcm[i], specs[order[i]])
-            if digest(pcm[0]) == digest(pcm[1]):
-                raise ValueError("Decoded audio is identical")
-            meters = [loudness(str(p)) for p in pcm]
-            levels = matched_previews(folder, *pcm, meters, lambda stage: None)
-        if levels["A"]["sha256"] == levels["B"]["sha256"]:
-            raise ValueError("No difference remains after matching")
+        meters, levels = _render_pair(folder, sources, specs, order)
         if hashes != [digest(p) for p in sources]:
             raise ValueError("An original changed during comparison")
         player = folder / "Listen.html"
@@ -166,6 +188,7 @@ def _compare(
             "order": order,
             "levels": levels,
             "before": meters,
+            "player_sha256": digest(player),
         }
         if revision_jobs:
             evidence["revision_jobs"] = revision_jobs
@@ -246,11 +269,30 @@ def blind_choice(trial: str, choice: str, reason: str = "") -> dict:
     if not row or row["choice"] is not None:
         raise ValueError("Unknown or already answered trial")
     evidence = json.loads(row["evidence"])
-    _verify_listening_files(evidence)
-    return _record_choice(trial, choice, reason)
+    replay_pair(evidence)
+    return _record_choice(trial, choice, reason, row["evidence"])
 
 
 def _verify_listening_files(evidence):
+    order = evidence["order"]
+    if (
+        order not in ([0, 1], [1, 0])
+        or any(type(i) is not int for i in order)
+        or len(evidence["sources"]) != 2
+        or len(evidence["sha"]) != 2
+        or evidence["sha"][0] == evidence["sha"][1]
+    ):
+        raise ValueError("Invalid blind comparison order or sources")
+    levels = evidence["levels"]
+    if (
+        levels["A"]["sha256"] == levels["B"]["sha256"]
+        or not abs(levels["A"]["lufs"] - levels["B"]["lufs"]) <= 0.2
+    ):
+        raise ValueError("Invalid blind preview levels")
+    if "player_sha256" in evidence:
+        player = media(Path(evidence["folder"]) / "Listen.html")
+        if digest(player) != evidence["player_sha256"]:
+            raise ValueError("Blind player changed")
     for path, sha in evidence.get("arrangement_trial", {}).get("midi", {}).items():
         if digest(media(path)) != sha:
             raise ValueError("Arrangement MIDI changed")
@@ -263,14 +305,14 @@ def _verify_listening_files(evidence):
             raise ValueError("Preview changed")
 
 
-def _record_choice(trial, choice, reason):
+def _record_choice(trial, choice, reason, verified):
     with database() as db:
         count = db.execute(
-            "UPDATE listening SET choice=?,reason=?,decided=? WHERE id=? AND choice IS NULL",
-            (choice, reason.strip(), time.time(), trial),
+            "UPDATE listening SET choice=?,reason=?,decided=? WHERE id=? AND choice IS NULL AND evidence=?",
+            (choice, reason.strip(), time.time(), trial, verified),
         ).rowcount
         if count != 1:
-            raise ValueError("Choice already recorded")
+            raise ValueError("Choice already recorded or trial changed")
         return _summary(
             db.execute("SELECT * FROM listening WHERE id=?", (trial,)).fetchone()
         )

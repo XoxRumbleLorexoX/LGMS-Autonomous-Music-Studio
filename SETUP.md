@@ -402,7 +402,7 @@ For a direct `production_pass`, use the input links in **Report.html**, compare 
 
 Call blind_compare with first and second set to two aligned local PCM WAV or AIFF paths. Use identical sample rate, channel count and frame count. The tool checks those fields but cannot align content. It creates two new 24-bit listening files at matched integrated loudness in a private LGMS-Listen folder under the audio root. The original exports stay unchanged. Open the returned Listen.html locally or play A.wav and B.wav directly. Do not change device volume between versions.
 
-Tell LGMS your choice and optionally a short reason. Call blind_choice once with trial, choice (A, B, tie or neither) and reason. The tool verifies the files and reveals which input you preferred. listening_history retrieves the last decisions. Pending history omits labels and levels. The mapping remains on the local machine in SQLite. This is single-blind listening, not tamper-proof research. Decisions do not grant release permission. The player does not upload media or save decisions.
+Tell LGMS your choice and optionally a short reason. Call blind_choice once with trial, choice (A, B, tie or neither) and reason. Before saving the vote, LGMS rebuilds both previews from the local sources in the recorded random order. It checks the exact audio hashes, measured levels, gain settings and the 0.2 LU limit. New trials also pin the local player file. LGMS reveals the mapping after the choice is saved. Keep the original exports and the whole listening folder together until verification finishes. listening_history retrieves the last decisions. Pending history omits labels and levels. The mapping remains on the local machine in SQLite. This is single-blind listening, not tamper-proof research. Decisions do not grant release permission. The player does not upload media or save decisions.
 
 ## Queue a full audio production pass
 
@@ -427,6 +427,10 @@ Use acceptance_status for the local counts. It re-reads files and may take time 
   --listener "$LISTENER_CODE" --prompts "$PROMPT_COUNT" --device "$PLAYBACK_DEVICE" \
   --attest-real-independent-listening
 ```
+
+Only a retained Candidate.wav with a passing technical review can count as the second source. Registration and each status check repeat the local comparison. Budget time and temporary disk space for FFmpeg. A missing decoder, changed file or different rendering result after a toolchain update can leave a session unverified. Preserve the original evidence and recheck with the original toolchain. Never replace a listener’s answer to resolve an error.
+
+Read `missing` as unused cohort slots. `valid_sessions_needed` also includes enrolled sessions that failed revalidation. `candidate_preferences_needed` measures the shortfall against 90 wins. `prompted_sessions` counts verified sessions requiring intervention. A full cohort can still fall short of any of these targets.
 
 Each registration requires a distinct original path, original package hash, editing session, selected output digest, trial and listener code. Revalidation removes invalid evidence from the live counts without deleting its record. The numeric checks do not independently establish listener identity, blind conditions, project provenance, artistic merit, a complete failure denominator or the absence of all corruption. Monitor these separately. This ledger does not grant release approval.
 
