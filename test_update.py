@@ -34,7 +34,7 @@ class Updater(unittest.TestCase):
             subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
 
         run("init", "-b", updater.BRANCH, str(src))
-        (src / ".gitignore").write_text("*.zip\nproviders.local.json\n")
+        (src / ".gitignore").write_text("*.zip\n.venv/\nproviders.local.json\n")
         (src / "studio.py").write_text("original")
         run("add", ".", cwd=src)
         run("commit", "-m", "first", cwd=src)
@@ -43,6 +43,9 @@ class Updater(unittest.TestCase):
         run("commit", "-am", "second", cwd=src)
         self.enterContext(chdir(self.repo))
         self.run_git = run
+        Path(".venv").mkdir()
+        Path(".venv/version").write_text("working")
+        self.enterContext(patch.object(updater.sys, "prefix", str(self.repo / ".venv")))
 
     def test_revision(self):
         import studio
@@ -177,6 +180,84 @@ class Updater(unittest.TestCase):
         ):
             updater.update()
         self.assertEqual(Path("studio.py").read_text(), "editing while tests run")
+
+    def test_failed_diagnostic(self):
+        before = updater.git("rev-parse", "HEAD")
+        Path("providers.local.json").write_text("private")
+        real = subprocess.run
+
+        def fail(args, **kwargs):
+            if args[0] == "git":
+                return real(args, **kwargs)
+            if "install" in args:
+                Path(".venv/version").write_text("changed")
+            if "--diagnose" in args:
+                self.assertEqual(Path("studio.py").read_text(), "updated")
+                raise subprocess.CalledProcessError(2, args)
+
+        with (
+            patch.object(updater, "validate_candidate", return_value="unused"),
+            patch.object(subprocess, "run", side_effect=fail),
+            self.assertRaises(subprocess.CalledProcessError) as exc,
+        ):
+            updater.update()
+        self.assertIn("--diagnose", exc.exception.cmd)
+        self.assertEqual(updater.git("rev-parse", "HEAD"), before)
+        self.assertEqual(updater.git("status", "--porcelain"), "")
+        self.assertEqual(Path("studio.py").read_text(), "original")
+        self.assertEqual(Path(".venv/version").read_text(), "working")
+        self.assertEqual(Path("providers.local.json").read_text(), "private")
+        self.assertEqual(
+            next(Path(".git").glob("lgms-failed-*/failed/version")).read_text(),
+            "changed",
+        )
+        self.assertFalse(updater.recovery_dir().exists())
+
+    def test_interrupted(self):
+        before = updater.git("rev-parse", "HEAD")
+        self.run_git("fetch", "origin", cwd=self.repo)
+        latest = updater.git("rev-parse", "FETCH_HEAD")
+        folder = updater.checkpoint(before, latest)
+        self.run_git("merge", "--ff-only", latest, cwd=self.repo)
+        Path("studio.py").write_text("user work")
+        with self.assertRaisesRegex(SystemExit, "Checkout changed"):
+            updater.recover()
+        self.assertEqual(Path("studio.py").read_text(), "user work")
+        self.assertTrue(folder.exists())
+        with self.assertRaisesRegex(SystemExit, "Pending"):
+            updater.update()
+        Path("studio.py").write_text("updated")
+        Path(".venv").rename(folder / "failed")
+        updater.recover()
+        self.assertEqual(updater.git("rev-parse", "HEAD"), before)
+        self.assertEqual(Path(".venv/version").read_text(), "working")
+        with self.assertRaisesRegex(SystemExit, "No local"):
+            updater.recover()
+
+    def test_recovery_launcher(self):
+        # Real shell and venv, project imports supplied by a disposable checkout.
+        import shutil
+        import sys
+
+        for name in ("update-macos.sh", "update_studio.py"):
+            shutil.copy2(Path(updater.__file__).with_name(name), name)
+        Path("jobs.py").write_text(
+            "from pathlib import Path\ndef state_dir(): return Path('.git')\n"
+        )
+        Path("roundtrip.py").write_text(
+            "from contextlib import nullcontext as writer_lock\n"
+        )
+        self.run_git("add", ".", cwd=self.repo)
+        self.run_git("commit", "-m", "launcher fixture", cwd=self.repo)
+        subprocess.run(
+            [sys.executable, "-m", "venv", "--without-pip", ".venv"], check=True
+        )
+        before = updater.git("rev-parse", "HEAD")
+        folder = updater.checkpoint(before, before)
+        Path(".venv").rename(folder / "failed")
+        subprocess.run(["bash", "update-macos.sh", "--recover"], check=True)
+        self.assertTrue(Path(".venv/bin/python").exists())
+        self.assertFalse(folder.exists())
 
     def test_guards(self):
         with (jobs.state_dir() / "worker.lock").open("a") as stream:

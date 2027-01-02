@@ -3,9 +3,12 @@
 import argparse
 import fcntl
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -122,7 +125,90 @@ def ensure_unchanged(before):
         raise SystemExit("Checkout changed during update. No merge attempted.")
 
 
+ENV = Path(".venv")
+
+
+def recovery_dir():
+    return Path(git("rev-parse", "--absolute-git-dir")) / "lgms-recovery"
+
+
+def checkpoint(before, latest):
+    folder = recovery_dir()
+    if (
+        not ENV.is_dir()
+        or ENV.is_symlink()
+        or ENV.stat().st_dev != folder.parent.stat().st_dev
+        or Path(sys.prefix).resolve() != ENV.resolve()
+    ):
+        raise SystemExit("Use the installed local .venv on the same volume as Git.")
+    folder.mkdir(mode=0o700)
+    try:
+        shutil.copytree(ENV, folder / "original", symlinks=True)
+        with (folder / "commits").open("x") as out:
+            out.write(f"{before} {latest}\n")
+            out.flush()
+            os.fsync(out.fileno())
+    except BaseException:
+        shutil.rmtree(folder)
+        raise
+    return folder
+
+
+def restore(folder):
+    before, latest = (folder / "commits").read_text().split()
+    if not all(re.fullmatch("[0-9a-f]{40}", sha) for sha in (before, latest)):
+        raise SystemExit("Invalid recovery record.")
+    current = git("rev-parse", "HEAD")
+    if current not in (before, latest):
+        raise SystemExit(
+            "Unexpected checkout revision. Preserve recovery files for manual review."
+        )
+    ensure_unchanged(current)
+    original = folder / "original"
+    failed = folder / "failed"
+    if (
+        original.is_symlink()
+        or not original.is_dir()
+        or ENV.is_symlink()
+        or failed.is_symlink()
+    ):
+        raise SystemExit("Unexpected recovery layout. Review locally.")
+    if failed.exists() == ENV.exists():
+        raise SystemExit("Ambiguous environment. Review locally.")
+    if current != before:
+        # Two-tree checkout protects untracked files, including ignored collisions.
+        git("read-tree", "-m", "-u", latest, before)
+        git(
+            "update-ref",
+            "-m",
+            "LGMS failed update recovery",
+            "refs/heads/" + BRANCH,
+            before,
+            latest,
+        )
+        ensure_unchanged(before)
+    if ENV.exists():
+        ENV.rename(failed)
+    original.rename(ENV)
+    archive = folder.with_name("lgms-failed-" + uuid.uuid4().hex)
+    folder.rename(archive)
+    print("Restored previous source and Python environment", before, flush=True)
+    print("Failed environment retained for inspection in", archive, flush=True)
+
+
+def recover():
+    with idle_studio():
+        folder = recovery_dir()
+        if folder.is_symlink() or not folder.is_dir():
+            raise SystemExit("No local update checkpoint.")
+        restore(folder)
+
+
 def update():
+    if recovery_dir().exists():
+        raise SystemExit(
+            "Pending update checkpoint. Inspect it and use --recover before retrying."
+        )
     if git("branch", "--show-current") != BRANCH:
         raise SystemExit("Expected branch " + BRANCH)
     if git("status", "--porcelain"):
@@ -141,33 +227,43 @@ def update():
         print("Testing candidate before installation", latest, flush=True)
         wheels = validate_candidate(latest, stage)
         ensure_unchanged(before)
-        if before != latest:
-            subprocess.run(
-                ["git", "merge", "--ff-only", "--no-overwrite-ignore", latest],
-                check=True,
-            )
+        folder = checkpoint(before, latest)
+        try:
+            ensure_unchanged(before)
+            if before != latest:
+                subprocess.run(
+                    ["git", "merge", "--ff-only", "--no-overwrite-ignore", latest],
+                    check=True,
+                )
+            ensure_unchanged(latest)
+            if any(p.startswith("vendor/") for p in changes):
+                print(
+                    "Bundled providers changed. Review SETUP.md before rebuilding compiled providers.",
+                    flush=True,
+                )
+            for args in (
+                ["fetch_upstreams.py"],
+                [
+                    "-m",
+                    "pip",
+                    "install",
+                    "--no-index",
+                    "--find-links",
+                    str(wheels),
+                    "-r",
+                    "requirements.txt",
+                ],
+                ["-m", "pip", "check"],
+                ["desktop.py", "--diagnose"],
+            ):
+                subprocess.run([sys.executable, *args], check=True)
+            ensure_unchanged(latest)
+        except BaseException:
+            print("Update failed. Attempting recovery from", folder, flush=True)
+            restore(folder)
+            raise
+        shutil.rmtree(folder)
         print("Installed source revision", latest, flush=True)
-        if any(p.startswith("vendor/") for p in changes):
-            print(
-                "Bundled providers changed. Review SETUP.md before rebuilding compiled providers.",
-                flush=True,
-            )
-        for args in (
-            ["fetch_upstreams.py"],
-            [
-                "-m",
-                "pip",
-                "install",
-                "--no-index",
-                "--find-links",
-                str(wheels),
-                "-r",
-                "requirements.txt",
-            ],
-            ["-m", "pip", "check"],
-            ["desktop.py", "--diagnose"],
-        ):
-            subprocess.run([sys.executable, *args], check=True)
     print(
         "Local checks finished. Review provider errors above. Reopen Desktop. No plugin ZIP was replaced."
     )
@@ -176,10 +272,19 @@ def update():
 if __name__ == "__main__":
     os.chdir(Path(__file__).resolve().parent)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument(
         "--check", action="store_true", help="Compare with origin without installing"
     )
-    if parser.parse_args().check:
+    options.add_argument(
+        "--recover",
+        action="store_true",
+        help="Restore a pending local update checkpoint",
+    )
+    args = parser.parse_args()
+    if args.recover:
+        recover()
+    elif args.check:
         check_update()
     else:
         update()
