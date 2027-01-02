@@ -16,6 +16,7 @@ from mcp.client.stdio import stdio_client
 from engineering import loudness
 from test_accompaniment import chords, notes
 from test_editable import prepared
+from test_timing_copy import timing_fixture
 
 ROOT = Path(__file__).resolve().parent
 
@@ -87,6 +88,16 @@ class ArrangementTransport(unittest.IsolatedAsyncioTestCase):
                                 (folder / "Alternative.mid").read_bytes())
             self.assertEqual(take.read_bytes(), phrase)
             self.assertFalse((await invoke("verify_session", working=copy["working"]))["changed"])
+            editable = root / "Timing.band" / relative
+            editable.parent.mkdir(parents=True)
+            raw, _ = timing_fixture()
+            editable.write_bytes(raw)
+            edited = await invoke("region_timing_copy", project="Timing.band", region=1)
+            checked = await invoke("verify_timing_copy", working=edited["working"])
+            self.assertTrue(checked["reproduced_from_backup"])
+            self.assertEqual(checked["moves"], pair["moves"])
+            self.assertFalse(checked["garageband_verified"])
+            self.assertEqual(editable.read_bytes(), raw)
             sketch = await invoke(
                 "region_arrangement",
                 working=session["working"],

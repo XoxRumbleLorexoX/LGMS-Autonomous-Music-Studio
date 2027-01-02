@@ -27,14 +27,14 @@ def _other_files(package):
     }
 
 
-def _render(work, region, parts):
+def _render(work, region, parts, *, timing=None):
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
         node = stage_reader(base)
         (base / "write.mjs").write_bytes(
             Path(__file__).with_name("write_parts.mjs").read_bytes()
         )
-        (base / "plan.json").write_text(json.dumps({"region": region, "layers": parts}))
+        (base / "plan.json").write_text(json.dumps({"region": region, "layers": parts, "timing": timing}))
         with (work / DATA).open("rb") as stream:
             run = subprocess.run(
                 [node, "--experimental-strip-types", "--no-warnings", "write.mjs"],
@@ -49,6 +49,18 @@ def _render(work, region, parts):
         if run.returncode:
             raise ValueError("Unsupported saved project or writer failure")
         return (base / "candidate.bin").read_bytes(), json.loads(run.stdout)
+
+
+def _write_candidate(work, raw):
+    if verify_session(str(work))["changed"] or (work / DATA).stat().st_nlink != 1:
+        raise ValueError("New editing copy changed during preparation")
+    with tempfile.NamedTemporaryFile(dir=work.parent, delete=False) as staged:
+        staged.write(raw)
+        staged.flush()
+        os.fsync(staged.fileno())
+    os.replace(staged.name, work / DATA)
+    if (work / DATA).read_bytes() != raw:
+        raise ValueError("Written project differs from the checked output")
 
 
 def arrangement_copy(
@@ -126,15 +138,7 @@ def _build(project, region, parts, feel, bind=None, allow_arpeggios=False):
         bind(work)
     backup = Path(session["backup"])
     notes, raw, details = _plan(work, region, parts, feel, allow_arpeggios)
-    if verify_session(str(work))["changed"] or (work / DATA).stat().st_nlink != 1:
-        raise ValueError("New editing copy changed during preparation")
-    with tempfile.NamedTemporaryFile(dir=work.parent, delete=False) as staged:
-        staged.write(raw)
-        staged.flush()
-        os.fsync(staged.fileno())
-    os.replace(staged.name, work / DATA)
-    if (work / DATA).read_bytes() != raw:
-        raise ValueError("Written project differs from the checked output")
+    _write_candidate(work, raw)
     result = _verify(work, backup, region, notes, details)
     evidence = {
         "created": datetime.now(UTC).isoformat(),

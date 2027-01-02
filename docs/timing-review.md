@@ -33,3 +33,18 @@ The new session subfolder contains three files.
 - `Timing.json` records the before and after timing assessments, shifts, holds, file hashes and source identity.
 
 To compare, use two tracks with the same instrument and settings on a disposable duplicate. Align both files at the original region start, mute the existing region and audition one track at a time. Keep the project tempo. The exports omit pedal, expression, automation, instrument selection and effects. The timing report measures consistency only. Keep the original performance if it feels better. No automatic import or GarageBand playback takes place.
+
+## Try an editable timing copy
+
+Experimental offline workflow for a disposable project. Save and close the project before running it. Keep personal sessions out of this trial until you have checked playback on your own Mac.
+
+> Run region_timing_copy on TimingTest.band, region 1, at 50 percent strength with the sixteenth grid. Then call verify_timing_copy on the returned working path. Show me the track number and moved onsets. Leave GarageBand closed.
+
+Use a fixed-tempo instrument region with one channel and at least 12 comparable onsets. The same isolation and confidence rules apply as for the MIDI pair. The source needs a single placement and a unique note list. The writer rejects unsupported layouts, controllers, bends and shared note lists. It needs no extra instrument slots.
+
+1. LGMS checks compatibility in temporary storage, then creates a verified backup and fresh editing copy. Only the selected notes’ position fields in the new copy are edited.
+2. Check the returned `TimingCopy.json` for the track, region, moves, skipped onsets, before and after measurements and fingerprints. Times are relative to the region. Add `region_start_tick` to an onset tick for the project position at 960 ticks per quarter note.
+3. Run `verify_timing_copy` **before opening or editing the copy**. It repeats the calculation from the backup, compares the saved project data and other package files and checks the decision report. Saving in GarageBand can invalidate that comparison.
+4. On your test Mac, open only the new `Edit.band` and check instrument playback, note placement and the surrounding phrase. Record any warnings. For rollback, close the trial and create a fresh snapshot from the untouched original.
+
+An offline pass cannot certify that GarageBand will load, play or export a particular project. The report keeps `garageband_verified` false.

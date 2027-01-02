@@ -1,8 +1,8 @@
-// Only the explicitly named MIDI slots in a private staging copy may change.
+// Only designated slots or verified onset fields in a private staging copy may change.
 import {readFileSync, writeFileSync} from "node:fs";
 import {parseProjectData, serializeProjectData} from "./band/projectdata.ts";
 import {midiRegions, withMidiNotes} from "./band/midi.ts";
-import {decodeNoteList} from "./band/notes.ts";
+import {decodeNoteList, NOTE_ORIGIN} from "./band/notes.ts";
 import {groupOf, REGION_ORIGIN} from "./band/audio.ts";
 import {visibleTracks} from "./band/tracks.ts";
 import {songLength} from "./band/song.ts";
@@ -14,7 +14,7 @@ function requireValue(condition, message) {
   }
 }
 
-const {region, layers} = JSON.parse(readFileSync("plan.json","utf8"));
+const {region, layers, timing} = JSON.parse(readFileSync("plan.json","utf8"));
 const raw = readFileSync(0);
 const parsed = parseProjectData(new Uint8Array(raw));
 requireValue(parsed.ok, "Unsupported ProjectData");
@@ -47,11 +47,46 @@ function position(r) {
     groupOf(x.header)===track.strip*65536 && (x.payload[96]&128)), "Expected instrument tracks");
   return found;
 }
+requireValue(source, "Missing source region");
 const anchor = position(source);
 requireValue(anchor.tick+source.length<=songLength(original),"Chord region exceeds song");
 const slots = [];
 const usedStrips=new Set([anchor.strip]);
 let project=original;
+if (timing) {
+  requireValue(Object.keys(layers).length===0 && timing.length===source.notes.length &&
+    regions.filter(r=>r.noteRecord===source.noteRecord).length===1 &&
+    original.records.filter(r=>r.tag==="EvSq" && groupOf(r.header)===source.group).length===1,
+    "Shared or ambiguous timing source");
+  const record=original.records[source.noteRecord];
+  const payload=Buffer.from(record.payload);
+  const tail=payload.subarray(-16);
+  requireValue(tail.equals(Buffer.alloc(16)) ||
+    tail.equals(Buffer.from("f1000000ffffff3f0000000000000000","hex")), "Unknown timing tail");
+  let at=0, count=0, last=0;
+  for (const event of decodeNoteList(payload)) {
+    if (event.kind==="program" && at===0 && event.tick===0) {
+      at+=16;
+      continue;
+    }
+    requireValue(event.kind==="note", "Controllers, bends and unknown events are protected");
+    const next=timing[count++];
+    requireValue(next && Number.isSafeInteger(next.tick) && next.tick>=last &&
+      next.tick+event.length<=source.length && event.length>0 && event.pitch<=127 &&
+      event.velocity>0 && event.velocity<=127 &&
+      ["length","pitch","velocity","channel"].every(k=>next[k]===event[k]),
+      "Timing edits must preserve ordered note data");
+    payload.writeUInt32LE(next.tick+NOTE_ORIGIN,at+4);
+    last=next.tick;
+    at+=32;
+  }
+  requireValue(at===payload.length-16 && count===timing.length, "Unexpected timing event layout");
+  const records=original.records.slice();
+  records[source.noteRecord]={...record,payload};
+  project={...original,records};
+  slots.push({part:"Timing",region,track:anchor.track,channel:source.channel,
+              record:source.noteRecord,notes:timing});
+}
 for (const [part,notes] of Object.entries(layers)) {
   const candidates=regions.filter(r=>r.name==="LGMS "+part);
   requireValue(candidates.length===1,"Need exactly one LGMS "+part+" region");
