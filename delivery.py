@@ -284,7 +284,7 @@ def write_report(folder, production, review):
         )
         if entries := performance.get("entries"):
             lines.append(
-                f"<p>Voiced entries · {entries['paired']} unambiguous pairs from {entries['lead_entries']} lead and {entries['guide_entries']} guide entries. {entries['flagged']} differ by at least 60 ms. Positive values are later. No timing edits applied.</p>"
+                f"<p>Voiced entries · {entries['paired']} unambiguous pairs from {entries['lead_entries']} lead and {entries['guide_entries']} guide entries. {entries['flagged']} differ by at least 60 ms. Positive values are later. The main mix keeps the original timing.</p>"
             )
             if entries["events"]:
                 lines.append("<details><summary>Entry offsets · first 40</summary><ul>")
@@ -328,6 +328,31 @@ def write_report(folder, production, review):
             lines.append("</ul>")
         else:
             lines.append("<p>No alternative saved. " + escape(alt["reason"]) + ".</p>")
+    if timing := production.get("timing_preview"):
+        lines.append("<h3>Optional timing alternative</h3>")
+        if timing["status"] == "preview":
+            root = folder / "Timing"
+            lines.append(
+                "<p>Whole phrases moved on a separate vocal copy. No stretching or pitch changes. Listen against the backing before choosing.</p>"
+            )
+            lines.append(
+                "<p>"
+                + link(root / "Alternative.wav", "Alternative vocal stem")
+                + " · "
+                + link(root / "A.wav", "Original preview")
+                + " · "
+                + link(root / "B.wav", "Adjusted preview")
+                + "</p><ul>"
+            )
+            for edit in timing["edits"]:
+                lines.append(
+                    f"<li>Phrase at {edit['from_frame'] / timing['rate']:.3f} s · entry offset {edit['before_ms']:+d} to {edit['after_ms']:+d} ms</li>"
+                )
+            lines.append("</ul>")
+        else:
+            lines.append(
+                "<p>No alternative saved. " + escape(timing["reason"]) + ".</p>"
+            )
     outcomes = production.get("outcomes")
     if outcomes:
         lines.append(

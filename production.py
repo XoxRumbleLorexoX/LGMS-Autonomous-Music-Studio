@@ -29,6 +29,7 @@ from projects import media
 from reference_pair import render_reference
 from release import release_check
 from review import _audition, matched_previews
+from timing_preview import render_timing, verify_timing
 from vendor.svedki.analysis.gbanalyze import rhythm, tonality
 from vocal_review import analyse_lead
 from vocal_space import make_space
@@ -272,7 +273,7 @@ def production_pass(
 ) -> dict:
     """Run a technical production pass on a mix or on backing plus isolated aligned vocal.
     Supply vocal only when source contains no lead vocal. Optional local reference adds band statistics and matched listening previews.
-    An aligned isolated guide enables review and, in adaptive mode, a separate pitch alternative. It never enters the mix.
+    An aligned isolated guide enables review and, in adaptive mode, separate pitch and timing alternatives. It never enters the mix.
     Set vocal_chain dry to retain stem balance, adaptive to process, or learn to use personal trials.
     Creates a versioned mix, playback checks, matched previews, measurements and local report.
     """
@@ -300,6 +301,7 @@ def _produce(
     save_review=None,
     guide="",
     include_pitch=True,
+    include_timing=True,
 ):
     history = []
     hook = checkpoint
@@ -373,6 +375,7 @@ def _produce(
         adaptive = prefs.get("vocal_policy", {}).get("mode", "adaptive") == "adaptive"
         if guide and adaptive and include_pitch:
             report["pitch_requested"] = True
+            report["timing_requested"] = include_timing
         if adaptive:
             voice, report["deess"] = deess(voice, rate)
         else:
@@ -539,6 +542,13 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
             folder, copies, report["diagnosis"]["vocal_review"], checkpoint
         )
         verify_pitch(folder, hashes_by_role, report["pitch_preview"])
+    if report.get("timing_requested"):
+        checkpoint("timing_alternative")
+        copies = verify_inputs(folder / "Inputs", report["input_backups"])
+        report["timing_preview"] = render_timing(
+            folder, copies, report["diagnosis"]["vocal_review"], checkpoint
+        )
+        verify_timing(folder, report["input_backups"], report["timing_preview"])
     if "reference" in report.get("input_backups", {}):
         report["reference_comparison"] = render_reference(
             folder,
@@ -581,6 +591,7 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
         "playback": report["playback"],
         "reference_comparison": report.get("reference_comparison"),
         "pitch_preview": report.get("pitch_preview"),
+        "timing_preview": report.get("timing_preview"),
         "priorities": report["priorities"],
         "release_approved": False,
     }

@@ -450,6 +450,22 @@ The processor considers up to 40 reported offsets and attempts only stable passa
 
 If `status` is `unchanged`, read `reason` and `decisions`. No alternative passed all checks. A sustained difference can be intentional. Check timbre, articulation and the edges of edited passages by ear. The tests use synthetic tones. This tool does not correct timing, evaluate lyrics or establish that a real performance sounds better. Keep the whole folder local.
 
+## Audition a timing alternative
+
+> Run `timing_preview` on Lead.wav with Guide.wav as the guide. Preserve the originals. Show me which phrases moved, how far they moved and where I can hear both versions.
+
+For an isolated lead and a guide performance of the same part, use WAVs with a common start, frame count and sample rate. Use a vocal guide rather than the backing track. The tool checks the original timing before writing a separate full-length alternative. It never inserts audio from the guide.
+
+- **Timing/A.wav** and **Timing/B.wav** are the original and adjusted vocal previews, matched within 0.2 LU. Compare at a fixed playback volume.
+- **Timing/Alternative.wav** is the 32-bit PCM vocal stem to try against the backing. It keeps the original frame count. The pitch alternative, if present, is a separate edit of the same original.
+- **Timing.json** records the decision for a standalone run. A production run includes `timing_preview` in Production.json and links the files from Report.html. If the status is `unchanged`, check `reason` and `decisions`. Only use completed outputs.
+
+New `production_pass` and `enqueue_production` jobs try this automatically when supplied with a guide and an adaptive lead. Dry jobs and older queued jobs skip it. The main mix always keeps the lead's original timing. To test a new mix, use the alternative as the vocal in a fresh job. Keep the original mix for comparison.
+
+The processor checks up to 40 flagged entrances and considers offsets of 60–160 ms. It groups audio activity separated by less than about 250 ms, then checks for a single sustained entry per phrase, comparable durations and silent boundaries. Phrases must last 0.3–12 seconds. Moves are 40–100 ms toward the guide and must leave at least 80 ms of digital silence around the moved region. Room tone and bleed can prevent safe movement.
+
+The processor copies all channels together without time stretching. It verifies the moved samples, checks the full sequence of detected entrances and reads back the exported PCM. Failed remeasurement discards the proposed changes. The output must pass peak and loudness checks before delivery. The detector follows periodic sound, so a breath or consonant can precede its estimated entrance. Listen against the backing to judge phrasing. These checks have been tested on synthetic signals only.
+
 ## Make room for the lead
 
 > Run `production_pass` on Backing.wav with Lead.wav as the isolated vocal and `vocal_chain="adaptive"`. Show me the affected bands, the first three places to listen and the matched comparison.

@@ -148,6 +148,8 @@ class Lead(unittest.TestCase):
         np.testing.assert_allclose(mix, bed + lead, atol=1e-7)
         self.assertFalse(result["release_approved"])
         self.assertIsNone(result["pitch_preview"])
+        self.assertIsNone(result["timing_preview"])
+        self.assertFalse((root / "Timing").exists())
         self.assertFalse((root / "Pitch").exists())
 
     @unittest.skipUnless(shutil.which("ffprobe"), "ffprobe required")

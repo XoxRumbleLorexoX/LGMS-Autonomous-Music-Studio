@@ -168,18 +168,27 @@ def render_pitch(folder, paths, review, checkpoint):
     checkpoint("pitch_verify")
     if shutil.disk_usage(folder).free < voice.size * 30:
         raise ValueError("Insufficient disk space for pitch previews")
-    # Preserve untouched samples exactly, including low bits in 32-bit originals.
-    _, raw = wavfile.read(source)
-    integers = raw.reshape(len(voice), -1)
-    if raw.dtype == np.uint8:
-        out = (integers.astype(np.int32) - 128) << 24
-    else:
-        out = integers.astype(np.int32) << (32 - 8 * raw.dtype.itemsize)
+    out = integer_audio(source)
     for edit in evidence["edits"]:
         section = slice(edit["start_frame"], edit["end_frame"])
         out[section] = np.rint(voice[section] * 2147483648).astype(np.int32)
     del voice, example
-    root = folder / "Pitch"
+    return publish_alternative(folder, "Pitch", source, rate, out, evidence, checkpoint)
+
+
+def integer_audio(source):
+    # Preserve untouched samples exactly, including low bits in 32-bit originals.
+    _, raw = wavfile.read(source)
+    integers = raw.reshape(len(raw), -1)
+    if raw.dtype == np.uint8:
+        out = (integers.astype(np.int32) - 128) << 24
+    else:
+        out = integers.astype(np.int32) << (32 - 8 * raw.dtype.itemsize)
+    return out
+
+
+def publish_alternative(folder, name, source, rate, out, evidence, checkpoint):
+    root = folder / name
     with tempfile.TemporaryDirectory(dir=folder) as temp:
         stage = Path(temp)
         alt = stage / "Alternative.wav"
@@ -187,8 +196,8 @@ def render_pitch(folder, paths, review, checkpoint):
             wavfile.write(stream, rate, out)
         sr, decoded = wavfile.read(alt, mmap=True)
         if sr != rate or not np.array_equal(decoded.reshape(out.shape), out):
-            raise ValueError("Pitch alternative readback failed")
-        del decoded, out, integers, raw
+            raise ValueError(name + " alternative readback failed")
+        del decoded, out
         try:
             meters = [loudness(str(p)) for p in (source, alt)]
         except ValueError as exc:
@@ -203,7 +212,7 @@ def render_pitch(folder, paths, review, checkpoint):
             return evidence
         try:
             previews = matched_previews(
-                stage, source, alt, meters, lambda s: checkpoint("pitch_" + s)
+                stage, source, alt, meters, lambda s: checkpoint(name.lower() + "_" + s)
             )
         except ValueError as exc:
             if str(exc) not in (
@@ -212,7 +221,10 @@ def render_pitch(folder, paths, review, checkpoint):
                 "No measurable programme loudness",
             ):
                 raise
-            evidence.update(edits=[], reason="Could not verify pitch preview loudness")
+            evidence.update(
+                edits=[],
+                reason="Could not verify " + name.lower() + " preview loudness",
+            )
             return evidence
         evidence.update(
             status="preview",
@@ -222,8 +234,8 @@ def render_pitch(folder, paths, review, checkpoint):
             alternative_sha256=digest(alt),
         )
         root.mkdir(mode=0o700)
-        for name in ("Alternative.wav", "A.wav", "B.wav"):
-            (stage / name).rename(root / name)
+        for filename in ("Alternative.wav", "A.wav", "B.wav"):
+            (stage / filename).rename(root / filename)
     return evidence
 
 
@@ -278,16 +290,20 @@ def verify_pitch(folder, hashes, evidence):
 
 def pitch_preview(source: str, guide: str) -> dict:
     """Try small pitch corrections on a copy of an isolated lead against an aligned guide. No timing edits. Compare Pitch/A.wav and B.wav before using Alternative.wav."""
+    return standalone(source, guide, "Pitch", render_pitch, verify_pitch)
+
+
+def standalone(source, guide, name, render, verify):
     a, b = media(source), media(guide)
     review = vocal_review(str(a), str(b))
     hashes = dict(zip(("vocal", "guide"), review["input_sha256"], strict=True))
-    folder = Path(tempfile.mkdtemp(prefix="LGMS-Pitch-", dir=a.parent))
+    folder = Path(tempfile.mkdtemp(prefix="LGMS-" + name + "-", dir=a.parent))
     copies = snapshot_inputs(
         folder,
         {"source": a, "guide": b},
         {"source": hashes["vocal"], "guide": hashes["guide"]},
     )
-    record = render_pitch(
+    record = render(
         folder,
         {"vocal": copies["source"], "guide": copies["guide"]},
         review,
@@ -297,8 +313,8 @@ def pitch_preview(source: str, guide: str) -> dict:
         folder / "Inputs", {"source": hashes["vocal"], "guide": hashes["guide"]}
     )
     if [digest(a), digest(b)] != review["input_sha256"]:
-        raise ValueError("Pitch input changed")
-    verify_pitch(folder, hashes, record)
-    with (folder / "Pitch.json").open("x") as f:
+        raise ValueError(name + " input changed")
+    verify(folder, hashes, record)
+    with (folder / (name + ".json")).open("x") as f:
         json.dump(record, f, indent=2, allow_nan=False)
     return {"folder": str(folder), **record}

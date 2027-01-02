@@ -141,6 +141,14 @@ class Pitch(unittest.TestCase):
         self.assertEqual(preview["status"], "preview")
         folder = Path(result["report"]).parent
         self.assertIn("Pitch/Alternative.wav", Path(result["report"]).read_text())
+        self.assertIn("Timing/Alternative.wav", Path(result["report"]).read_text())
+        self.assertEqual(result["timing_preview"]["edits"][0]["after_ms"], 40)
+        timing = folder / "Timing/Alternative.wav"
+        original_copy = timing.read_bytes()
+        timing.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "Timing audio changed"):
+            jobs.review_result(job)
+        timing.write_bytes(original_copy)
         _, original = wavfile.read(self.a)
         _, stem = wavfile.read(folder / "Lead.wav")
         np.testing.assert_allclose(stem / 2**31, original / 2**15, atol=1e-6)

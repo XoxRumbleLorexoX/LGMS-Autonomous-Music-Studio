@@ -51,6 +51,7 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 | --- | --- | --- |
 | A finished stereo bounce | [`audition`](SETUP.md#export-and-master-a-copy) | Measure loudness and true peak, render a candidate, check for regressions and keep the premaster available. |
 | An isolated lead, optionally with a guide take | [`vocal_review`](SETUP.md#review-a-vocal-take) | Locate sustained pitch offsets and compare voiced entrances against a guide. Both recordings stay untouched. |
+| Separate vocal phrases and an aligned guide | [`timing_preview`](SETUP.md#audition-a-timing-alternative) | Move early or late phrases on a copy, preserving their samples and the total duration. Requires digital silence around the phrases. |
 | A sustained vocal and an aligned guide | [`pitch_preview`](SETUP.md#audition-a-pitch-alternative) | Try small pitch changes on an isolated copy. Compare matched previews and keep the main mix untouched. |
 | An isolated vocal and backing | [`production_pass`](SETUP.md#one-pass-production-checks) | Reduce short sibilant bursts, [make room for the lead](SETUP.md#make-room-for-the-lead) in competing frequency bands and export separate stems. |
 | Two simultaneous captures of one performance | [`align_captures`](SETUP.md#align-two-captures) | Check for a stable delay and audition an aligned pair with both tails intact. |

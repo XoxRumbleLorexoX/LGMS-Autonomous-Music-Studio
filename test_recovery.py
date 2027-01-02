@@ -122,11 +122,11 @@ class Resume(unittest.TestCase):
 
     def test_recover_pitch_alternative(self):
         t = np.arange(72000) / 24000
-        wavfile.write(
-            self.root / "voice.wav",
-            24000,
-            (np.sin(2 * np.pi * 225 * t) * 3000).astype("int16"),
-        )
+        for name, hz, start in (("voice", 225, 0.62), ("guide", 220, 0.5)):
+            phrase = np.where(
+                (t >= start) & (t < start + 1.8), np.sin(2 * np.pi * hz * t) * 3000, 0
+            )
+            wavfile.write(self.root / (name + ".wav"), 24000, phrase.astype("int16"))
         old = self.crash("voice.wav", guide="guide.wav")
         self.assertFalse((old / "Pitch").exists())
         self.assertTrue(jobs.worker())
@@ -144,6 +144,13 @@ class Resume(unittest.TestCase):
         )
         steps = [x["stage"] for x in result["history"]]
         self.assertEqual(steps.count("pitch_alternative"), 1)
+        self.assertEqual(steps.count("timing_alternative"), 1)
+        timing = result["timing_preview"]
+        self.assertEqual(timing["status"], "preview")
+        self.assertEqual(timing["edits"][0]["after_ms"], 40)
+        self.assertEqual(
+            jobs.digest(folder / "Timing/Alternative.wav"), timing["alternative_sha256"]
+        )
         self.assertEqual(steps.count("master"), 1)
 
     def test_recover_reference(self):

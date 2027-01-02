@@ -189,7 +189,7 @@ def enqueue_production(
     vocal_chain: str = "",
     guide: str = "",
 ) -> dict:
-    """Queue a local WAV production pass, freezing the inputs and preferences. An aligned isolated guide enables review and a separate adaptive pitch alternative, never part of the mix. Use vocal_chain dry, adaptive or learn only for isolated vocals."""
+    """Queue a local WAV production pass, freezing the inputs and preferences. An aligned isolated guide enables review and separate adaptive pitch and timing alternatives, never part of the mix. Use vocal_chain dry, adaptive or learn only for isolated vocals."""
     from listening import freeze_policy
 
     if guide and not vocal:
@@ -235,7 +235,7 @@ def enqueue_production(
         {
             "paths": paths,
             "whole_mix": "vocal" in paths,
-            "report_version": 7,
+            "report_version": 8,
             "hashes": {k: digest(Path(v)) for k, v in paths.items()},
             "target": float(target),
             "preferences": prefs,
@@ -623,6 +623,15 @@ def verify_output(row, details=None, *, verified_review=None):
                 verify_pitch(parent, hashes, production["pitch_preview"])
                 if details is not None:
                     details["pitch_preview"] = production["pitch_preview"]
+            timing_requested = pitch_requested and spec.get("report_version", 0) >= 8
+            if timing_requested != ("timing_preview" in production):
+                raise ValueError("Timing alternative decision missing or unexpected")
+            if timing_requested:
+                from timing_preview import verify_timing
+
+                verify_timing(parent, hashes, production["timing_preview"])
+                if details is not None:
+                    details["timing_preview"] = production["timing_preview"]
             if "processor" in policy:
                 expected = "dry" if policy["mode"] == "dry" else policy["processor"]
                 if vocal.get("processor") != expected:
@@ -933,6 +942,7 @@ def child(job, parent):
             preferences=spec["preferences"],
             guide=paths.get("guide", ""),
             include_pitch=spec.get("report_version", 0) >= 7,
+            include_timing=spec.get("report_version", 0) >= 8,
             baseline=paths.get("baseline"),
             mixer=spec.get("mixer"),
             arrangement=spec.get("arrangement"),
