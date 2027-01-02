@@ -570,8 +570,8 @@
     "group": "Engineering",
     "name": "Phase",
     "status": "partial",
-    "route": "profile / audition / diagnose_audio / align_captures",
-    "scope": "stem cancellation and mono regression fallback on synthetic mixes, paired delay correction without drift tracking"
+    "route": "profile / audition / diagnose_audio / align_captures / polarity_preview",
+    "scope": "synthetic cancellation, paired delay correction and stereo polarity previews tested, no drift tracking or live verification"
   },
   {
     "group": "Engineering",

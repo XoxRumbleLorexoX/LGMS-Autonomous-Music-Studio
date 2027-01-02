@@ -434,6 +434,44 @@ def write_report(folder, production, review):
                 lines.append(
                     "<p>Comparison unavailable. " + escape(context["reason"]) + ".</p>"
                 )
+    for role, decision in production.get("polarity_previews", {}).items():
+        name = (
+            "Lead"
+            if role == "vocal"
+            else "Backing"
+            if production.get("vocal")
+            else "Mix"
+        )
+        lines.append(f"<h3>Mono compatibility · {name}</h3>")
+        if decision["status"] == "preview":
+            root = folder / ("Polarity-" + role)
+            edit = decision["edits"][0]
+            before = (
+                "complete cancellation"
+                if edit["original_mono_db"] is None
+                else f"{edit['original_mono_db']:+.2f} dB"
+            )
+            lines.append(
+                f"<p>Right channel inverted on a separate copy. Mono level relative to stereo changed from {before} to {edit['alternative_mono_db']:+.2f} dB. Check whether the original width was intentional.</p>"
+            )
+            lines.append(
+                "<p>Matched stereo · "
+                + link(root / "A.wav", "Original")
+                + " · "
+                + link(root / "B.wav", "Inverted right")
+                + " · "
+                + link(root / "Alternative.wav", "Full alternative")
+                + "</p>"
+            )
+            lines.append(
+                "<p>Fixed gain mono · "
+                + link(root / "MonoA.wav", "Original fold-down")
+                + " · "
+                + link(root / "MonoB.wav", "Alternative fold-down")
+                + ". Keep the same low playback volume even if A is silent.</p>"
+            )
+        else:
+            lines.append("<p>" + escape(decision["reason"]) + "</p>")
     for role, decision in production.get("hum_previews", {}).items():
         name = (
             "Lead"

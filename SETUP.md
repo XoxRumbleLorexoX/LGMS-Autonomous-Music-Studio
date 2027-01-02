@@ -67,7 +67,7 @@ The updater refuses to overwrite ignored files such as local provider configurat
 
 If a check fails after the fast-forward, the new source remains in place. Keep Desktop closed, review the first failure and rerun the updater after correcting it. No automatic reset is performed. For a separate provider rebuild, review the bundled changes and use `source ./mac-env.sh && .venv/bin/python install_upstreams.py --reviewed --rebuild-visualfart --rebuild-yuta`. This runs npm scripts and may install missing providers. Existing approvals are retained.
 
-Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `transition_preview` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
+Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `polarity_preview` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
 
 If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
 
@@ -339,6 +339,22 @@ Open **Report.html** and find **Local reference comparison**. Play **ReferenceCo
 LGMS adjusts gain downwards, measures both 24-bit WAVs again and checks that the integrated loudness gap is at most 0.2 LU and each true peak is at most −1 dBTP. Durations, rates and channel counts can differ between these two recordings. Pick comparable passages and keep device volume fixed. Local sections can differ in loudness. A silent reference yields an unavailable comparison. No listening vote is recorded.
 
 The same option works with `production_pass`. New queued jobs verify source and preview hashes on retrieval and can recreate this pair after a verified mastering checkpoint. Earlier reports can contain band measurements alone. Keep the whole output folder local because it contains a copy of your reference.
+
+## Check stereo cancellation in mono
+
+> Run `polarity_preview` on Stereo.wav. Show the evidence for a possible channel inversion, give me the stereo and mono listening pairs and preserve the source.
+
+Use a standalone 16–32 bit integer stereo PCM WAV at 16–192 kHz within the production size limit. LGMS verifies a local backup. When the result is `unchanged`, check `reason` in **Polarity.json**. A `preview` result gives you three ways to check the edit inside **Polarity-source**.
+
+| Files | What to check |
+| --- | --- |
+| **A.wav** and **B.wav** | Stereo original and alternative matched within 0.2 LU. Check centre placement and width. |
+| **MonoA.wav** and **MonoB.wav** | Original and alternative downmixed with the same fixed attenuation. Keep playback low and constant. A can be silent while B is clearly audible. |
+| **Alternative.wav** | Full-length 32-bit integer copy with only the right channel inverted. Verification checks both channels and both mono files sample by sample. |
+
+New WAV production jobs check inputs flagged for mono loss. See **Report.html** under Mono compatibility or `polarity_previews` in the result. **Polarity-source** covers the mix or backing and **Polarity-vocal** covers an isolated lead. The main mix and its technical holds stay unchanged. Existing jobs and project export comparisons skip the preview.
+
+The tool requires at least two active seconds, consistently opposing channels with correlation at or below −0.95, at least 10 dB of mono loss and distinct alignment evidence at zero delay. Ambiguous periodic signals, changing polarity, weak evidence and unsafe peaks can prevent a preview. Even exact cancellation may be deliberate. Listen before using the alternative. This does not repair time drift or frequency-dependent phase shifts.
 
 ## Align two captures
 

@@ -312,6 +312,7 @@ def _produce(
     include_context=True,
     include_hum=True,
     include_transition=True,
+    include_polarity=True,
 ):
     history = []
     hook = checkpoint
@@ -384,6 +385,10 @@ def _produce(
     report["diagnosis"]["transition_map"] = analyse_transitions(
         mix, rate, "backing" if vocal else "mix"
     )
+    if include_polarity and not baseline:
+        from polarity import flagged
+
+        report["polarity_requested"] = flagged(report["diagnosis"])
     if include_transition and not baseline:
         report["transition_requested"] = True
     if include_hum and not baseline:
@@ -565,6 +570,15 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
     checkpoint("playback_profiles")
     report["playback"] = render_checks(folder, final, rate, retained)
     del final
+    if roles := report.get("polarity_requested"):
+        from polarity import render_polarity, verify_polarity
+
+        verify_inputs(folder / "Inputs", report["input_backups"])
+        alternatives = {
+            role: render_polarity(folder, role, checkpoint) for role in roles
+        }
+        verify_polarity(folder, report["input_backups"], roles, alternatives)
+        report["polarity_previews"] = alternatives
     if report.get("transition_requested"):
         from transition_preview import render_transition, verify_transition
 
@@ -647,6 +661,7 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
         "playback": report["playback"],
         "reference_comparison": report.get("reference_comparison"),
         "hum_previews": report.get("hum_previews", {}),
+        "polarity_previews": report.get("polarity_previews", {}),
         "transition_preview": report.get("transition_preview"),
         "pitch_preview": report.get("pitch_preview"),
         "timing_preview": report.get("timing_preview"),

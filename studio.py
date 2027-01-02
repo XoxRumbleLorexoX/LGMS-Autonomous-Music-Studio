@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from mcp.server.fastmcp import FastMCP
 from audio_metrics import measure
 from alignment import align_captures
+from polarity import polarity_preview
 from vocal_review import vocal_review
 from pitch_preview import pitch_preview
 from timing_preview import timing_preview
@@ -89,6 +90,7 @@ mcp.tool()(transition_map)
 mcp.tool()(transition_preview)
 mcp.tool()(production_pass)
 mcp.tool()(align_captures)
+mcp.tool()(polarity_preview)
 mcp.tool()(blind_compare)
 mcp.tool()(blind_choice)
 mcp.tool()(listening_history)
