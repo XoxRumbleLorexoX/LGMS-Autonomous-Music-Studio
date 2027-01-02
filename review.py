@@ -112,6 +112,8 @@ def _audition(source, target_lufs, destination, checkpoint, save_hash=None, *,
                 prefix="Earlier",
             )
         if mastering_policy is not None:
+            # Even a gain-only or technically rejected trial has an explicit decision.
+            report["personal_hold"] = False
             _apply_mastering_policy(report, mastering_policy)
             verify_mastering_policy(report, mastering_policy)
         elif learn_mastering and report["technical_status"] == "pass":
