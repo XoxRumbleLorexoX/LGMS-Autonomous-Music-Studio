@@ -384,7 +384,9 @@ New production passes return a `delivery` receipt. For queued work use `review_r
 
 > Run verify_delivery on “Copies/Pass-01” using the expected_sha256 from my saved receipt. Tell me which mix was retained, where to find the premaster and whether the technical checks passed.
 
-The tool checks the local `Production.json`, rebuilds the expected file list and checks each listed file’s SHA-256, size and WAV format where applicable. It works without reopening the original inputs. An omitted expected hash checks internal consistency only. A checksum is not a signature. Extra files outside the inventory are ignored. Older runs without an inventory still need their original review workflow.
+For a completed production with a saved worker hash, pass `job` to `verify_delivery`. Omit `folder` for the original delivery location or supply the new location under the same audio root. If you also pass `expected_sha256`, both hashes must agree. Check `worker_hash_checked` to confirm the queue match. The check covers the delivery and backed-up inputs, so `original_sources_checked` is false.
+
+The tool checks the local `Production.json`, rebuilds the expected file list and checks each listed file’s SHA-256, size and WAV format where applicable. It works without reopening the original inputs. Without a job or expected hash, the check establishes internal consistency only. A checksum is not a signature. Extra files outside the inventory are ignored. Older runs without an inventory still need their original review workflow.
 
 - Open `Report.html` for the production history. Follow `retained` in the receipt. A rejected `Review/Candidate.wav` may still exist for comparison. Technical checks never grant release approval.
 - Keep the separate GarageBand session, editable project and project backup. The inventory covers audio delivery only. A second copy on the same disk cannot protect against disk failure.
@@ -395,6 +397,14 @@ The tool checks the local `Production.json`, rebuilds the expected file list and
 New production passes save byte-for-byte WAV copies in **Inputs/** before processing. The same folder may include an isolated vocal, guide take, local reference or pre-edit bounce. Reserve space for the input files as well as the mix, previews and recovery copies. Keep this folder private. A same-disk copy protects against edits but cannot protect against disk failure.
 
 For a queued production, ask LGMS to run `restore_inputs` with the job ID. The tool checks each file against the hashes recorded at submission, then writes a fresh **LGMS-Restored-…/Inputs/** folder alongside the production. It works if the originals move or change and the production folder and queue still exist. It never overwrites the originals. If a backup fails verification, keep all files for inspection. A restored input does not change the old job’s result. Submit a new job for further work.
+
+### Recover an editable mix from an archive
+
+> Use restore_inputs for my completed production job with delivery_folder set to “Copies/Pass-01” and include_session enabled. Verify the retained session and tell me where to open the new copy.
+
+Both options require a completed job with a recorded worker hash. LGMS checks the complete delivery before creating a new folder. Set `include_session` only for deliveries with a stem session. LGMS copies the retained session, its media and the pre-master mix to **Editable/**, then rebuilds and checks the mix. After a rejected revision, the editable session uses the previous balance. **Inputs/** still contains the submitted WAVs, which can include the rejected trial.
+
+To continue editing, call `mix_stems` with the returned `session` and its `session_sha256` as `expected_sha256`. The old job stays attached to its original location. The recovered session contains LGMS mixer controls and audio. GarageBand regions, plug-ins and MIDI require the separate project backup.
 
 For a direct `production_pass`, use the input links in **Report.html**, compare each file with its SHA-256 value and duplicate it before further work. Earlier jobs, standalone reviews and analysis-only calls have no registered input backups. For GarageBand project recovery use `restore_copy` on the working project. WAV copies contain audio only.
 

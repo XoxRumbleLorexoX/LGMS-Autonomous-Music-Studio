@@ -338,19 +338,52 @@ def receipt(root, report):
     }
 
 
-def verify_delivery(folder: str, expected_sha256: str = "") -> dict:
-    """Recheck a local production folder, including moved copies. Supply the saved Production.json SHA-256 for an independent manifest check. Never grants release approval."""
+def verify_delivery(folder: str = "", expected_sha256: str = "", job: str = "") -> dict:
+    """Check a production folder locally. Supply job to use the completed worker's saved hash, even when the originals are offline. Omit folder for the job's original location. A separately supplied Production.json hash must also match. No source verification, edits or release approval."""
+    pinned = None
+    if job:
+        from jobs import (
+            _recorded_hash,
+            database,
+            get,
+            production_spec,
+        )
+        from jobs import folder as job_folder
+
+        with database() as db:
+            row = get(db, job)
+            if row["state"] != "complete" or not row["sha"].startswith("pass:"):
+                raise ValueError("Choose a completed production job")
+            pinned = _recorded_hash(db, row, require=True)
+        if not pinned:
+            raise ValueError(
+                "No saved worker hash. Verify by folder and an independent manifest hash instead"
+            )
+        if expected_sha256 and expected_sha256 != pinned:
+            raise ValueError("Supplied hash conflicts with the worker record")
+        if not folder:
+            folder = str(job_folder(row))
+        spec = production_spec(row)
+    if not folder:
+        raise ValueError("Supply a delivery folder or completed job")
     root = media(folder)
     path = _file(root, "Production.json")
     sha = digest(path)
-    if expected_sha256 and sha != expected_sha256:
+    if (expected_sha256 and sha != expected_sha256) or (pinned and sha != pinned):
         raise ValueError("Production manifest changed")
     report = _json(root, "Production.json")
     if "delivery" not in report:
         raise ValueError("This production predates the delivery inventory")
+    if job and report.get("input_backups") != spec["hashes"]:
+        raise ValueError("Delivery inputs differ from the queue")
     if inventory(root, report) != report["delivery"]:
         raise ValueError("Delivery inventory changed")
     result = receipt(root, report)
     if result["manifest_sha256"] != sha:
         raise ValueError("Production manifest changed during verification")
-    return {**result, "external_hash_checked": bool(expected_sha256)}
+    return {
+        **result,
+        "external_hash_checked": bool(expected_sha256 or pinned),
+        "worker_hash_checked": bool(pinned),
+        "original_sources_checked": False,
+    }

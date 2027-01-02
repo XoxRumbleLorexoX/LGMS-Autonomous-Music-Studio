@@ -39,7 +39,7 @@ With the [local plugin enabled](SETUP.md#chatgpt-desktop), put two aligned PCM W
 | **[Playback/](SETUP.md#playback-checks-and-listener-notes)** | Hear the same passage through six simulated playback conditions. Record real device observations separately with `playback_feedback`. |
 | **[Report.html](SETUP.md#local-production-report)** | Play matched previews locally, compare delivery measurements and find the retained audio, decisions and rollback instructions. |
 | **ChangeHistory.jsonl** | See each attempted edit, which mix survived the checks and when the worker recovered a run. |
-| **[Inputs/](SETUP.md#recover-production-inputs)** | Find verified, untouched WAV copies. For a queued production, use `restore_inputs` to recover them to a fresh folder. |
+| **[Inputs/](SETUP.md#recover-production-inputs)** | Find verified, untouched WAV copies. Use `restore_inputs` to recover them and the retained editable LGMS session from a verified queue delivery. |
 | **Production.json** | Inspect the technical decision, timestamps, input fingerprints and the version retained for comparison. |
 
 **Prefer a blind test?** Compare [either mastering attempt](SETUP.md#hear-each-mastering-attempt) with the premaster using `mastering_comparison` on a completed job. For other material, give `blind_compare` two aligned exports. Open the local player, switch between randomised versions and record A, B, tie or neither with `blind_choice`. [Listening guide →](SETUP.md#blind-listening)
@@ -56,7 +56,7 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 
 | You have | Start with | What LGMS can do |
 | --- | --- | --- |
-| A production folder you’ve moved or backed up | [`verify_delivery`](SETUP.md#verify-an-audio-delivery) | Check the audio, previews, report and input copies against a saved receipt. Find the retained mix even when a revision was rejected. |
+| A production folder you’ve moved or backed up | [`verify_delivery`](SETUP.md#verify-an-audio-delivery) | Check the audio, previews, report and input copies against a saved receipt or the worker’s recorded hash. Find the retained mix even when a revision was rejected. |
 | 2–16 aligned WAV stems | [`mix_stems`](SETUP.md#edit-a-local-stem-mix) | Build a portable, editable LGMS session. Reopen it locally and render a new balance while keeping each earlier version. |
 | A session to take into another DAW | [`export_session_stems`](SETUP.md#print-stems-for-another-daw) | Print aligned 24-bit WAVs with gain, balance, mutes and automation applied. Check their sum against the saved session mix. |
 | An archived stem export | [`verify_exported_stems`](SETUP.md#verify-an-archived-stem-export) | Rebuild the sum and check it against the included session mix, even if the original session has moved. |

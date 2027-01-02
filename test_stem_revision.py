@@ -91,8 +91,20 @@ class Revision(unittest.TestCase):
             verify_delivery(str(moved), receipt["manifest_sha256"])["stem_session"],
             receipt["stem_session"],
         )
+        from input_copies import restore_inputs
         from stem_export import export_session_stems
 
+        with self.assertRaisesRegex(ValueError, "manifest changed"):
+            restore_inputs(self.parent, str(moved), True)
+        restored = restore_inputs(first, str(moved), True)
+        self.assertEqual(
+            restored["session_sha256"], receipt["previous_stem_session_sha256"]
+        )
+        self.assertFalse(
+            json.loads(Path(restored["session"]).read_text())["tracks"][1]["controls"][
+                "mute"
+            ]
+        )
         printed = export_session_stems(str(moved), receipt["manifest_sha256"])
         self.assertEqual(
             printed["session_sha256"], receipt["previous_stem_session_sha256"]

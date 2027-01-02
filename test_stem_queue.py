@@ -238,3 +238,45 @@ class Transport(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(verification["stem_replay_error"], 0.0)
             self.assertFalse(verification["release_approved"])
+
+            pinned = await invoke("verify_delivery", job=job)
+            self.assertTrue(pinned["worker_hash_checked"])
+            moved = Path(status["folder"]).rename(root / "Archived")
+            Path(session["session"]).parent.rename(root / "Offline")
+            (root / "Ref.wav").rename(root / "FormerReference.wav")
+            from input_copies import restore_inputs
+
+            with self.assertRaisesRegex(ValueError, "conflicts"):
+                verify_delivery(str(moved), "0" * 64, job=job)
+            with self.assertRaisesRegex(ValueError, "manifest changed"):
+                raw = (moved / "Production.json").read_bytes()
+                (moved / "Production.json").write_bytes(raw + b" ")
+                restore_inputs(job, "Archived", True)
+            self.assertFalse(list(root.glob("LGMS-Restored-*")))
+            (moved / "Production.json").write_bytes(raw)
+            checked = await invoke("verify_delivery", folder="Archived", job=job)
+            self.assertFalse(checked["original_sources_checked"])
+            self.assertTrue(checked["worker_hash_checked"])
+            restored = await invoke(
+                "restore_inputs",
+                job=job,
+                delivery_folder="Archived",
+                include_session=True,
+            )
+            self.assertEqual(restored["manifest_sha256"], receipt["manifest_sha256"])
+            self.assertEqual(restored["session_sha256"], session["session_sha256"])
+            self.assertEqual(restored["sha256"], info["input_backups"])
+            self.assertFalse(restored["release_approved"])
+            self.assertFalse(
+                Path(restored["session"]).samefile(moved / receipt["stem_session"])
+            )
+            moved.rename(root / "ArchivedAgain")
+            replay = await invoke(
+                "verify_stem_session",
+                session=restored["session"],
+                expected_sha256=restored["session_sha256"],
+            )
+            self.assertEqual(replay["maximum_sample_error"], 0)
+            self.assertEqual(
+                (await invoke("review_status", job=job))["folder"], status["folder"]
+            )

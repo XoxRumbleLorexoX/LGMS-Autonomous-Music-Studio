@@ -64,6 +64,20 @@ class InputTransport(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(recovered["sha256"], report["input_backups"])
             self.assertEqual(Path(recovered["files"]["source"]).read_bytes(), saved)
             self.assertFalse(source.exists())
+            archive = Path(status["folder"]).rename(root / "Archived")
+            failed = await client.call_tool(
+                "restore_inputs",
+                {"job": job, "delivery_folder": str(archive), "include_session": True},
+            )
+            self.assertTrue(failed.isError)
+            self.assertEqual(len(list(root.glob("LGMS-Restored-*"))), 1)
+            recovered = await invoke(
+                "restore_inputs", job=job, delivery_folder="Archived"
+            )
+            self.assertEqual(Path(recovered["files"]["source"]).read_bytes(), saved)
+            self.assertEqual(
+                recovered["manifest_sha256"], status["recorded_manifest_sha256"]
+            )
 
     async def test_selective_mix(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()

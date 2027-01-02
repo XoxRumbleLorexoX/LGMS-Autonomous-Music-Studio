@@ -67,7 +67,7 @@
     "name": "Restore",
     "status": "tested",
     "route": "restore_copy / restore_inputs",
-    "scope": "recover project and queued production inputs to fresh folders"
+    "scope": "recover projects, queued WAVs and retained editable LGMS sessions from moved deliveries on synthetic fixtures"
   },
   {
     "group": "Transport",

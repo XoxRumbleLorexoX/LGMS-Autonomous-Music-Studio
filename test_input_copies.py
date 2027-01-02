@@ -71,6 +71,30 @@ class Copies(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "backup changed"):
             verify_inputs(path.parent, {"source": self.hashes["source"]})
 
+    def test_archive_needs_completed_pin(self):
+        from delivery_inventory import verify_delivery
+
+        with self.assertRaisesRegex(ValueError, "completed production"):
+            restore_inputs(self.job, str(self.folder))
+        with jobs.database() as db:
+            jobs.mark(db, self.job, "complete", "fixture")
+        with self.assertRaisesRegex(ValueError, "Missing recorded"):
+            verify_delivery(job=self.job)
+        with jobs.database() as db:
+            db.execute("DELETE FROM output_hashes WHERE job=?", (self.job,))
+        with self.assertRaisesRegex(ValueError, "No saved worker hash"):
+            restore_inputs(self.job, str(self.folder), True)
+        self.assertFalse(list(self.root.glob("LGMS-Restored-*")))
+
+    def test_space(self):
+        with (
+            patch("input_copies.shutil.disk_usage") as usage,
+            self.assertRaisesRegex(ValueError, "Insufficient space"),
+        ):
+            usage.return_value.free = 0
+            restore_inputs(self.job)
+        self.assertFalse(list(self.root.glob("LGMS-Restored-*")))
+
     def test_exclusive(self):
         with self.assertRaises(FileExistsError):
             snapshot_inputs(self.folder, self.sources, self.hashes)

@@ -13,7 +13,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 7 | Project | Close | Mac untested | visualfart:gb_close_project save on close, discard prohibited |
 | 8 | Project | List projects | tested | list_projects top-level folders |
 | 9 | Project | Backup | tested | snapshot for projects, verified Inputs/ WAVs for new production passes |
-| 10 | Project | Restore | tested | restore_copy for projects, restore_inputs for queued production WAVs on synthetic fixtures |
+| 10 | Project | Restore | tested | restore_copy / restore_inputs recover projects, queued WAVs and retained editable LGMS sessions from moved deliveries on synthetic fixtures |
 | 11 | Transport | Play | Mac untested | visualfart:gb_play  |
 | 12 | Transport | Stop | Mac untested | visualfart:gb_stop  |
 | 13 | Transport | Record | pending | -  |
