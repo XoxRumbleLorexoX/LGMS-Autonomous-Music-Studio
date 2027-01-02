@@ -2,6 +2,8 @@ import asyncio
 import json
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -170,6 +172,95 @@ class RoundTrip(unittest.IsolatedAsyncioTestCase):
             Path(review["retained"]).read_bytes(), Path(result["baseline"]).read_bytes()
         )
         self.assertFalse(review["release_approved"])
+        self.assertIn("Editable GarageBand project", page)
+        receipt = review["delivery"]
+        self.assertTrue(receipt["editable_project_included"])
+        self.assertEqual(receipt["garageband"]["retained"], "Backup.band")
+        moved = Path(review["report"]).parent.rename(self.root / "Moved")
+        self.src.rename(self.root / "offline.band")
+        self.active.parent.rename(self.root / "old-session")
+        restored = studio.restore_delivery_project("Moved", job=result["job"])
+        self.assertEqual((Path(restored["working"]) / "Data").read_text(), "original")
+        # A clean server with no access to the test worker database.
+        from mcp import ClientSession, StdioServerParameters
+        from mcp.client.stdio import stdio_client
+
+        home = self.root / "fresh-home"
+        home.mkdir()
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=[str(Path(studio.__file__).resolve())],
+            env={**os.environ, "HOME": str(home), "LGMS_AUDIO_ROOT": str(self.root)},
+        )
+        async with stdio_client(params) as streams, ClientSession(*streams) as client:
+            await client.initialize()
+            reply = await client.call_tool(
+                "restore_delivery_project",
+                {
+                    "folder": "Moved",
+                    "expected_sha256": receipt["manifest_sha256"],
+                    "version": "edited",
+                },
+            )
+            self.assertFalse(reply.isError, reply.content)
+            edited = reply.structuredContent or json.loads(reply.content[0].text)
+            self.assertFalse(edited["garageband_opened"])
+        self.assertNotEqual(edited["sha256"], restored["sha256"])
+        self.assertEqual(edited["sha256"], review["mixer"]["working_sha256"])
+        (Path(edited["working"]) / "Data").write_text("another edit")
+        self.assertTrue(
+            studio.verify_delivery("Moved", receipt["manifest_sha256"])[
+                "editable_project_included"
+            ]
+        )
+        with self.assertRaisesRegex(ValueError, "saved manifest hash"):
+            studio.restore_delivery_project("Moved")
+        (moved / "GarageBand" / "Edit.band" / "Data").write_text("damaged")
+        with self.assertRaisesRegex(ValueError, "Changed archived"):
+            studio.restore_delivery_project("Moved", receipt["manifest_sha256"])
+
+    async def test_partial_project_delivery_recovery(self):
+        result = await studio.project_mix_pass("test.band", self.tracks)
+        job = result["job"]
+        with jobs.database() as db:
+            db.execute("UPDATE jobs SET attempts=1 WHERE id=?", (job,))
+            jobs.mark(db, job, "running", "preflight")
+        interrupt = """
+import jobs,os,sys,project_delivery
+save=project_delivery.save_projects
+def crash(root,identity,checkpoint):
+    def stop(stage):
+        checkpoint(stage)
+        if stage=="archive_edit":
+            os._exit(79)
+    save(root,identity,stop)
+project_delivery.save_projects=crash
+jobs.child(sys.argv[1],os.getppid())
+"""
+        run = await asyncio.to_thread(
+            subprocess.run,
+            [sys.executable, "-c", interrupt, job],
+            cwd=Path(jobs.__file__).parent,
+            start_new_session=True,
+            timeout=180,
+            check=False,
+        )
+        self.assertEqual(run.returncode, 79)
+        old = Path(jobs.review_status(job)["folder"])
+        saved = old / "GarageBand" / "Backup.band"
+        self.assertTrue(saved.is_dir())
+        self.assertFalse((old / "GarageBand" / "Edit.band").exists())
+        self.assertTrue(await asyncio.to_thread(jobs.worker))
+        review = jobs.review_result(job)
+        self.assertTrue(review["recovered_from_master"])
+        self.assertTrue(review["delivery"]["editable_project_included"])
+        self.assertEqual(
+            studio.verify_delivery(job=job)["garageband"],
+            review["delivery"]["garageband"],
+        )
+        self.assertEqual((saved / "Data").read_text(), "original")
+        self.assertFalse((old / "GarageBand" / "Edit.band").exists())
+        self.assertEqual((self.opens, self.edits), (2, 1))
 
     async def test_disconnected_after_commit(self):
         def interrupted(*args):

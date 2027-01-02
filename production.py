@@ -389,6 +389,7 @@ def _produce(
     baseline=None,
     mixer=None,
     arrangement=None,
+    project_identity=None,
     save_review=None,
     save_hash=None,
     guide="",
@@ -617,11 +618,21 @@ def _produce(
         mixer,
         arrangement,
         save_hash,
+        project_identity=project_identity,
     )
 
 
 def finish_delivery(
-    folder, paths, report, result, hook, mixer=None, arrangement=None, save_hash=None
+    folder,
+    paths,
+    report,
+    result,
+    hook,
+    mixer=None,
+    arrangement=None,
+    save_hash=None,
+    *,
+    project_identity=None,
 ):
     """Finish a new or verified checkpointed production without re-running mastering."""
     hashes = report["input_sha256"]
@@ -784,6 +795,13 @@ def finish_delivery(
 
             checkpoint("retained_dry_session")
             report["dry_bundle"] = save_dry_bundle(retained.parent, paths[0], paths[-1])
+    if project_identity is not None:
+        from project_delivery import save_projects
+
+        if not baseline:
+            raise ValueError("GarageBand archive requires a project comparison")
+        save_projects(folder, project_identity, checkpoint)
+        report["project_identity"] = project_identity
     checkpoint("production_manifest")
     review_path = Path(result["folder"]) / "Review.json"
     review_hash = digest(review_path)

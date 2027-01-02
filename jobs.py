@@ -699,6 +699,7 @@ def enqueue_revision(edited, baseline, final, initial, target, kind, evidence):
             "preferences": studio_preferences(),
             kind: evidence,
             "project_identity": identity,
+            "archive_project": True,
         },
         sort_keys=True,
     )
@@ -1105,6 +1106,8 @@ def verify_output(row, details=None, *, verified_review=None):
                 names.update(production["stem_files"])
         if (
             production["input_sha256"] != [hashes[k] for k in ROLES if k in hashes]
+            or production.get("project_identity")
+            != (spec["project_identity"] if spec.get("archive_project") else None)
             or production.get("mixer") != spec.get("mixer")
             or production.get("arrangement") != spec.get("arrangement")
             or production["preferences"] != spec["preferences"]
@@ -1559,6 +1562,9 @@ def resume_delivery(row, spec, checkpoint):
         checkpoint,
         spec.get("mixer"),
         arrangement=spec.get("arrangement"),
+        project_identity=spec["project_identity"]
+        if spec.get("archive_project")
+        else None,
         save_hash=lambda sha: _save_hash(row, sha),
     )
 
@@ -1629,6 +1635,9 @@ def child(job, parent):
             baseline=paths.get("baseline"),
             mixer=spec.get("mixer"),
             arrangement=spec.get("arrangement"),
+            project_identity=spec["project_identity"]
+            if spec.get("archive_project")
+            else None,
             save_hash=lambda sha: _save_hash(row, sha),
             save_review=lambda report, result: save_delivery_checkpoint(
                 row, spec, report, result

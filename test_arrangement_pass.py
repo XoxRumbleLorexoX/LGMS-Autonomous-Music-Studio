@@ -122,6 +122,14 @@ class ArrangementPass(unittest.IsolatedAsyncioTestCase):
         )
         page = Path(review["report"]).read_text()
         self.assertIn("Experimental arrangement", page)
+        restored = await asyncio.to_thread(
+            studio.restore_delivery_project, job=result["job"], version="edited"
+        )
+        self.assertEqual(restored["sha256"], result["working_sha256"])
+        self.assertEqual(
+            (Path(restored["working"]) / DATA).read_bytes(),
+            (self.active / DATA).read_bytes(),
+        )
         self.assertIn("Track 4 · Drums", page)
         self.assertNotIn("slider positions", page)
         trial = await asyncio.to_thread(studio.mixer_comparison, result["job"])

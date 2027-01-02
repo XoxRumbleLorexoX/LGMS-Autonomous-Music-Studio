@@ -27,7 +27,7 @@ if sys.argv[2]:
             decision.update(promote=False,reasons=["fixture forces a second render"])
         return decision
     selection.evaluate=hold_first
-def interrupt(folder,*args):
+def interrupt(folder,*args,**kwargs):
     (folder/"Mono.wav").write_bytes(b"incomplete")
     os._exit(79)
 production.finish_delivery=interrupt

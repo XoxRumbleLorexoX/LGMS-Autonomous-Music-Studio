@@ -57,6 +57,7 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 
 | You have | Start with | What LGMS can do |
 | --- | --- | --- |
+| A moved mixer or arrangement delivery | [`restore_delivery_project`](SETUP.md#restore-an-archived-garageband-project) | Recover the retained, original or edited GarageBand project into a fresh session using a saved receipt. |
 | A production folder you’ve moved or backed up | [`verify_delivery`](SETUP.md#verify-an-audio-delivery) | Check the audio, previews, report and input copies against a saved receipt or the worker’s recorded hash. Find the retained mix even when a revision was rejected. |
 | 2–16 aligned WAV stems | [`mix_stems`](SETUP.md#edit-a-local-stem-mix) | Build a portable, editable LGMS session. Reopen it locally and render a new balance while keeping each earlier version. |
 | A session to take into another DAW | [`export_session_stems`](SETUP.md#print-stems-for-another-daw) | Print aligned 24-bit WAVs with gain, balance, mutes and automation applied. Check their sum against the saved session mix. |

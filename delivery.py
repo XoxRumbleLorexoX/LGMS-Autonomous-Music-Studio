@@ -348,6 +348,15 @@ def write_report(folder, production, review):
             f"<tr><td>{link(path, path.name)}</td><td>{stats['lufs']:.2f}</td><td>{stats['dbtp']:.2f}</td><td>{stats['lra']:.1f}</td></tr>"
         )
     lines.append("</table><h2>Production decisions</h2>")
+    if "project_identity" in production:
+        package = (
+            "Backup.band"
+            if Path(production["retained"]).name == "Baseline.wav"
+            else "Edit.band"
+        )
+        lines.append(
+            f"<h3>Editable GarageBand project</h3><p>The retained audio comes from GarageBand/{package}. Both the saved edit and the original backup are included. Mastering is in the separate audio files. Use restore_delivery_project to work on a fresh copy. Playback and external plug-ins still need checking on your Mac.</p>"
+        )
     if arrangement:
         lines.append(
             "<p>Experimental arrangement · "

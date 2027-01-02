@@ -391,8 +391,30 @@ The tool checks the local `Production.json`, rebuilds the expected file list and
 New vocal passes also rebuild the proposed balance from the backed-up lead and backing before delivery, including when resuming from a mastering checkpoint. Run `verify_delivery` to repeat this step after moving the folder. It rechecks the de-essing decision, backing controls and every channel of `Lead.wav`, `Backing.wav` and `VocalMix.wav`. Swapped stems can still sum to the same mix, so each file must match its own reconstruction within 0.0000002 of full scale. See `vocal_replay.maximum_sample_error` for the largest difference per file. Replay uses the local processing code and adds processing time. Older policies without a replay check retain their existing verification. This test does not judge musical quality or guarantee the proposed version won.
 
 - Open `Report.html` for the production history. Follow `retained` in the receipt. A rejected `Review/Candidate.wav` may still exist for comparison. Technical checks never grant release approval.
-- Keep the separate GarageBand session, editable project and project backup. The inventory covers audio delivery only. A second copy on the same disk cannot protect against disk failure.
+- Keep the original GarageBand session and an independent backup. Check `editable_project_included` before relying on the delivery folder for project recovery. A second copy on the same disk cannot protect against disk failure.
 - Keep the folder private. It includes input recordings and metadata with local paths. After moving it, use the relative paths in `delivery.files`. Moving a folder does not migrate the worker database or rebind old jobs.
+
+## Restore an archived GarageBand project
+
+New `project_mix_pass` and `project_arrangement_pass` jobs include two saved packages inside the delivery. Allow space for two additional project copies plus the audio renders. The worker checks available space before copying. The delivery contains private recordings. Keep it in local storage outside synced folders.
+
+| Folder | Contents |
+|---|---|
+| `GarageBand/Backup.band` | Verified copy of the saved pre-edit project |
+| `GarageBand/Edit.band` | Saved working copy behind the edited bounce |
+| `Review/` | Separate mastering renders and listening previews |
+
+Keep the receipt’s `manifest_sha256` separately. Copy the entire production folder. To recover on a fresh installation, place the folder inside the local audio root and ask LGMS to do the following.
+
+> Run restore_delivery_project with folder "Moved/Pass-01", expected_sha256 from my saved receipt and version "retained". Return the new backup and working paths. Leave GarageBand closed.
+
+On the original installation, use the completed `job` instead of the hash. Supply `folder` if you moved the delivery. The tool checks the delivery and both project fingerprints, then creates a new session containing a verified backup and a working copy. Reserve space for two copies of the chosen package. Open only the new working copy. Leave the archived packages unchanged.
+
+- `retained` follows the audio decision. If LGMS held the pre-edit baseline, this selects the backup.
+- `edited` recovers the proposed edit even if the baseline won.
+- `original` starts again from the pre-edit backup.
+
+The receipt records the package fingerprints, file counts and byte totals under `garageband.packages`. Verification covers file paths and contents. External instruments, plug-ins, linked media outside the packages and unsaved changes are outside that check. Audition a disposable restored copy on your Mac before trusting playback. The separate WAV master is not embedded in the project. Earlier jobs and audio-only passes have no archived GarageBand project.
 
 ## Recover production inputs
 

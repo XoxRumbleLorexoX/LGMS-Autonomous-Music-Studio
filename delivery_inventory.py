@@ -308,6 +308,10 @@ def inventory(root, report):
     if "change_history" in report:
         change_history.verify(root, report, review)
         session["change_history"] = report["change_history"]
+    if "project_identity" in report:
+        from project_delivery import verify_projects
+
+        session["garageband"] = verify_projects(root, report, retained)
     candidate = (
         retained == "Review/Candidate.wav" and report["technical_status"] == "pass"
     )
@@ -326,7 +330,7 @@ def inventory(root, report):
             if n.endswith("/Alternative.wav") or n == "Harmony/Layered.wav"
         ],
         "backups": [n for n in files if n.startswith("Inputs/")],
-        "editable_project_included": False,
+        "editable_project_included": "garageband" in session,
         "files": files,
     }
 
@@ -337,12 +341,14 @@ def receipt(root, report):
     if json.loads(raw) != json.loads(json.dumps(report, allow_nan=False)):
         raise ValueError("Production manifest changed before receipt")
     result = report["delivery"]
+    packages = list(result.get("garageband", {}).get("packages", {}).values())
     return {
         "manifest": str(manifest),
         "manifest_sha256": hashlib.sha256(raw).hexdigest(),
         "premaster_sha256": result["files"][result["premaster"]]["sha256"],
-        "verified_files": len(result["files"]),
-        "verified_bytes": sum(i["bytes"] for i in result["files"].values()),
+        "verified_files": len(result["files"]) + sum(p["files"] for p in packages),
+        "verified_bytes": sum(i["bytes"] for i in result["files"].values())
+        + sum(p["bytes"] for p in packages),
         **{k: v for k, v in result.items() if k != "files"},
     }
 
