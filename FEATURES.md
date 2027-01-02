@@ -52,7 +52,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 46 | Arrangement | Tempo | Mac untested | visualfart:gb_set_tempo  |
 | 47 | Arrangement | Key | tested | arrange_score MIDI key signature only, live LCD untested |
 | 48 | Arrangement | Time signature | tested | arrange_score MIDI meter only, live LCD untested |
-| 49 | Arrangement | Section planning | tested | plan_sections timed markers, section clips and repeats |
+| 49 | Arrangement | Section planning | tested | plan_sections / transition_map timed markers, section clips, repeats and level, balance and gap cues tested on synthetic WAVs |
 | 50 | Arrangement | Variation generation | partial | arrange_notes / region_arrangement / arrangement_preferences seeded timing and velocity, sparse and driving variants, synthetic guide comparisons |
 | 51 | Sound | List instruments | Mac untested | yuta:list_sounds  |
 | 52 | Sound | Set instrument | Mac untested | yuta:set_sound  |

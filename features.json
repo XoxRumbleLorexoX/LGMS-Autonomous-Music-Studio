@@ -339,8 +339,8 @@
     "group": "Arrangement",
     "name": "Section planning",
     "status": "tested",
-    "route": "plan_sections",
-    "scope": "timed markers, section clips and repeats"
+    "route": "plan_sections / transition_map",
+    "scope": "timed markers, section clips, repeats and level, balance and gap cues tested on synthetic WAVs"
   },
   {
     "group": "Arrangement",

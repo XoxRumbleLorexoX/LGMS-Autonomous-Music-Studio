@@ -30,6 +30,7 @@ from projects import media
 from reference_pair import render_reference
 from release import release_check
 from review import _audition, matched_previews
+from structure import analyse as analyse_transitions
 from timing_preview import render_timing, verify_timing
 from vendor.svedki.analysis.gbanalyze import rhythm, tonality
 from vocal_context import KINDS, render_context, verify_context
@@ -259,6 +260,9 @@ def diagnose_audio(source: str, vocal: str = "") -> dict:
             raise ValueError("Align sample rates")
     result = diagnose(mix, rate, voice)
     result["harmonic_map"] = analyse_harmony(mix, rate, "backing" if vocal else "mix")
+    result["transition_map"] = analyse_transitions(
+        mix, rate, "backing" if vocal else "mix"
+    )
     if vocal:
         result["vocal_review"] = analyse_lead(voice, rate)
     if hashes != [digest(p) for p in paths]:
@@ -373,6 +377,10 @@ def _produce(
     report["diagnosis"] = diagnose(mix, rate, voice if vocal else None)
     checkpoint("harmonic_map")
     report["diagnosis"]["harmonic_map"] = analyse_harmony(
+        mix, rate, "backing" if vocal else "mix"
+    )
+    checkpoint("transition_map")
+    report["diagnosis"]["transition_map"] = analyse_transitions(
         mix, rate, "backing" if vocal else "mix"
     )
     if include_hum and not baseline:

@@ -67,7 +67,7 @@ The updater refuses to overwrite ignored files such as local provider configurat
 
 If a check fails after the fast-forward, the new source remains in place. Keep Desktop closed, review the first failure and rerun the updater after correcting it. No automatic reset is performed. For a separate provider rebuild, review the bundled changes and use `source ./mac-env.sh && .venv/bin/python install_upstreams.py --reviewed --rebuild-visualfart --rebuild-yuta`. This runs npm scripts and may install missing providers. Existing approvals are retained.
 
-Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `harmonic_map` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
+Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `transition_map` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
 
 If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
 
@@ -541,6 +541,18 @@ The same input analysis runs before vocal treatment and mastering in new product
 | Steady tone | A narrow 50 or 60 Hz peak exceeds nearby bins by 20 dB for at least three consecutive seconds. Check whether it belongs to the music. |
 
 These are listening cues. Severity sets the review order and confidence is qualitative. A flagged frequency alone never triggers a notch, polarity flip or repair. A clear report cannot certify a recording as distortion-free or release-ready.
+
+## Find transitions and quiet gaps
+
+> Run `transition_map` on Mix.wav. Give me the three strongest transitions, what changed at each one and any internal gaps to check. Keep the original untouched.
+
+Use a local PCM WAV at 16 kHz or above with at most 32 million channel samples. The tool only reads the file. Open **Report.html → Arrangement cues** after a new production, or check **diagnosis.transition_map** in `production_pass` and `review_result`. For a read-only diagnosis the map is under `diagnose_audio` → `transition_map`. With separate backing and vocal files, the map describes the backing before processing.
+
+The graph shows half-second RMS levels. Gold lines mark up to three changes to hear first. Lavender spans show internal quiet gaps of at least one second. Leading and trailing quiet are excluded from the gap list. The quiet threshold is 40 dB below the 90th percentile of window levels, with a floor of −70 dBFS.
+
+Each transition compares two seconds on each side of a half-second boundary. LGMS flags sustained level changes of at least 5 dB or shifts of at least 40% of the measured energy distribution across five frequency bands. It checks three neighbouring windows on each side and keeps strong cues at least two seconds apart. The report lists up to 60 transitions and 60 gaps. Timestamps are approximate.
+
+Listen for a lost entrance, a sudden change in bass weight or a tail that ends early. A rest, a drop or a change of instrumentation may be deliberate. These measurements do not assign verse or chorus labels, make edits or determine release readiness.
 
 ## Map keys and chords over time
 
