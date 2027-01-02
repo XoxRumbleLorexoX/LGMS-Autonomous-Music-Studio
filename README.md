@@ -55,6 +55,7 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 | A sudden jump in volume | [`transition_preview`](SETUP.md#audition-a-smoother-level-transition) | Hear a short gain adjustment on a separate copy and compare the level change before and after. |
 | A mix or backing with an uncertain key | [`harmonic_map`](SETUP.md#map-keys-and-chords-over-time) | See likely triads, competing key estimates and possible changes across the track. |
 | A steady low buzz | [`hum_preview`](SETUP.md#audition-a-possible-hum-reduction) | Audition a reduction at 50 or 60 Hz on a separate copy and check whether the tone belongs to the music. |
+| A lead that needs a supporting voice | [`vocal_harmony_preview`](SETUP.md#audition-a-vocal-harmony) | Draft an editable MIDI third above or below the lead. Hear a synthetic vowel guide with the backing and compare at matched loudness. |
 | An isolated lead, optionally with a guide take | [`vocal_review`](SETUP.md#review-a-vocal-take) | Locate sustained pitch offsets and compare voiced entrances against a guide. Both recordings stay untouched. |
 | Separate vocal phrases and an aligned guide | [`timing_preview`](SETUP.md#audition-a-timing-alternative) | Move early or late phrases on a copy, preserving their samples and the total duration. Requires digital silence around the phrases. |
 | A completed job with a vocal alternative | [`vocal_edit_comparison`](SETUP.md#hear-a-vocal-edit-with-the-backing) | Hear the original and edited lead over the same backing in random order, matched within 0.2 LU. |
@@ -92,7 +93,7 @@ Run `bash install-macos.sh` for the Python studio. For GarageBand providers, fol
 
 ## What has been verified?
 
-**42** tested in the documented Linux scope · **27** partial · **39** awaiting Mac tests · **2** pending
+**42** tested in the documented Linux scope · **28** partial · **39** awaiting Mac tests · **1** pending
 
 The [capability ledger](FEATURES.md) lists the evidence for each item. A technical pass still needs a listener. The [acceptance benchmark](ONE_PASS_GOAL.md) requires real projects and independent votes. Fully autonomous creative production remains a development goal.
 

@@ -104,8 +104,8 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 98 | Workflow | Namespaced tools | tested | run_route  |
 | 99 | Workflow | Approval gate | partial | invoke_tool local allowlist |
 | 100 | Workflow | Health check | partial | desktop.py stdio probe |
-| 101 | Advanced | Vocal generation | pending | -  |
-| 102 | Advanced | Harmony generation | partial | region_harmony / region_arrangement / project_arrangement_pass synthetic chord-based edits and simulated Mac exports, live verification pending |
+| 101 | Advanced | Vocal generation | partial | vocal_harmony_preview synthetic vowel guide from stable isolated pitches, no lyrics or voice cloning, real takes unverified |
+| 102 | Advanced | Harmony generation | partial | region_harmony / region_arrangement / project_arrangement_pass / vocal_harmony_preview synthetic chord-based edits, editable vocal thirds and simulated Mac exports, live verification pending |
 | 103 | Advanced | Humanisation | tested | arrange_notes  |
 | 104 | Advanced | Quantisation | tested | arrange_notes  |
 | 105 | Advanced | Mastering | partial | master_bounce / export_master AIFF and WAV level mastering plus linked peak control in audition tested locally, live GarageBand export untested |

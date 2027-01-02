@@ -67,7 +67,7 @@ The updater refuses to overwrite ignored files such as local provider configurat
 
 If a check fails after the fast-forward, the new source remains in place. Keep Desktop closed, review the first failure and rerun the updater after correcting it. No automatic reset is performed. For a separate provider rebuild, review the bundled changes and use `source ./mac-env.sh && .venv/bin/python install_upstreams.py --reviewed --rebuild-visualfart --rebuild-yuta`. This runs npm scripts and may install missing providers. Existing approvals are retained.
 
-Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `verify_delivery` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
+Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `vocal_harmony_preview` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
 
 If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
 
@@ -463,6 +463,22 @@ For a separate backing and vocal, start with OriginalComparison/A.wav and B.wav.
 
 Production.json records whole_mix measurements, review reasons and up to 100 timestamped events. For an initial vocal job, when whole_mix flags a problem, retained points to Dry.wav for comparison and the overall status cannot pass. The selected path still identifies the mastering choice for audition. Review/A.wav and Review/B.wav in a queued job cover only the mastering stage. Earlier jobs lack the new full-chain check. Submit a new job to evaluate them.
 
+
+## Audition a vocal harmony
+
+> Use vocal_harmony_preview with source Lead.wav, backing Backing.wav, key F minor, bpm 94 and direction above. Show me the matched previews, the editable part and any notes you skipped. Leave the project untouched.
+
+Use your actual fixed tempo (20–300 BPM) and major or natural minor key. Choose `above` or `below` (default). Supply an isolated monophonic lead. The optional backing must start at the same point and share the lead’s frame count and rate. Use local mono or stereo integer PCM WAVs of at least one second, 16–192 kHz, up to 32 million channel samples each.
+
+LGMS follows the stronger lead channel, keeps stable in-key notes lasting 0.2–20 seconds and proposes a diatonic third in MIDI range 40–84. When the backing yields a sustained triad estimate, LGMS omits proposed pitches outside the triad for overlaps of at least 100 ms. Unrecognised chords receive no such check. Short runs, expressive slides and tuning changes can confuse the detector. If no notes survive, the tool returns `skipped` without writing an output folder.
+
+A successful preview creates a private **LGMS-Harmony-** folder beside the lead.
+
+- Play **A.wav** for the original balance and **B.wav** for the same sources plus the guide. The previews are matched within 0.2 LU. The backing and lead are summed at unity before a common safety trim when both are present.
+- **Guide.wav** is the synthetic “ah” part alone. **Layered.wav** includes it with the supplied audio. **Balance.wav** is the baseline sum when using a backing. The guide has no lyrics and does not copy the singer’s voice.
+- Use **Harmony.mid** as an editable starting point at the same project tempo and timeline origin. **Harmony.json** records the note times, pitch estimates, rejected proposals, gain and hashes. **Inputs** holds verified copies of the supplied WAVs.
+
+This tool leaves the project unchanged. Audition the part against the song before using it. Live GarageBand import and real vocal quality remain unverified.
 
 ## Review a vocal take
 

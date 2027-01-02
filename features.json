@@ -702,16 +702,16 @@
   {
     "group": "Advanced",
     "name": "Vocal generation",
-    "status": "pending",
-    "route": "-",
-    "scope": ""
+    "status": "partial",
+    "route": "vocal_harmony_preview",
+    "scope": "synthetic vowel guide from stable isolated pitches, no lyrics or voice cloning, real takes unverified"
   },
   {
     "group": "Advanced",
     "name": "Harmony generation",
     "status": "partial",
-    "route": "region_harmony / region_arrangement / project_arrangement_pass",
-    "scope": "synthetic chord-based edits and simulated Mac exports, live verification pending"
+    "route": "region_harmony / region_arrangement / project_arrangement_pass / vocal_harmony_preview",
+    "scope": "synthetic chord-based edits, editable vocal thirds and simulated Mac exports, live verification pending"
   },
   {
     "group": "Advanced",

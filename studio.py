@@ -9,6 +9,7 @@ from alignment import align_captures
 from drift import drift_preview
 from polarity import polarity_preview
 from vocal_review import vocal_review
+from vocal_harmony import vocal_harmony_preview
 from pitch_preview import pitch_preview
 from timing_preview import timing_preview
 from hum_preview import hum_preview
@@ -84,6 +85,7 @@ mcp.tool()(audition)
 mcp.tool()(acceptance_status)
 mcp.tool()(diagnose_audio)
 mcp.tool()(vocal_review)
+mcp.tool()(vocal_harmony_preview)
 mcp.tool()(pitch_preview)
 mcp.tool()(timing_preview)
 mcp.tool()(hum_preview)
