@@ -255,6 +255,7 @@ def _enqueue_vocal_revision(row, alternative, origin):
         del spec[key]["guide"]
     spec["paths"]["vocal"] = str(alternative)
     spec["hashes"]["vocal"] = origin["alternative_sha256"]
+    spec["report_version"] = 10
     spec["preferences"]["vocal_revision"] = origin
     for role, path in spec["paths"].items():
         if media(path) != Path(path) or digest(Path(path)) != spec["hashes"][role]:
@@ -723,12 +724,30 @@ def verify_output(row, details=None, *, verified_review=None):
             raise ValueError("Invalid selection")
     status = report["technical_status"]
     if spec and (spec.get("whole_mix") or "whole_mix" in production):
+        guarded = spec.get("report_version", 0) >= 10 and bool(revision)
+        if guarded != ("revision_check" in production):
+            raise ValueError("Missing or unexpected revision check")
+        local = production
+        if guarded:
+            guard = production["revision_check"]
+            local = {
+                **production,
+                "technical_status": guard["local_status"],
+                "retained": guard["local_mix"],
+            }
         status = _verify_comparison(
             parent,
-            production,
+            local,
             report["technical_status"],
             spec["hashes"].get("baseline"),
         )
+        if guarded:
+            from revision_guard import verify_guard
+
+            verify_guard(parent, production)
+            status = guard["status"]
+            if details is not None:
+                details["revision_check"] = guard
         if details is not None and "arrangement" in spec:
             details["arrangement"] = spec["arrangement"]
             details["baseline"] = spec["paths"]["baseline"]

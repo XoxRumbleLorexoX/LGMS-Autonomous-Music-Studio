@@ -525,6 +525,12 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
         report["outcomes"] = mix_review(selected, report["diagnosis"], rate, length)
     report["retained"] = str(retained)
     report["technical_status"] = status
+    if "parent_sha256" in prefs.get("vocal_revision", {}):
+        from revision_guard import render_guard
+
+        render_guard(folder, report, checkpoint)
+        retained = Path(report["retained"])
+        status = report["technical_status"]
     rate, final = _load(retained)
     mono = final.mean(axis=1)
     _write(folder / "Mono.wav", rate, mono)

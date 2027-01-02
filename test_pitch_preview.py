@@ -196,7 +196,20 @@ class Pitch(unittest.TestCase):
         self.assertNotIn("pitch_preview", revision)
         self.assertIn(selected, Path(revision["report"]).read_text())
         self.assertFalse(revision["release_approved"])
+        guard = revision["revision_check"]
+        revision_root = Path(revision["report"]).parent
+        previous = revision_root / "Revision/Parent.wav"
+        self.assertEqual(jobs.digest(previous), jobs.digest(Path(result["retained"])))
+        self.assertEqual(
+            revision["retained"],
+            str(previous) if guard["keep_parent"] else guard["local_mix"],
+        )
+        self.assertIn("Revision/B.wav", Path(revision["report"]).read_text())
         self.assertTrue(Path(vocal_revision_comparison(child)["player"]).is_file())
+        self.assertEqual(jobs.review_result(job)["retained"], result["retained"])
+        previous.write_bytes(b"modified")
+        with self.assertRaisesRegex(ValueError, "Revision comparison audio changed"):
+            jobs.review_result(child)
         self.assertEqual(jobs.review_result(job)["retained"], result["retained"])
         with self.assertRaisesRegex(ValueError, "pitch or timing"):
             vocal_edit_comparison(job, "../guide")

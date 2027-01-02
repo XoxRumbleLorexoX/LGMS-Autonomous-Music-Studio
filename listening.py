@@ -311,6 +311,12 @@ def enqueue_vocal_choice(trial: str) -> dict:
         raise ValueError("Vocal edit differs from the auditioned pair")
     origin = {
         "parent_job": row["id"],
+        "parent_mix": details["retained"],
+        "parent_sha256": details["whole_mix"][
+            "source_sha256"
+            if details["whole_mix"]["technical_status"] != "pass"
+            else "candidate_sha256"
+        ],
         "trial": trial,
         "edit": edit,
         "choice": vote["choice"],
@@ -321,13 +327,24 @@ def enqueue_vocal_choice(trial: str) -> dict:
 
 
 def vocal_revision_comparison(job: str) -> dict:
-    """Blindly compare the retained parent mix and retained vocal revision. Technical holds remain in force."""
+    """Blindly compare the parent mix and the local vocal revision, even after rollback. Technical holds remain in force."""
     from jobs import review_result
 
     revision = review_result(job)
     origin = revision.get("vocal_revision")
     if not origin:
         raise ValueError("Choose a completed listener-selected vocal revision")
+    if guard := revision.get("revision_check"):
+        baseline = Path(revision["report"]).parent / "Revision" / "Parent.wav"
+        return _compare(
+            baseline,
+            guard["local_mix"],
+            mixer_hashes=[
+                origin["parent_sha256"],
+                guard["comparison"]["candidate_sha256"],
+            ],
+            revision_jobs={"first": origin["parent_job"], "second": job},
+        )
     parent = review_result(origin["parent_job"])
 
     def retained_hash(result):

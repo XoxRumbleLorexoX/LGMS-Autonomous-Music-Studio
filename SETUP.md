@@ -334,7 +334,7 @@ The pass estimates tempo and key over the first minute, reports changes between 
 
 > Run `enqueue_production` on Mix.wav with Reference.wav as my local reference. When the job completes, check `review_result` and show me where to listen for differences in bass and vocal presence.
 
-Open **Report.html** and find **Local reference comparison**. Play **ReferenceComparison/A.wav** for the retained audio and **B.wav** for the reference. If a vocal edit failed the full mix checks, A uses the original balance. The pre-master band table describes the processed mix and may differ from what was retained. Positive values indicate a higher fraction of energy in that band. The comparison never applies an EQ curve or changes the release decision.
+Open **Report.html** and find **Local reference comparison**. Play **ReferenceComparison/A.wav** for the retained audio and **B.wav** for the reference. For a held vocal revision, A uses the previous mix. For an initial vocal mix held by the full mix checks, A uses the original balance. The pre-master band table describes the processed mix and may differ from what was retained. Positive values indicate a higher fraction of energy in that band. The comparison never applies an EQ curve or changes the release decision.
 
 LGMS adjusts gain downwards, measures both 24-bit WAVs again and checks that the integrated loudness gap is at most 0.2 LU and each true peak is at most −1 dBTP. Durations, rates and channel counts can differ between these two recordings. Pick comparable passages and keep device volume fixed. Local sections can differ in loudness. A silent reference yields an unavailable comparison. No listening vote is recorded.
 
@@ -413,7 +413,7 @@ Allow 1–5 ascending non-overlapping bands below half the sample rate. The dete
 
 For a separate backing and vocal, start with OriginalComparison/A.wav and B.wav. A is a reconstruction made by adding the raw stems at unity with a common trim if necessary. The sum cannot reproduce unprovided GarageBand faders, panning or effects. B uses the selected render. Both previews are measured again after attenuation and must match within 0.2 LU. These labels are fixed. For a randomised trial, use blind_compare on Dry.wav and the selected render.
 
-Production.json records whole_mix measurements, review reasons and up to 100 timestamped events. When whole_mix flags a problem, retained points to Dry.wav for comparison and the overall status cannot pass. The selected path still identifies the mastering choice for audition. Review/A.wav and Review/B.wav in a queued job cover only the mastering stage. Earlier jobs lack the new full-chain check. Submit a new job to evaluate them.
+Production.json records whole_mix measurements, review reasons and up to 100 timestamped events. For an initial vocal job, when whole_mix flags a problem, retained points to Dry.wav for comparison and the overall status cannot pass. The selected path still identifies the mastering choice for audition. Review/A.wav and Review/B.wav in a queued job cover only the mastering stage. Earlier jobs lack the new full-chain check. Submit a new job to evaluate them.
 
 
 ## Review a vocal take
@@ -488,7 +488,15 @@ The first command rechecks the trial previews, parent job and alternative stem b
 
 The new job takes a fresh backup, keeps the original backing, optional reference, loudness target and frozen vocal policy, and uses just the chosen alternative as the lead. It omits the guide to avoid producing another round of corrections. Repeating the command for the same trial returns the current or completed job. Report.html and `review_result` identify the parent job and trial.
 
-The second comparison uses the version retained by each job, including a dry fallback if required. After a real vote, `preferred_job` identifies the chosen job or remains empty for a tie or neither. A listening preference leaves all technical holds in place and never authorises release.
+### Check a revision against the previous mix
+
+New vocal revisions save a verified copy of the previous job's retained mix as **Revision/Parent.wav**. LGMS checks the revision against its own dry stems first. It then compares that result with Parent.wav. A failure or review flag at either stage keeps Parent.wav as the playback and reference source. No project or earlier render is overwritten.
+
+Open **Report.html** for the decision and any flagged seconds. **Revision/A.wav** plays the previous mix and **Revision/B.wav** plays the revision, matched within 0.2 LU. The local version can be the revised dry sum when processing was rejected. In `review_result`, check `revision_check.keep_parent`, `reasons` and `local_mix`. The previous mix remains available for rollback even after a pass.
+
+The checks cover the release limits, loss of more than 2 LU of loudness range, and changes in level and mono compatibility in one-second windows after accounting for overall gain. Pitch and timing edits can shift the waveform, so negative correlation between takes alone does not force rollback. These tests cannot establish that an edit sounds better.
+
+The blind comparison uses the same two versions even after rollback. Older jobs without a revision check use the version retained by each job. After a real vote, `preferred_job` identifies the chosen job or remains empty for a tie or neither. A listening preference leaves all technical holds in place and never authorises release.
 
 ## Make room for the lead
 
@@ -542,13 +550,13 @@ For each displayed finding, `outcomes.windows` remeasures the original strongest
 
 - For overlap the comparison uses the original lead band. Lead energy too low to evaluate yields an inconclusive result. A smaller gap cannot prove clearer words.
 - Lower near-limit sample counts can result from gain reduction alone. They cannot establish that previous clipping was repaired. The 50 or 60 Hz reading still requires listening to determine whether the tone belongs.
-- A separate scan of the processed stems checks quarter-second windows across the recording, including windows absent from the input findings. It skips final fragments shorter than 125 ms. A loss of over 6 dB in a stem channel originally above −55 dBFS after accounting for shared gain, or more than 1 dB of additional cancellation or mono loss taking total loss beyond 6 dB, holds the mix for review. The report shows up to 60 warnings. **OriginalComparison/Dry.wav** is retained and the processed files remain available for investigation.
+- A separate scan of the processed stems checks quarter-second windows across the recording, including windows absent from the input findings. It skips final fragments shorter than 125 ms. A loss of over 6 dB in a stem channel originally above −55 dBFS after accounting for shared gain, or more than 1 dB of additional cancellation or mono loss taking total loss beyond 6 dB, holds the mix for review. The report shows up to 60 warnings. On the first vocal pass, **OriginalComparison/Dry.wav** is retained. A later vocal revision with a hold retains **Revision/Parent.wav**. The processed files remain available for investigation.
 
 ## Local production report
 
 For a completed production pass, open the local file returned as `report`. A queued production returns the path from `review_result` after checking the job. For a GarageBand production pass, look under `production.report`. The page does not need a web server. Keep the production folder and associated review folder in their original relative locations. If browser audio playback is unavailable, open the linked WAVs in a local player.
 
-- Start at **Retained for listening**. This can be Candidate.wav, Premaster.wav or the reconstructed Dry.wav. The presence of Candidate.wav alone does not mean it passed.
+- Start at **Retained for listening**. This can be Candidate.wav, Premaster.wav, the reconstructed Dry.wav, a project baseline or the previous vocal mix in Revision/Parent.wav. The presence of Candidate.wav alone does not mean it passed.
 - A vocal job compares the unprocessed stem balance against the mastering selection. A stereo job compares the premaster against the mastering trial, including trials held back for review. The players have visible labels. For randomised listening use blind_compare.
 - The measurement table describes the full-level exports. Player levels refer to the matched previews. Input findings use seconds on the audio timeline. Processing history uses UTC stage entry times for this production pass. A previously completed GarageBand export has its own session history.
 - The report is a local snapshot. For a queued job rerun review_result before relying on it. The worker checks the page and mastering manifest against the hashes in Production.json. These checks detect accidental changes and do not authenticate a modified set of manifests. Older jobs may have JSON evidence only.

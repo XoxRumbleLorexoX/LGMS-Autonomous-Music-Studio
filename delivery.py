@@ -47,8 +47,15 @@ def write_report(folder, production, review):
         or digest(selected) != review["selected_sha256"]
     ):
         raise ValueError("Selected audio changed before delivery")
-    if retained != selected and (
-        not whole or retained != baseline or digest(retained) != whole["source_sha256"]
+    guard = production.get("revision_check")
+    local = retained
+    if guard:
+        from revision_guard import verify_guard
+
+        verify_guard(folder, production)
+        local = Path(guard["local_mix"])
+    if local != selected and (
+        not whole or local != baseline or digest(local) != whole["source_sha256"]
     ):
         raise ValueError("Unverified fallback")
 
@@ -74,7 +81,29 @@ def write_report(folder, production, review):
         lines.append(
             "<p>Delivery resumed from the verified mastering checkpoint. The interrupted output folder is preserved.</p>"
         )
-    if retained != selected:
+    if guard:
+        root = folder / "Revision"
+        message = (
+            "Previous mix retained. The revision is held for listening."
+            if guard["keep_parent"]
+            else "Revision cleared the technical checks. Listen before deciding."
+        )
+        lines.append(
+            "<h2>Previous mix and vocal revision</h2><p>"
+            + message
+            + "</p><p>"
+            + link(root / "A.wav", "A · Previous mix")
+            + " · "
+            + link(root / "B.wav", "B · Revised mix")
+            + " · Matched within 0.2 LU</p>"
+        )
+        for reason in guard["reasons"]:
+            lines.append("<p>" + escape(reason) + "</p>")
+        for event in guard["comparison"]["events"]:
+            lines.append(
+                f"<p>{event.get('second', 0)} s · {escape(event['issue'])}</p>"
+            )
+    elif retained != selected:
         lines.append(
             f"<p>The full mix needs review. The {original.lower()} is retained while the processed version remains available for comparison.</p>"
         )
