@@ -184,6 +184,26 @@ For a new project based on a saved local template, close the source and use new_
 
 These workflows were exercised on synthetic ProjectData. Compatibility with specific GarageBand saves needs local testing.
 
+## Compare accompaniment ideas
+
+Start with a verified **Edit.band** copy. Choose a saved block-chord MIDI region from `inspect_project`. Use a fixed, whole-number tempo and 1–32 complete bars of 4/4. Confirm the meter yourself. The reader checks for multiple tempo points but cannot confirm the meter or interpret all tempo automation. Region timing starts at zero. The tool does not apply sustain pedals, bends, loops, track effects or arrangement offsets.
+
+Run `region_arrangement` with the working path, one-based region, key signature such as `C major` and a feel. The key sets the MIDI signature. The notes in the region determine the accompaniment. The analyser looks for a stable major, minor or diminished triad or a dominant, major or minor seventh chord covering the middle three quarters of each beat. It skips unsupported beats. It follows the lowest chord tone for bass and omits new bass below an existing low part. Chord labels are interpretations. For example, sixth chords can resemble inverted sevenths.
+
+| Feel | Result |
+| --- | --- |
+| `sparse` | Start with lighter percussion and fewer bass and plucked notes. Compare the guide with the added parts. |
+| `driving` | Add more subdivisions and offbeat accents. Compare the guide with the added parts. |
+| `compare` | Render both arrangements and randomise their order in a personal listening trial. |
+| `learn` | Use a supported preference for the saved style, falling back to sparse when evidence is limited. |
+
+**Backing.mid** contains only the new parts. In compare mode **Driving/Backing.mid** holds the second alternative. **Arrangement.json** records chord evidence, timestamps, MIDI events, fingerprints and trial details. Ignore incomplete folders without that manifest. The project stays unchanged. For MIDI alone, set `preview=false` with any feel except compare.
+
+The local **Listen.html** player uses synthetic WAV guides matched within 0.2 LU. It cannot reproduce your GarageBand instruments. Keep the real listener’s answer private until they choose A, B, tie or neither. Record their explicit decision once with `blind_choice`. Use personal trials only for your own preferences. `arrangement_preferences` counts up to 12 recent comparisons of sparse against driving for the same style, excluding repeated project fingerprints and repeated region data. A recommendation requires at least three wins and 75% of counted trials. No unanswered trial is a vote. These tests do not count towards GarageBand release acceptance.
+
+For a combined pass on a disposable saved project, supply `arrangement_key` to `project_production_pass`. Set `chord_region` to a known index or leave it at zero. Automatic selection scans up to eight regions with 3–10,000 notes in saved order, requires at least 75% supported beats, and favours the largest number of supported beats. The export contains the existing project sound. The separate sketch is never imported automatically. When no region qualifies the audio result remains available.
+
+
 ## Verify a mix change
 
 With a verified editing copy open and the yuta edit profile enabled, use run_route with route yuta:set_mix, the working path and arguments `{"tracks":[]}` to inspect current track names and controls. Names are returned to the client. Monitor the working copy and avoid interacting with GarageBand while it is changing. To set both sliders on track 1, example arguments are `{"tracks":[{"track":1,"volume":160,"pan":64}]}`. These are raw yuta values, volume 0–233 and pan 0–127, centre 64. Each track may occur once per request.

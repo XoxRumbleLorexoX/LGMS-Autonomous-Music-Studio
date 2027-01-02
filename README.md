@@ -38,6 +38,12 @@ With the [local plugin enabled](SETUP.md#chatgpt-desktop), put two aligned PCM W
 
 **Want LGMS to remember your taste?** Use [personal vocal trials](SETUP.md#personal-vocal-trials) to hear the supplied stem balance against the processed mix before mastering. You can ask LGMS to use that history on one song or save it as a preference for future jobs.
 
+## Try two arrangements
+
+> On the verified editing copy, run `region_arrangement` on MIDI region 1 in C major with `feel="compare"`. Give me the blind player and keep both arrangements separate from my project.
+
+Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own key and region number. LGMS checks sustained chords beat by beat, leaves unclear passages empty and builds separate bass, plucked and drum parts where supported. It creates two editable MIDI alternatives and a level-matched comparison using synthetic sounds. [How to audition and personalise arrangements →](SETUP.md#compare-accompaniment-ideas)
+
 ## Choose your starting point
 
 | You have | Start with | What LGMS can do |

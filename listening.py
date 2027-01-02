@@ -51,11 +51,13 @@ def mixer_comparison(job: str) -> dict:
     )
 
 
-def _compare(first, second, context=None, *, mixer_hashes=None):
+def _compare(first, second, context=None, *, mixer_hashes=None, arrangement=None):
     sources = [media(first), media(second)]
     if sources[0].samefile(sources[1]):
         raise ValueError("Choose two separate exports")
     hashes = [digest(p) for p in sources]
+    if arrangement and arrangement["expected"] != hashes:
+        raise ValueError("Arrangement audio changed")
     if mixer_hashes is not None and hashes != mixer_hashes:
         raise ValueError("Mixer exports changed before comparison")
     if context and context["expected"] != hashes:
@@ -96,6 +98,8 @@ def _compare(first, second, context=None, *, mixer_hashes=None):
             "levels": levels,
             "before": meters,
         }
+        if arrangement:
+            evidence["arrangement_trial"] = arrangement
         if context:
             evidence["vocal_trial"] = context
         with database() as db:
@@ -122,11 +126,18 @@ def _summary(row):
         "choice": row["choice"],
         "player": str(Path(evidence["folder"]) / "Listen.html"),
     }
+    if "arrangement_trial" in evidence:
+        data["synthetic_guide"] = True
     if row["choice"] is not None:
         mapping = {
             label: ("first", "second")[index]
             for label, index in zip(("A", "B"), evidence["order"])
         }
+        if "arrangement_trial" in evidence:
+            pair = evidence["arrangement_trial"]["pair"]
+            data["arrangement_choice"] = dict(
+                zip(("first", "second"), pair, strict=True)
+            ).get(mapping.get(row["choice"]), row["choice"])
         if "vocal_trial" in evidence:
             data["vocal_chain"] = {"first": "dry", "second": "adaptive"}.get(
                 mapping.get(row["choice"]), row["choice"]
@@ -151,6 +162,9 @@ def blind_choice(trial: str, choice: str, reason: str = "") -> dict:
     if not row or row["choice"] is not None:
         raise ValueError("Unknown or already answered trial")
     evidence = json.loads(row["evidence"])
+    for path, sha in evidence.get("arrangement_trial", {}).get("midi", {}).items():
+        if digest(media(path)) != sha:
+            raise ValueError("Arrangement MIDI changed")
     for src, sha in zip(evidence["sources"], evidence["sha"]):
         if digest(media(src)) != sha:
             raise ValueError("An original changed")
@@ -219,13 +233,16 @@ def vocal_comparison(job: str) -> dict:
     )
 
 
-def _pattern(rows, style):
+def _pattern(rows, style, *, arrangement=False):
     seen = set()
-    counts = {"dry": 0, "adaptive": 0, "tie": 0, "neither": 0}
+    options = ("sparse", "driving") if arrangement else ("dry", "adaptive")
+    counts = dict.fromkeys((*options, "tie", "neither"), 0)
     trials = []
     for row in rows:
         evidence = json.loads(row["evidence"])
-        context = evidence.get("vocal_trial")
+        context = evidence.get("arrangement_trial" if arrangement else "vocal_trial")
+        if arrangement and context and tuple(context["pair"]) != options:
+            continue
         if (
             not context
             or context["style"] != style
@@ -238,17 +255,13 @@ def _pattern(rows, style):
         seen.update(pair)
         choice = row["choice"]
         if choice in ("A", "B"):
-            choice = ("dry", "adaptive")[evidence["order"][int(choice == "B")]]
+            choice = options[evidence["order"][int(choice == "B")]]
         counts[choice] += 1
         trials.append(row["id"])
         if len(trials) == 12:
             break
     winner = next(
-        (
-            k
-            for k in ("dry", "adaptive")
-            if counts[k] >= 3 and counts[k] * 4 >= 3 * len(trials)
-        ),
+        (k for k in options if counts[k] >= 3 and counts[k] * 4 >= 3 * len(trials)),
         None,
     )
     return {
@@ -268,6 +281,17 @@ def vocal_preferences(style: str | None = None) -> dict:
             "SELECT id, evidence, choice FROM listening WHERE choice IS NOT NULL ORDER BY decided DESC, rowid DESC"
         )
         return _pattern(rows, style.strip().casefold())
+
+
+def arrangement_preferences(style: str | None = None) -> dict:
+    """Summarise explicit sparse versus driving guide choices for this style. No inference from technical scores."""
+    if style is None:
+        style = studio_preferences().get("style", "")
+    with database() as db:
+        rows = db.execute(
+            "SELECT id, evidence, choice FROM listening WHERE choice IS NOT NULL ORDER BY decided DESC, rowid DESC"
+        )
+        return _pattern(rows, style.strip().casefold(), arrangement=True)
 
 
 def freeze_policy(prefs, override):

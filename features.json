@@ -276,8 +276,8 @@
     "group": "Composition",
     "name": "Chord progression",
     "status": "partial",
-    "route": "arrange_notes",
-    "scope": "fixed interval layers"
+    "route": "arrange_notes / region_arrangement",
+    "scope": "fixed intervals and beat-level block-chord recognition, synthetic region"
   },
   {
     "group": "Arrangement",
@@ -311,8 +311,8 @@
     "group": "Arrangement",
     "name": "Backing track",
     "status": "partial",
-    "route": "extao15:garageband_arrange_tab_to_midi",
-    "scope": "tab accompaniment"
+    "route": "extao15:garageband_arrange_tab_to_midi / region_arrangement",
+    "scope": "tab accompaniment and separate verified chord-based MIDI parts"
   },
   {
     "group": "Arrangement",
@@ -346,8 +346,8 @@
     "group": "Arrangement",
     "name": "Variation generation",
     "status": "partial",
-    "route": "arrange_notes",
-    "scope": "seeded timing and velocity"
+    "route": "arrange_notes / region_arrangement / arrangement_preferences",
+    "scope": "seeded timing and velocity, sparse and driving variants, synthetic guide comparisons"
   },
   {
     "group": "Sound",
@@ -409,8 +409,8 @@
     "group": "Sound",
     "name": "Drum pattern",
     "status": "partial",
-    "route": "generate_midi",
-    "scope": "supplied drum notes only"
+    "route": "generate_midi / region_arrangement",
+    "scope": "supplied notes and two 4/4 percussion patterns gated by supported beats"
   },
   {
     "group": "Sound",
@@ -710,8 +710,8 @@
     "group": "Advanced",
     "name": "Harmony generation",
     "status": "partial",
-    "route": "region_harmony / arrange_notes",
-    "scope": "major or natural minor layer from saved region, synthetic fixture, live import untested"
+    "route": "region_harmony / arrange_notes / region_arrangement",
+    "scope": "scale layers and chord-tone bass and plucks from saved regions, live import untested"
   },
   {
     "group": "Advanced",

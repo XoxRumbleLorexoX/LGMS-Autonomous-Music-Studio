@@ -43,17 +43,17 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 37 | Composition | Pitch bend | Mac untested | visualfart:gb_pitch_bend  |
 | 38 | Composition | Control change | Mac untested | visualfart:gb_send_cc  |
 | 39 | Composition | All notes off | Mac untested | visualfart:gb_all_notes_off  |
-| 40 | Composition | Chord progression | partial | arrange_notes fixed interval layers |
+| 40 | Composition | Chord progression | partial | arrange_notes / region_arrangement fixed intervals and beat-level block-chord recognition, synthetic region |
 | 41 | Arrangement | MusicXML import | tested | extao15:garageband_score_to_midi  |
 | 42 | Arrangement | Tab import | tested | extao15:garageband_tab_to_midi  |
 | 43 | Arrangement | Score validation | tested | extao15:garageband_validate_score_spec  |
 | 44 | Arrangement | Score conversion | tested | extao15:garageband_score_spec_to_midi  |
-| 45 | Arrangement | Backing track | partial | extao15:garageband_arrange_tab_to_midi tab accompaniment |
+| 45 | Arrangement | Backing track | partial | extao15:garageband_arrange_tab_to_midi / region_arrangement tab accompaniment and separate verified chord-based MIDI parts |
 | 46 | Arrangement | Tempo | Mac untested | visualfart:gb_set_tempo  |
 | 47 | Arrangement | Key | tested | arrange_score MIDI key signature only, live LCD untested |
 | 48 | Arrangement | Time signature | tested | arrange_score MIDI meter only, live LCD untested |
 | 49 | Arrangement | Section planning | tested | plan_sections timed markers, section clips and repeats |
-| 50 | Arrangement | Variation generation | partial | arrange_notes seeded timing and velocity |
+| 50 | Arrangement | Variation generation | partial | arrange_notes / region_arrangement / arrangement_preferences seeded timing and velocity, sparse and driving variants, synthetic guide comparisons |
 | 51 | Sound | List instruments | Mac untested | yuta:list_sounds  |
 | 52 | Sound | Set instrument | Mac untested | yuta:set_sound  |
 | 53 | Sound | Search loops | Mac untested | yuta:search_loops  |
@@ -62,7 +62,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 56 | Sound | AudioUnit discovery | partial | sound_inventory component files, fixture only |
 | 57 | Sound | Preset discovery | partial | sound_inventory aupreset filenames, fixture only |
 | 58 | Sound | Sound library | Mac untested | yuta:list_sounds  |
-| 59 | Sound | Drum pattern | partial | generate_midi supplied drum notes only |
+| 59 | Sound | Drum pattern | partial | generate_midi / region_arrangement supplied notes and two 4/4 percussion patterns gated by supported beats |
 | 60 | Sound | Layer instruments | tested | arrange_score multitrack MIDI |
 | 61 | Mix | Volume | Mac untested | visualfart:gb_set_track_volume also yuta:set_mix with simulated slider readback tested |
 | 62 | Mix | Pan | Mac untested | visualfart:gb_set_track_pan also yuta:set_mix with simulated slider readback tested |
@@ -105,7 +105,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 99 | Workflow | Approval gate | partial | invoke_tool local allowlist |
 | 100 | Workflow | Health check | partial | desktop.py stdio probe |
 | 101 | Advanced | Vocal generation | pending | -  |
-| 102 | Advanced | Harmony generation | partial | region_harmony / arrange_notes major or natural minor layer from saved region, synthetic fixture, live import untested |
+| 102 | Advanced | Harmony generation | partial | region_harmony / arrange_notes / region_arrangement scale layers and chord-tone bass and plucks from saved regions, live import untested |
 | 103 | Advanced | Humanisation | tested | arrange_notes  |
 | 104 | Advanced | Quantisation | tested | arrange_notes  |
 | 105 | Advanced | Mastering | partial | master_bounce / export_master AIFF and WAV level mastering tested, live GarageBand export untested |

@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from mcp.server.fastmcp import FastMCP
 from audio_metrics import measure
 from alignment import align_captures
+from accompaniment import project_sketch, region_arrangement
 
 import asyncio
 import time
@@ -19,7 +20,7 @@ from release import release_check
 from review import audition
 from acceptance import acceptance_status
 from production import diagnose_audio, production_pass, _produce
-from listening import blind_compare, blind_choice, listening_history, playback_feedback, mixer_comparison, vocal_comparison, vocal_preferences
+from listening import arrangement_preferences, blind_compare, blind_choice, listening_history, playback_feedback, mixer_comparison, vocal_comparison, vocal_preferences
 from input_copies import restore_inputs
 from jobs import (queue_health, enqueue_review, enqueue_production, review_status, control_review, stop_reviews,
                   studio_preferences, save_preference, review_decision, review_result)
@@ -57,6 +58,8 @@ async def lifespan(server):
 mcp = FastMCP("LGMS Autonomous Music Studio", lifespan=lifespan)
 mcp.tool()(snapshot)
 mcp.tool()(region_harmony)
+mcp.tool()(region_arrangement)
+mcp.tool()(arrangement_preferences)
 mcp.tool()(compare_session)
 mcp.tool()(new_from_template)
 mcp.tool()(master_bounce)
@@ -287,10 +290,16 @@ async def project_audition(project: str, target_lufs: float = -16) -> dict:
 
 
 @mcp.tool()
-async def project_production_pass(project: str, reference: str = "", target_lufs: float | None = None) -> dict:
+async def project_production_pass(project: str, reference: str = "", target_lufs: float | None = None,
+                                  arrangement_key: str = "", chord_region: int = 0, feel: str = "sparse") -> dict:
     """Back up and audition a closed .band, then run playback and reference checks on its export.
-    Opens only the duplicate. Does not change the arrangement or publish the song.
+    Opens only the duplicate. For confirmed fixed-tempo 4/4 projects set arrangement_key
+    (e.g. C major) to add a separate MIDI sketch. chord_region is one-based or zero for
+    automatic selection. Use sparse, driving, compare or learn. Never imports or publishes.
     """
+    if (chord_region < 0 or feel not in ("sparse","driving","compare","learn")
+            or ((chord_region or feel!="sparse") and not arrangement_key.strip())):
+        raise ValueError("Choose an arrangement key, valid feel and nonnegative region")
     if reference and not media(reference).is_file():
         raise ValueError("Missing local WAV reference")
     target = target_lufs if target_lufs is not None else studio_preferences().get("target_lufs",-16)
@@ -298,6 +307,9 @@ async def project_production_pass(project: str, reference: str = "", target_lufs
     review = result["audition"]
     premaster = Path(review["folder"])/"Premaster.wav"
     result["production"] = await asyncio.to_thread(_produce,str(premaster),reference,"",target,review)
+    if arrangement_key.strip():
+        result["arrangement"] = await project_sketch(result["working"],result["metadata"],
+                                                      arrangement_key.strip(),chord_region,feel)
     result["session"] = await asyncio.to_thread(verify_session,result["working"])
     return result
 

@@ -27,7 +27,9 @@ const index = Number(process.argv[3]);
 if (index) {
   const selected = midiRegions(parsed.value)[index-1];
   if (!selected || !selected.notes.length || selected.notes.length > 10000) process.exit(3);
-  console.log(JSON.stringify({tempo, notes:selected.notes}));
+  const maps = parsed.value.records.filter(r => r.tag === "EvSq" && r.payload[0] === 0x60);
+  const tempo_changes = maps.length !== 1 || maps[0].payload.length >= 64;
+  console.log(JSON.stringify({tempo, tempo_changes, length:selected.length, notes:selected.notes}));
   process.exitCode = 0;
 } else {
 if (process.argv[2] !== "names") for (const track of tracks) delete track.name;

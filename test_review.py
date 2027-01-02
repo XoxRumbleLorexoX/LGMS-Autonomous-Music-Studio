@@ -21,7 +21,7 @@ class Review(unittest.IsolatedAsyncioTestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
-        env = patch.dict(os.environ, LGMS_AUDIO_ROOT=str(self.root))
+        env = patch.dict(os.environ, HOME=str(self.root), LGMS_AUDIO_ROOT=str(self.root))
         env.start()
         self.addCleanup(env.stop)
         self.src = self.root/"Artist's copy.band"
@@ -30,7 +30,12 @@ class Review(unittest.IsolatedAsyncioTestCase):
         data.write_bytes(fixture())
         self.config = {"visualfart":{"allowed_tools":["gb_open_project","gb_export_song"]}}
 
+    async def asyncTearDown(self):
+        await studio.shutdown()
+
     async def test_workflow(self):
+        from test_accompaniment import chords
+        (self.src/"Alternatives/000/ProjectData").write_bytes(chords())
         active = None
         tone = (3500*np.sin(2*np.pi*440*np.arange(44100*5)/44100)).astype("int16")
         wavfile.write(self.root/"tone.wav",44100,tone)
@@ -48,7 +53,11 @@ class Review(unittest.IsolatedAsyncioTestCase):
         with patch.object(studio,"front",side_effect=lambda:active), \
              patch.object(studio,"providers",return_value=self.config), \
              patch.object(studio,"request",side_effect=provider):
-            result = await studio.project_production_pass(str(self.src))
+            result = await studio.project_production_pass(str(self.src), arrangement_key="C major", feel="learn")
+        self.assertEqual(result["arrangement"]["region"],1)
+        self.assertFalse(result["arrangement"]["included_in_bounce"])
+        self.assertEqual(result["arrangement"]["sketch"]["feel"],"sparse")
+        self.assertTrue(Path(result["arrangement"]["sketch"]["output"]).is_file())
         self.assertTrue((Path(result["production"]["folder"])/"Production.json").is_file())
         self.assertTrue(result["session"]["verified"])
         directory = Path(result["audition"]["folder"])
