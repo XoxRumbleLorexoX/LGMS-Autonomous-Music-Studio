@@ -53,6 +53,7 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 | A production folder you’ve moved or backed up | [`verify_delivery`](SETUP.md#verify-an-audio-delivery) | Check the audio, previews, report and input copies against a saved receipt. Find the retained mix even when a revision was rejected. |
 | 2–16 aligned WAV stems | [`mix_stems`](SETUP.md#edit-a-local-stem-mix) | Build a portable, editable LGMS session. Reopen it locally and render a new balance while keeping each earlier version. |
 | A saved LGMS mix | [`enqueue_production` with MixSession.json](SETUP.md#produce-an-editable-stem-session) | Verify the balance before mastering, then deliver the editable session, individual stems, previews and technical report together. |
+| A balance change to try | [`enqueue_stem_revision`](SETUP.md#compare-a-stem-revision) | Test new controls against the previous mix, keep a fallback and hear the change blind. |
 | A finished stereo bounce | [`audition`](SETUP.md#export-and-master-a-copy) | Measure loudness and true peak, render a candidate, check for regressions and keep the premaster available. |
 | A mix with abrupt transitions | [`transition_map`](SETUP.md#find-transitions-and-quiet-gaps) | Find sustained changes in level or frequency balance and locate internal quiet gaps on the timeline. |
 | A sudden jump in volume | [`transition_preview`](SETUP.md#audition-a-smoother-level-transition) | Hear a short gain adjustment on a separate copy and compare the level change before and after. |

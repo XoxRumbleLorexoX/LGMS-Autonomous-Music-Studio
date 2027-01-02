@@ -1,0 +1,124 @@
+"""Revision comparisons on disposable stereo stems only."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+from scipy.io import wavfile
+
+import jobs
+import listening
+from bounce import digest
+from delivery_inventory import verify_delivery
+from stem_session import mix_stems
+from test_recovery import CRASH
+
+
+@unittest.skipUnless(
+    shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required"
+)
+class Revision(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(
+            patch.dict(os.environ, HOME=str(self.root), LGMS_AUDIO_ROOT=str(self.root))
+        )
+        t = np.arange(64000) / 16000
+        for name, hz in (("Left", 220), ("Right", 440)):
+            wavfile.write(
+                self.root / (name + ".wav"),
+                16000,
+                (4400 * np.sin(2 * np.pi * hz * t)).astype(np.int16),
+            )
+        version = mix_stems(
+            ["Left.wav", "Right.wav"],
+            edits=[{"track": 1, "balance": -1}, {"track": 2, "balance": 1}],
+        )
+        self.parent = jobs.enqueue_production(version["session"])["job"]
+        self.original = self.complete(self.parent)
+
+    def complete(self, job):
+        self.assertTrue(jobs.worker())
+        status = jobs.review_status(job)
+        self.assertEqual(status["state"], "complete", status)
+        return jobs.review_result(job)
+
+    def test_guard_chain(self):
+        sha = digest(Path(self.original["retained"]))
+        first = jobs.enqueue_stem_revision(self.parent, [{"track": 2, "mute": True}])[
+            "job"
+        ]
+        result = self.complete(first)
+        self.assertTrue(result["revision_check"]["keep_parent"])
+        self.assertIn("new silent channel", result["revision_check"]["reasons"])
+        self.assertEqual(digest(Path(result["retained"])), sha)
+        self.assertEqual(result["delivery"]["retained"], "Revision/Parent.wav")
+        self.assertIn(
+            "Previous mix and stem revision", Path(result["report"]).read_text()
+        )
+        levels = result["revision_check"]["comparison"]["previews"]
+        self.assertLessEqual(abs(levels["A"]["lufs"] - levels["B"]["lufs"]), 0.2)
+        self.assertFalse(result["release_approved"])
+        trial = listening.stem_revision_comparison(first)
+        self.assertNotIn("mapping", trial)
+        self.assertTrue(Path(trial["player"]).is_file())
+        self.assertEqual(digest(Path(jobs.review_result(self.parent)["retained"])), sha)
+        second = jobs.enqueue_stem_revision(first, [{"track": 2, "gain_db": -22}])[
+            "job"
+        ]
+        again = self.complete(second)
+        self.assertEqual(again["stem_revision"]["prior_holds"], 1)
+        self.assertEqual(again["stem_revision"]["base_job"], self.parent)
+        saved = Path(again["report"]).parent / again["delivery"]["stem_session"]
+        self.assertFalse(json.loads(saved.read_text())["tracks"][1]["controls"]["mute"])
+        self.assertTrue(again["revision_check"]["keep_parent"])
+        self.assertEqual(digest(Path(again["retained"])), sha)
+        with self.assertRaisesRegex(ValueError, "Two consecutive"):
+            jobs.enqueue_stem_revision(second, [{"track": 2, "gain_db": -1}])
+        folder = Path(again["report"]).parent
+        self.assertEqual(
+            verify_delivery(str(folder))["retained"], "Revision/Parent.wav"
+        )
+        (folder / "Revision/Parent.wav").write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            jobs.review_result(second)
+
+    def test_small_change(self):
+        job = jobs.enqueue_stem_revision(self.parent, [{"track": 1, "gain_db": -0.5}])[
+            "job"
+        ]
+        with jobs.database() as db:
+            db.execute("UPDATE jobs SET attempts=1 WHERE id=?", (job,))
+            jobs.mark(db, job, "running", "preflight")
+        crash = subprocess.run(
+            [sys.executable, "-c", CRASH, job, ""],
+            cwd=Path(jobs.__file__).parent,
+            start_new_session=True,
+            timeout=150,
+            check=False,
+        )
+        self.assertEqual(crash.returncode, 79)
+        saved = Path(jobs.review_status(job)["folder"]) / "Revision/Parent.wav"
+        self.assertEqual(digest(saved), digest(Path(self.original["retained"])))
+        result = self.complete(job)
+        self.assertTrue(result["recovered_from_master"])
+        self.assertEqual(
+            sum(h["stage"] == "master" for h in jobs.review_status(job)["history"]), 1
+        )
+        self.assertFalse(
+            result["revision_check"]["keep_parent"], result["revision_check"]["reasons"]
+        )
+        self.assertEqual(result["technical_status"], "pass")
+        self.assertEqual(result["retained"], result["revision_check"]["local_mix"])
+        data = json.loads(Path(result["delivery"]["manifest"]).read_text())
+        data["revision_check"]["keep_parent"] = True
+        Path(result["delivery"]["manifest"]).write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "decision changed"):
+            jobs.review_result(job)

@@ -437,6 +437,19 @@ The worker uses the saved balance and automation. To change them first, call `mi
 
 This path produces an LGMS session. Any original GarageBand package remains separate.
 
+## Compare a stem revision
+
+> From my completed job, lower track 2 by 0.5 dB. Keep the previous mix if the new balance fails technical checks. Give me a blind comparison before showing the report.
+
+Use `enqueue_stem_revision` with a completed production job ID and [stem edits](#edit-a-local-stem-mix). For example, use `edits=[{"track":2,"gain_db":-0.5}]`. Values are absolute settings. Only give this command for a job with a verified editable session. Preserve the channel count. Keep the local worker running and the parent folders available.
+
+1. LGMS renders an independent copy with the requested controls and queues its production using the previous loudness target and reference, if present. The worker saves **Revision/Parent.wav** before mastering and includes that copy in its delivery checkpoint.
+2. Check the new job with `review_status`. When complete, call `stem_revision_comparison` with the new job ID. Open the returned **Listen.html** locally. Use `blind_choice` only for a real listener’s response. The vote never overrides a technical hold.
+3. Open **Previous mix and stem revision** in **Report.html** for the labelled comparison. **Revision/A.wav** is the prior retained audio and **Revision/B.wav** is the proposed version. The previews are matched within 0.2 LU. Technical checks include silent channels, local level changes, polarity, mono compatibility and loudness range.
+4. Read `review_result.delivery.retained` for the selected audio. A hold keeps the previous mix. The **Editable** folder still documents the attempted change. To try another edit, pass the latest job ID to `enqueue_stem_revision`. After a hold, LGMS uses the earlier balance identified by `stem_revision.base_job`, so rejected controls do not carry forward.
+
+Two consecutive holds stop that chain. An accepted technical revision resets the count. A pass establishes technical eligibility only. Musical preference and release approval still require human judgement. This command processes local WAV sessions and never changes GarageBand controls.
+
 ## Evidence for real listening and project sessions
 
 Use acceptance_status for the local counts. It re-reads files and may take time on a large set. The ledger is empty until the owner explicitly registers eligible sessions in Terminal. The agent cannot register a session through the studio MCP. Use a predeclared cohort and log failed attempts separately. Never enrol synthetic, simulated or repeated material.

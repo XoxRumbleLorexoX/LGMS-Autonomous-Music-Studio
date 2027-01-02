@@ -218,6 +218,30 @@ def enqueue_production(
     expected_session_sha256: str = "",
 ) -> dict:
     """Queue a local WAV or MixSession.json for production. Sessions include editable stems and support expected_session_sha256 and optional reference, without additional vocal inputs. An aligned isolated guide enables review and separate adaptive pitch and timing alternatives, never part of the mix. Use vocal_chain dry, adaptive or learn only for isolated vocals. Optional harmony takes key, bpm and direction above or below for a separate MIDI and synthetic preview."""
+    return _queue_production(
+        source,
+        reference,
+        vocal,
+        target_lufs,
+        vocal_chain,
+        guide,
+        harmony,
+        expected_session_sha256,
+    )
+
+
+def _queue_production(
+    source,
+    reference,
+    vocal,
+    target_lufs,
+    vocal_chain,
+    guide,
+    harmony,
+    expected_session_sha256,
+    *,
+    revision=None,
+):
     from vocal_harmony import harmony_request
 
     bundle = None
@@ -237,6 +261,8 @@ def enqueue_production(
     if guide and not vocal:
         raise ValueError("A guide requires a separate isolated vocal")
     prefs = studio_preferences()
+    if revision:
+        prefs["stem_revision"] = revision
     if vocal:
         prefs = freeze_policy(prefs, vocal_chain)
     elif vocal_chain:
@@ -292,8 +318,90 @@ def enqueue_production(
     )
     prefix = "pass:stems:" if bundle else "pass:"
     return _enqueue(
-        files[0], prefix + hashlib.sha256(data.encode()).hexdigest(), target, data
+        files[0],
+        prefix + hashlib.sha256(data.encode()).hexdigest(),
+        target,
+        data,
+        reuse_completed=bool(revision),
     )
+
+
+def enqueue_stem_revision(job: str, edits: list[dict]) -> dict:
+    """Render an edited copy of a completed job's stem session and queue a comparison to its retained audio. Use mix_stems edits. Stop after two consecutive technical holds. No release approval."""
+    from reference_pair import geometry
+    from stem_session import mix_stems
+
+    if not edits:
+        raise ValueError("Supply a stem edit")
+    with database() as db:
+        row = get(db, job)
+        if stopped(db):
+            raise ValueError("Worker stopped locally")
+    spec = production_spec(row)
+    if not spec or row["state"] != "complete":
+        raise ValueError("Choose a completed production")
+    result = review_result(job)
+    receipt = result.get("delivery", {})
+    if not receipt.get("stem_session"):
+        raise ValueError("The production has no editable stem session")
+    previous = result.get("stem_revision", {})
+    holds = (
+        previous.get("prior_holds", 0) + 1
+        if previous and result["revision_check"]["keep_parent"]
+        else 0
+    )
+    if holds >= 2:
+        raise ValueError(
+            "Two consecutive technical holds. Review the retained mix before starting another chain"
+        )
+    root = folder(row)
+    parent = media(root / receipt["retained"])
+    sha = digest(parent)
+    if sha != result["playback"]["source_sha256"]:
+        raise ValueError("Retained mix changed")
+    base_job = previous["base_job"] if holds else job
+    if holds:
+        base = review_result(base_job)
+        if base["playback"]["source_sha256"] != sha:
+            raise ValueError("Earlier retained balance changed")
+        receipt = base["delivery"]
+        root = Path(base["report"]).parent
+    session = media(root / receipt["stem_session"])
+    version = mix_stems(
+        session=str(session),
+        edits=edits,
+        expected_sha256=receipt["stem_session_sha256"],
+    )
+    if geometry(parent) != geometry(Path(version["mix"])):
+        raise ValueError("Preserve the channel count for a revision")
+    if version["mix_sha256"] == json.loads(session.read_text())["mix_sha256"]:
+        raise ValueError("Edits did not change the mix")
+    origin = {
+        "parent_job": job,
+        "parent_mix": str(parent),
+        "parent_sha256": sha,
+        "base_job": base_job,
+        "parent_session_sha256": receipt["stem_session_sha256"],
+        "prior_holds": holds,
+        "edits": edits,
+    }
+    queued = _queue_production(
+        version["session"],
+        spec["paths"].get("reference", ""),
+        "",
+        row["target"],
+        "",
+        "",
+        None,
+        version["session_sha256"],
+        revision=origin,
+    )
+    return {
+        **queued,
+        "stem_revision": origin,
+        "session": version["session"],
+        "release_approved": False,
+    }
 
 
 def _enqueue_vocal_revision(row, alternative, origin):
@@ -626,6 +734,13 @@ def verify_output(row, details=None, *, verified_review=None):
             raise ValueError("Harmony instructions changed")
         if spec.get("harmony") and details is not None:
             details["harmony_preview"] = production["harmony_preview"]
+        stem_revision = spec["preferences"].get("stem_revision")
+        if stem_revision and (not spec.get("stem_bundle") or spec.get("whole_mix")):
+            raise ValueError("Invalid stem revision job")
+        if bool(stem_revision) != ("revision_check" in production) and spec.get(
+            "stem_bundle"
+        ):
+            raise ValueError("Missing or unexpected stem comparison")
         revision = spec["preferences"].get("vocal_revision")
         if production.get("preferences", {}).get("vocal_revision") != revision:
             raise ValueError("Vocal revision history changed")
@@ -654,7 +769,8 @@ def verify_output(row, details=None, *, verified_review=None):
                 )
                 details["retained"] = production["retained"]
             if (
-                not spec.get("whole_mix")
+                not stem_revision
+                and not spec.get("whole_mix")
                 and "vocal" not in spec["hashes"]
                 and (
                     production["retained"] != production["selected"]
@@ -833,6 +949,19 @@ def verify_output(row, details=None, *, verified_review=None):
         ):
             raise ValueError("Invalid selection")
     status = report["technical_status"]
+    if spec and stem_revision:
+        from revision_guard import verify_guard
+
+        guard = production["revision_check"]
+        if (
+            guard["local_status"] != status
+            or guard["local_mix"] != production["selected"]
+        ):
+            raise ValueError("Stem revision master changed")
+        verify_guard(parent, production)
+        status = guard["status"]
+        if details is not None:
+            details.update(stem_revision=stem_revision, revision_check=guard)
     if spec and (spec.get("whole_mix") or "whole_mix" in production):
         guarded = spec.get("report_version", 0) >= 10 and bool(revision)
         if guarded != ("revision_check" in production):
@@ -957,6 +1086,8 @@ def _saved_assets(spec, report, result):
         "Review/" + name
         for name in ("Review.json", "Premaster.wav", "Candidate.wav", "A.wav", "B.wav")
     ]
+    if spec["preferences"].get("stem_revision"):
+        names.append("Revision/Parent.wav")
     if report.get("stem_bundle") != spec.get("stem_bundle"):
         raise ValueError("Stem checkpoint changed")
     if bundle := spec.get("stem_bundle"):
@@ -1054,6 +1185,8 @@ def resume_delivery(row, spec, checkpoint):
     destination = folder(row)
     destination.mkdir(mode=0o700)
     (destination / "Review").mkdir(mode=0o700)
+    if spec["preferences"].get("stem_revision"):
+        (destination / "Revision").mkdir(mode=0o700)
     if spec.get("stem_bundle"):
         (destination / "Editable").mkdir(mode=0o700)
     if "input_backups" in data["report"]:

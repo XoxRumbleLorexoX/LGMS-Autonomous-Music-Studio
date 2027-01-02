@@ -1,4 +1,4 @@
-"""Compare a vocal revision with the retained mix the listener started from."""
+"""Compare a vocal or stem revision with the retained mix the listener started from."""
 
 import shutil
 from pathlib import Path
@@ -33,23 +33,35 @@ def _check(path, expected):
         raise ValueError("Revision comparison audio changed")
 
 
-def render_guard(folder, report, checkpoint):
-    origin = report["preferences"]["vocal_revision"]
-    checkpoint("revision_baseline")
+def backup_parent(folder, origin):
     parent = media(origin["parent_mix"])
-    candidate = Path(report["retained"])
-    expected = origin["parent_sha256"]
-    _check(parent, expected)
-    if geometry(parent) != geometry(candidate):
-        raise ValueError("Vocal revision geometry mismatch")
+    _check(parent, origin["parent_sha256"])
+    root = folder / "Revision"
     if shutil.disk_usage(folder).free < 8 * parent.stat().st_size:
         raise ValueError("Insufficient space for revision comparison")
-    root = folder / "Revision"
     root.mkdir(mode=0o700)
     previous = root / "Parent.wav"
     with parent.open("rb") as src, previous.open("xb") as dst:
         shutil.copyfileobj(src, dst)
-    _check(previous, expected)
+    _check(previous, origin["parent_sha256"])
+    return previous
+
+
+def _origin(report):
+    prefs = report["preferences"]
+    return prefs.get("stem_revision") or prefs["vocal_revision"]
+
+
+def render_guard(folder, report, checkpoint):
+    origin = _origin(report)
+    checkpoint("revision_baseline")
+    candidate = Path(report["retained"])
+    stem = "stem_revision" in report["preferences"]
+    root = folder / "Revision"
+    previous = root / "Parent.wav" if stem else backup_parent(folder, origin)
+    _check(previous, origin["parent_sha256"])
+    if geometry(previous) != geometry(candidate):
+        raise ValueError("Revision geometry mismatch")
     checkpoint("revision_check")
     check = release_check(str(previous), str(candidate))
     a, b = check["source"], check["candidate"]
@@ -57,7 +69,7 @@ def render_guard(folder, report, checkpoint):
     events = [
         e
         for e in compare_sections(previous, candidate, b["lufs"] - a["lufs"])
-        if e["issue"] != "negative waveform correlation"
+        if stem or e["issue"] != "negative waveform correlation"
     ]
     check.update(events=events[:100], event_count=len(events))
     check["previews"] = matched_previews(
@@ -79,18 +91,27 @@ def render_guard(folder, report, checkpoint):
 
 
 def verify_guard(folder, report):
-    origin = report["preferences"]["vocal_revision"]
+    origin = _origin(report)
     decision = report["revision_check"]
     check = decision["comparison"]
     root = folder / "Revision"
     previous = root / "Parent.wav"
     local = Path(decision["local_mix"])
-    whole = report["whole_mix"]
-    expected = (
-        whole["candidate_sha256"]
-        if whole["technical_status"] == "pass"
-        else whole["source_sha256"]
-    )
+    if "stem_revision" in report["preferences"]:
+        expected = report["selected_sha256"]
+        if (
+            not report.get("stem_bundle")
+            or local.parent != folder / "Review"
+            or local.name not in ("Premaster.wav", "Candidate.wav")
+        ):
+            raise ValueError("Invalid stem revision selection")
+    else:
+        whole = report["whole_mix"]
+        expected = (
+            whole["candidate_sha256"]
+            if whole["technical_status"] == "pass"
+            else whole["source_sha256"]
+        )
     if (
         check["source_sha256"] != origin["parent_sha256"]
         or check["candidate_sha256"] != expected

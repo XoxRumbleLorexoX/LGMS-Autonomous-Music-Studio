@@ -397,6 +397,23 @@ def enqueue_vocal_choice(trial: str) -> dict:
     return _enqueue_vocal_revision(row, root / "Alternative.wav", origin)
 
 
+def stem_revision_comparison(job: str) -> dict:
+    """Blindly compare the saved baseline and the proposed stem mix, including held revisions. No change to retention."""
+    from jobs import review_result
+
+    revision = review_result(job)
+    origin = revision.get("stem_revision")
+    if not origin:
+        raise ValueError("Choose a completed stem revision")
+    guard = revision["revision_check"]
+    return _compare(
+        Path(revision["report"]).parent / "Revision" / "Parent.wav",
+        guard["local_mix"],
+        mixer_hashes=[origin["parent_sha256"], guard["comparison"]["candidate_sha256"]],
+        revision_jobs={"first": origin["parent_job"], "second": job},
+    )
+
+
 def vocal_revision_comparison(job: str) -> dict:
     """Blindly compare the parent mix and the local vocal revision, even after rollback. Technical holds remain in force."""
     from jobs import review_result

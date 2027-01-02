@@ -77,6 +77,15 @@ def write_report(folder, production, review):
         lines.append(
             f"<p>Listener-selected {escape(revision['edit'])} alternative · parent job {escape(revision['parent_job'])} · blind trial {escape(revision['trial'])} · choice {escape(revision['choice'])}. The original mix remains available.</p>"
         )
+    if stem_origin := production.get("preferences", {}).get("stem_revision"):
+        holds = stem_origin["prior_holds"] + 1 if guard["keep_parent"] else 0
+        lines.append(
+            f"<p>Stem controls from job {escape(stem_origin['base_job'])} · consecutive technical holds {holds} of 2.</p>"
+        )
+        if holds >= 2:
+            lines.append(
+                "<p>Revision chain stopped. Review the retained balance before making further changes.</p>"
+            )
     if production.get("recovered_from_master"):
         lines.append(
             "<p>Delivery resumed from the verified mastering checkpoint. The interrupted output folder is preserved.</p>"
@@ -88,8 +97,13 @@ def write_report(folder, production, review):
             if guard["keep_parent"]
             else "Revision cleared the technical checks. Listen before deciding."
         )
+        stage = (
+            "stem"
+            if production.get("preferences", {}).get("stem_revision")
+            else "vocal"
+        )
         lines.append(
-            "<h2>Previous mix and vocal revision</h2><p>"
+            f"<h2>Previous mix and {stage} revision</h2><p>"
             + message
             + "</p><p>"
             + link(root / "A.wav", "A · Previous mix")
@@ -164,6 +178,10 @@ def write_report(folder, production, review):
         "<table><tr><th>Version</th><th>LUFS</th><th>dBTP</th><th>LRA (LU)</th></tr>"
     )
     versions = []
+    if guard:
+        versions.append(
+            (folder / "Revision" / "Parent.wav", guard["comparison"]["source"])
+        )
     if whole:
         versions.append((baseline, whole["source"]))
     versions.extend(

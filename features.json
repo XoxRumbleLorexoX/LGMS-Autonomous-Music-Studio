@@ -661,8 +661,8 @@
     "group": "Workflow",
     "name": "Compare versions",
     "status": "tested",
-    "route": "compare_versions / blind_compare / enqueue_vocal_choice / vocal_revision_comparison",
-    "scope": "randomised PCM trials, local replay before voting and vocal revision rollback tested on synthetic inputs, live listening unverified"
+    "route": "compare_versions / blind_compare / enqueue_vocal_choice / vocal_revision_comparison / enqueue_stem_revision / stem_revision_comparison",
+    "scope": "randomised PCM trials, local replay before voting and vocal and stem rollback tested on synthetic inputs, live listening unverified"
   },
   {
     "group": "Workflow",
