@@ -346,3 +346,74 @@ def verify_stem_session(session: str, expected_sha256: str = "") -> dict:
         "channels": channels,
         "release_approved": False,
     }
+
+
+def pin_bundle(session, expected=""):
+    """Freeze only the recognised media layout. Never trust arbitrary JSON paths."""
+    path = media(session)
+    paths, _, sha, data = _load(path, expected)
+    names = [p.name for p in paths]
+    name = "VocalMix.wav" if names == PROCESSED else "Mix.wav"
+    mix = media(path.parent / name)
+    if (
+        data["mix"] != name
+        or mix.stat().st_nlink != 1
+        or digest(mix) != data["mix_sha256"]
+    ):
+        raise ValueError("Rendered mix changed")
+    return mix, {
+        "session_sha256": sha,
+        "mix": name,
+        "mix_sha256": data["mix_sha256"],
+        "tracks": {
+            p.name: t["sha256"] for p, t in zip(paths, data["tracks"], strict=True)
+        },
+    }
+
+
+def bundle_files(bundle, source_hash):
+    tracks = bundle["tracks"]
+    names = sorted(tracks)
+    if not 2 <= len(names) <= 16 or names not in (PROCESSED, _names(len(names))):
+        raise ValueError("Unexpected editable stem list")
+    mix = "VocalMix.wav" if names == PROCESSED else "Mix.wav"
+    if bundle["mix"] != mix or bundle["mix_sha256"] != source_hash:
+        raise ValueError("Editable session and production input disagree")
+    return {
+        "Editable/" + name: sha
+        for name, sha in {
+            **tracks,
+            mix: source_hash,
+            NAME: bundle["session_sha256"],
+        }.items()
+    }
+
+
+def copy_bundle(folder, source, bundle, source_hash, checkpoint):
+    files = bundle_files(bundle, source_hash)
+    origin = source.parent
+    if shutil.disk_usage(folder).free < sum(
+        (origin / Path(name).name).stat().st_size for name in files
+    ):
+        raise ValueError("Insufficient space for editable session")
+    (folder / "Editable").mkdir(mode=0o700)
+    for name, sha in files.items():
+        checkpoint("copy_stem_session")
+        src = media(origin / Path(name).name)
+        dst = folder / name
+        if src.parent != origin or src.stat().st_nlink != 1 or not src.is_file():
+            raise ValueError("Invalid session media")
+        with src.open("rb") as inp, dst.open("xb") as out:
+            shutil.copyfileobj(inp, out)
+        if digest(dst) != sha:
+            raise ValueError("Session changed while copying")
+    checkpoint("replay_stem_session")
+    verify_bundle(folder, bundle)
+
+
+def verify_bundle(folder, bundle):
+    path = folder / "Editable" / NAME
+    _, actual = pin_bundle(path, bundle["session_sha256"])
+    if actual != bundle:
+        raise ValueError("Editable session inventory changed")
+    return verify_stem_session(str(path), bundle["session_sha256"])

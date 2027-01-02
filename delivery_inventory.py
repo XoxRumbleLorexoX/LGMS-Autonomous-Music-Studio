@@ -75,6 +75,12 @@ def _expected(report, review):
         raise ValueError("Invalid delivery input roles")
     for key, sha in inputs.items():
         items["Inputs/" + key + ".wav"] = sha
+    if bundle := report.get("stem_bundle"):
+        from stem_session import bundle_files
+
+        if set(inputs) - {"source", "reference"} or "stem_session_sha256" in report:
+            raise ValueError("Conflicting session types")
+        items.update(bundle_files(bundle, inputs["source"]))
     names = {"Mono.wav", "Quiet.wav", "SmallSpeaker.wav"}
     if "vocal" in inputs:
         names.update(["Lead.wav", "Backing.wav", "VocalMix.wav"])
@@ -178,6 +184,16 @@ def inventory(root, report):
                     raise ValueError("Truncated delivery audio")
         files[name] = info
     session = {}
+    if bundle := report.get("stem_bundle"):
+        from stem_session import verify_bundle
+
+        replay = verify_bundle(root, bundle)
+        stems = ["Editable/" + name for name in sorted(bundle["tracks"])]
+        session = {
+            "stem_session": "Editable/MixSession.json",
+            "stem_session_sha256": bundle["session_sha256"],
+            "stem_replay_error": replay["maximum_sample_error"],
+        }
     if "MixSession.json" in files:
         from stem_session import verify_production_session
 

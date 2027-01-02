@@ -324,6 +324,7 @@ def _produce(
     include_transition=True,
     include_polarity=True,
     harmony=None,
+    stem_bundle=None,
 ):
     from vocal_harmony import harmony_request
 
@@ -373,6 +374,12 @@ def _produce(
     originals = dict(zip(roles, paths, strict=True))
     backup = dict(zip(roles, hashes, strict=True))
     copies = snapshot_inputs(folder, originals, backup)
+    if stem_bundle:
+        from stem_session import copy_bundle
+
+        copy_bundle(
+            folder, originals["source"], stem_bundle, backup["source"], checkpoint
+        )
     paths = list(copies.values())
     rate, mix = _load(paths[0])
     report = {
@@ -382,6 +389,8 @@ def _produce(
         "release_approved": False,
         "priorities": [],
     }
+    if stem_bundle:
+        report["stem_bundle"] = stem_bundle
     if harmony:
         report["harmony_requested"] = harmony
     if vocal:

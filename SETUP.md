@@ -414,6 +414,29 @@ Use review_status to see the job ID, stage and local output folder. The owner-st
 
 To roll back, keep the input files and use the last verified version. Never copy results over originals. For a GarageBand session, close the working copy and use restore_copy with the working path to create another verified copy of the backup. Preserve incomplete directories for inspection. The worker never automatically repeats a live edit.
 
+## Produce an editable stem session
+
+> Use my LGMS MixSession.json as the source for enqueue_production. Check it against my saved session hash, keep the editable stems with the delivery, and verify the finished folder. Tell me which mix was retained and whether the stems reproduce the input.
+
+Use a session created by [mix_stems](#edit-a-local-stem-mix) or the **MixSession.json** in a vocal production folder. The command accepts an optional reference WAV and target loudness. For a specific revision, supply `expected_session_sha256` from the original session or production receipt. The following example uses a relative path under the local audio root.
+
+```json
+{
+  "source": "My mix/MixSession.json",
+  "reference": "Reference.wav",
+  "target_lufs": -16
+}
+```
+
+The worker uses the saved balance and automation. To change them first, call `mix_stems` with the session and your edits, then queue the version it returns. Use the separate backing and vocal workflow for pitch, timing or harmony options.
+
+1. LGMS records the session, track and mix hashes when queueing. Keep the source folder in place until the worker finishes. Allow disk space for the editable copy, an input backup and the production renders.
+2. Before mastering, LGMS copies the session into **Editable/** and checks that its track settings reproduce the input mix. Changed media or a failed replay stops the job. A verified mastering checkpoint retains this editable copy for delivery recovery.
+3. Open **Report.html** in the new production folder under the audio root. The **Editable stem mix** section links the session and individual WAVs. The editable controls reproduce the pre-master input. The retained audio may include additional mastering.
+4. Save the manifest hash from `review_result` separately. After moving the complete delivery within the audio root, use `verify_delivery` to check the files and replay the editable copy independently. The receipt lists `stems`, `stem_session`, `stem_session_sha256` and `stem_replay_error` in full-scale units. Use the copied session with `mix_stems` for the next revision.
+
+This path produces an LGMS session. Any original GarageBand package remains separate.
+
 ## Evidence for real listening and project sessions
 
 Use acceptance_status for the local counts. It re-reads files and may take time on a large set. The ledger is empty until the owner explicitly registers eligible sessions in Terminal. The agent cannot register a session through the studio MCP. Use a predeclared cohort and log failed attempts separately. Never enrol synthetic, simulated or repeated material.

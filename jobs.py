@@ -106,7 +106,12 @@ def mark(db, job, state, stage, detail=""):
 def folder(row):
     prefix = "LGMS-Pass-" if row["sha"].startswith("pass:") else "LGMS-Review-"
     suffix = "-recovered" if row["attempts"] > 1 else ""
-    return Path(row["source"]).parent / (prefix + row["id"] + suffix)
+    base = (
+        media(".")
+        if row["sha"].startswith("pass:stems:")
+        else Path(row["source"]).parent
+    )
+    return base / (prefix + row["id"] + suffix)
 
 
 def production_spec(row):
@@ -116,12 +121,15 @@ def production_spec(row):
         stored = db.execute(
             "SELECT spec FROM productions WHERE job=?", (row["id"],)
         ).fetchone()
+    prefix = "pass:stems:" if row["sha"].startswith("pass:stems:") else "pass:"
     if (
         stored is None
-        or "pass:" + hashlib.sha256(stored[0].encode()).hexdigest() != row["sha"]
+        or prefix + hashlib.sha256(stored[0].encode()).hexdigest() != row["sha"]
     ):
         raise ValueError("Missing or changed production instructions")
     spec = json.loads(stored[0])
+    if ("stem_bundle" in spec) != (prefix == "pass:stems:"):
+        raise ValueError("Changed stem job identity")
     if spec["paths"]["source"] != row["source"] or spec["target"] != row["target"]:
         raise ValueError("Changed job")
     return spec
@@ -207,10 +215,22 @@ def enqueue_production(
     vocal_chain: str = "",
     guide: str = "",
     harmony: dict | None = None,
+    expected_session_sha256: str = "",
 ) -> dict:
-    """Queue a local WAV production pass, freezing the inputs and preferences. An aligned isolated guide enables review and separate adaptive pitch and timing alternatives, never part of the mix. Use vocal_chain dry, adaptive or learn only for isolated vocals. Optional harmony takes key, bpm and direction above or below for a separate MIDI and synthetic preview."""
+    """Queue a local WAV or MixSession.json for production. Sessions include editable stems and support expected_session_sha256 and optional reference, without additional vocal inputs. An aligned isolated guide enables review and separate adaptive pitch and timing alternatives, never part of the mix. Use vocal_chain dry, adaptive or learn only for isolated vocals. Optional harmony takes key, bpm and direction above or below for a separate MIDI and synthetic preview."""
     from vocal_harmony import harmony_request
 
+    bundle = None
+    if Path(source).name == "MixSession.json":
+        from stem_session import pin_bundle
+
+        if vocal or guide or vocal_chain or harmony is not None:
+            raise ValueError(
+                "Stem sessions already contain the mix. Omit separate vocal controls"
+            )
+        source, bundle = pin_bundle(source, expected_session_sha256)
+    elif expected_session_sha256:
+        raise ValueError("Supply MixSession.json for a pinned session")
     harmony = harmony_request(vocal, harmony)
     from listening import freeze_policy
 
@@ -253,21 +273,26 @@ def enqueue_production(
         specs["source"][k] != specs["vocal"][k] for k in ("frames", "rate")
     ):
         raise ValueError("Align backing and vocal before submission")
+    hashes = {k: digest(Path(v)) for k, v in paths.items()}
+    if bundle and hashes["source"] != bundle["mix_sha256"]:
+        raise ValueError("Session mix changed during submission")
     data = json.dumps(
         {
             "paths": paths,
             "whole_mix": "vocal" in paths,
             **({"harmony": harmony} if harmony else {}),
+            **({"stem_bundle": bundle} if bundle else {}),
             "report_version": 16,
             "delivery_inventory": True,
-            "hashes": {k: digest(Path(v)) for k, v in paths.items()},
+            "hashes": hashes,
             "target": float(target),
             "preferences": prefs,
         },
         sort_keys=True,
     )
+    prefix = "pass:stems:" if bundle else "pass:"
     return _enqueue(
-        files[0], "pass:" + hashlib.sha256(data.encode()).hexdigest(), target, data
+        files[0], prefix + hashlib.sha256(data.encode()).hexdigest(), target, data
     )
 
 
@@ -511,6 +536,10 @@ def stop_reviews() -> dict:
 def check_source(row):
     spec = production_spec(row)
     if spec:
+        if bundle := spec.get("stem_bundle"):
+            path = media(Path(row["source"]).parent / "MixSession.json")
+            if digest(path) != bundle["session_sha256"]:
+                raise ValueError("Stem session changed since submission")
         for role, source in spec["paths"].items():
             src = media(source)
             if str(src) != source or digest(src) != spec["hashes"][role]:
@@ -591,6 +620,8 @@ def verify_output(row, details=None, *, verified_review=None):
         ):
             raise ValueError("Incomplete production")
         production = json.loads(manifest.read_text())
+        if production.get("stem_bundle") != spec.get("stem_bundle"):
+            raise ValueError("Stem session instructions changed")
         if production.get("harmony_requested") != spec.get("harmony"):
             raise ValueError("Harmony instructions changed")
         if spec.get("harmony") and details is not None:
@@ -926,6 +957,12 @@ def _saved_assets(spec, report, result):
         "Review/" + name
         for name in ("Review.json", "Premaster.wav", "Candidate.wav", "A.wav", "B.wav")
     ]
+    if report.get("stem_bundle") != spec.get("stem_bundle"):
+        raise ValueError("Stem checkpoint changed")
+    if bundle := spec.get("stem_bundle"):
+        from stem_session import bundle_files
+
+        names.extend(bundle_files(bundle, spec["hashes"]["source"]))
     if result.get("earlier_previews"):
         names.extend(
             ["Review/Earlier.wav", "Review/EarlierA.wav", "Review/EarlierB.wav"]
@@ -1017,6 +1054,8 @@ def resume_delivery(row, spec, checkpoint):
     destination = folder(row)
     destination.mkdir(mode=0o700)
     (destination / "Review").mkdir(mode=0o700)
+    if spec.get("stem_bundle"):
+        (destination / "Editable").mkdir(mode=0o700)
     if "input_backups" in data["report"]:
         (destination / "Inputs").mkdir(mode=0o700)
     for name in _saved_assets(spec, data["report"], data["result"]):
@@ -1097,6 +1136,7 @@ def child(job, parent):
             preferences=spec["preferences"],
             guide=paths.get("guide", ""),
             harmony=spec.get("harmony"),
+            stem_bundle=spec.get("stem_bundle"),
             include_pitch=spec.get("report_version", 0) >= 7,
             include_timing=spec.get("report_version", 0) >= 8,
             include_context=spec.get("report_version", 0) >= 9,

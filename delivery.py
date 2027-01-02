@@ -243,6 +243,20 @@ def write_report(folder, production, review):
                 for name in ("Lead.wav", "Backing.wav", "VocalMix.wav")
             )
         )
+    if bundle := production.get("stem_bundle"):
+        lines.append(
+            "<h3>Editable stem mix</h3><p>"
+            + link(folder / "Editable" / "MixSession.json", "Open the LGMS session")
+            + f" · {len(bundle['tracks'])} aligned tracks. Use mix_stems to render a new version. The controls reproduce the input before mastering.</p>"
+        )
+        lines.append(
+            "<p>"
+            + " · ".join(
+                link(folder / "Editable" / name, name)
+                for name in sorted(bundle["tracks"])
+            )
+            + "</p>"
+        )
     if production.get("stem_session_sha256"):
         lines.append(
             "<p>"
