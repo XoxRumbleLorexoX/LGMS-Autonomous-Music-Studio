@@ -146,13 +146,14 @@ def _render_pair(folder, sources, specs, order):
         pcm = [Path(tmp) / f"{i}.wav" for i in order]
         for i in range(2):
             standard_pcm(sources[order[i]], pcm[i], specs[order[i]])
-        if digest(pcm[0]) == digest(pcm[1]):
+        decoded = [digest(path) for path in pcm]
+        if decoded[0] == decoded[1]:
             raise ValueError("Decoded audio is identical")
         meters = [loudness(str(p)) for p in pcm]
         levels = matched_previews(folder, *pcm, meters, lambda stage: None)
     if levels["A"]["sha256"] == levels["B"]["sha256"]:
         raise ValueError("No difference remains after matching")
-    return meters, levels
+    return meters, levels, [decoded[order.index(i)] for i in range(2)]
 
 
 def replay_pair(evidence):
@@ -161,10 +162,13 @@ def replay_pair(evidence):
     sources = [media(s) for s in evidence["sources"]]
     root, specs = _pair_specs(sources)
     with tempfile.TemporaryDirectory(dir=root, prefix="LGMS-Replay-") as tmp:
-        meters, levels = _render_pair(Path(tmp), sources, specs, evidence["order"])
+        meters, levels, decoded = _render_pair(
+            Path(tmp), sources, specs, evidence["order"]
+        )
     if meters != evidence["before"] or levels != evidence["levels"]:
         raise ValueError("Blind comparison could not be reproduced")
     _verify_listening_files(evidence)
+    return decoded
 
 
 def _compare(
@@ -194,7 +198,7 @@ def _compare(
     trial = uuid.uuid4().hex
     order = [0, 1] if secrets.randbelow(2) == 0 else [1, 0]
     try:
-        meters, levels = _render_pair(folder, sources, specs, order)
+        meters, levels, _ = _render_pair(folder, sources, specs, order)
         if hashes != [digest(p) for p in sources]:
             raise ValueError("An original changed during comparison")
         player = folder / "Listen.html"

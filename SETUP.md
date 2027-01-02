@@ -478,6 +478,10 @@ Only a retained Candidate.wav with a passing technical review can count as the s
 
 Read `missing` as unused cohort slots. `valid_sessions_needed` also includes enrolled sessions that failed revalidation. `candidate_preferences_needed` measures the shortfall against 90 wins. `prompted_sessions` counts verified sessions requiring intervention. A full cohort can still fall short of any of these targets.
 
+LGMS fingerprints both exports after local decoding to 24-bit PCM, before loudness matching. Reusing either recording across sessions is rejected even when the file header or A/B order changes. This detects exact decoded repeats only. Trimming, resampling or changing gain can produce distinct fingerprints for the same performance. New registrations also pin a digest of the recorded ballot and trial evidence. An altered decision or replay no longer counts.
+
+Use `unverified_by_stage` to locate problems without exposing listener codes. Check owner details for `registration`, the project and local audio toolchain for `session_or_replay`, and preserved records for `changed_session` or `changed_ballot_or_audio`. If older records share an export, `repeated_audio_sessions` counts all affected revalidated sessions and excludes them from totals. `legacy_unpinned_sessions` counts otherwise valid older registrations that lack the new ballot digest. Their comparisons are still replayed. Keep the original records intact.
+
 Each registration requires a distinct original path, original package hash, editing session, selected output digest, trial and listener code. Revalidation removes invalid evidence from the live counts without deleting its record. The numeric checks do not independently establish listener identity, blind conditions, project provenance, artistic merit, a complete failure denominator or the absence of all corruption. Monitor these separately. This ledger does not grant release approval.
 
 ## Edit a local stem mix

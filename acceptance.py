@@ -1,11 +1,14 @@
 """Opt-in acceptance tracking. A synthetic test run cannot automatically enrol itself."""
 
 import argparse
+import hashlib
 import json
 import platform
+import sqlite3
 import subprocess
 import time
 import wave
+from collections import Counter
 
 from bounce import digest
 from jobs import database, folder, get, review_dir, verify_output
@@ -87,7 +90,7 @@ def proof(working, job, trial):
     if (
         not vote
         or vote["choice"] not in ("A", "B", "tie", "neither")
-        or not (0 < vote["created"] <= vote["decided"])
+        or not (0 < vote["created"] <= vote["decided"] <= time.time())
     ):
         raise ValueError("No listening decision")
     report = json.loads((folder(row) / "Production.json").read_text())
@@ -112,7 +115,15 @@ def proof(working, job, trial):
         raise ValueError(
             "Use the session baseline first and the verified output second"
         )
-    replay_pair(evidence)
+    decoded = replay_pair(evidence)
+    # Pin the actual decision, ordering, source and preview evidence, even for a tie.
+    ballot = hashlib.sha256(
+        json.dumps(dict(vote), sort_keys=True, allow_nan=False).encode()
+    ).hexdigest()
+    with database() as db:
+        current = db.execute("SELECT * FROM listening WHERE id=?", (trial,)).fetchone()
+    if not current or dict(current) != dict(vote):
+        raise ValueError("Decision changed during verification")
     return (
         record["source"],
         str(work),
@@ -121,6 +132,7 @@ def proof(working, job, trial):
         record["sha256"],
         _summary(vote)["preferred"],
         edited,
+        {"decoded": decoded, "ballot": ballot},
     )
 
 
@@ -136,12 +148,20 @@ def record(working, job, trial, listener, prompts, device):
         raise ValueError(
             "Provide an anonymous listener code, prompt count and real playback device"
         )
-    source, work, output, trial, sha, outcome, edited = proof(working, job, trial)
-    notes = json.dumps({"job": job, "device": device, "edited": edited})
+    source, work, output, trial, sha, outcome, edited, evidence = proof(
+        working, job, trial
+    )
+    notes = json.dumps(
+        {"job": job, "device": device, "edited": edited, "evidence": evidence}
+    )
     with database() as db:
         schema(db)
         if db.execute("SELECT count(*) FROM acceptance").fetchone()[0] >= 100:
             raise ValueError("Cohort full")
+        for prior in db.execute("SELECT notes FROM acceptance"):
+            pinned = json.loads(prior[0]).get("evidence")
+            if pinned and set(pinned["decoded"]).intersection(evidence["decoded"]):
+                raise sqlite3.IntegrityError("Decoded audio already enrolled")
         db.execute(
             "INSERT INTO acceptance VALUES(?,?,?,?,?,?,?,?,?,?)",
             (
@@ -165,8 +185,12 @@ def acceptance_status() -> dict:
         schema(db)
         rows = db.execute("SELECT * FROM acceptance").fetchall()
     counts = {"first": 0, "second": 0, "tie": 0, "neither": 0}
-    invalid = unattended = 0
+    invalid = unattended = repeated = legacy = 0
+    verified = []
+    uses = Counter()
+    problems = Counter()
     for row in rows:
+        stage = "registration"
         try:
             notes = json.loads(row["notes"])
             if (
@@ -185,10 +209,19 @@ def acceptance_status() -> dict:
                 row["status"],
                 notes["edited"],
             )
-            if proof(row["session"], notes["job"], row["trial"]) != expected:
+            stage = "session_or_replay"
+            checked = proof(row["session"], notes["job"], row["trial"])
+            stage = "changed_session"
+            if checked[:-1] != expected:
                 raise ValueError("Changed session")
-            counts[row["status"]] += 1
-            unattended += int(row["prompts"] == 0)
+            stage = "changed_ballot_or_audio"
+            evidence = checked[-1]
+            if "evidence" in notes and evidence != notes["evidence"]:
+                raise ValueError("Changed listening evidence")
+            if row["status"] not in counts:
+                raise ValueError("Unknown listening decision")
+            uses.update(evidence["decoded"])
+            verified.append((row, evidence["decoded"], "evidence" not in notes))
         except (
             ValueError,
             KeyError,
@@ -200,9 +233,24 @@ def acceptance_status() -> dict:
             subprocess.SubprocessError,
             wave.Error,
             EOFError,
+            OverflowError,
         ):
             invalid += 1
+            problems[stage] += 1
+    # Withhold both sides of a collision, independent of registration order.
+    for row, decoded, unpinned in verified:
+        if any(uses[key] > 1 for key in decoded):
+            invalid += 1
+            repeated += 1
+            problems["repeated_audio"] += 1
+            continue
+        legacy += int(unpinned)
+        counts[row["status"]] += 1
+        unattended += int(row["prompts"] == 0)
     return {
+        "unverified_by_stage": dict(problems),
+        "repeated_audio_sessions": repeated,
+        "legacy_unpinned_sessions": legacy,
         "registered": len(rows),
         "valid_sessions": sum(counts.values()),
         "unverified": invalid,

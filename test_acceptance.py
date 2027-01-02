@@ -42,6 +42,7 @@ class Ledger(unittest.TestCase):
                 "hash",
                 "second",
                 "edited",
+                {"decoded": ["baseline", "candidate"], "ballot": "fixture"},
             )
             acceptance.record("copy", "job", "trial", "listener", 0, "simulated")
             with self.assertRaises(sqlite3.IntegrityError):
@@ -67,6 +68,7 @@ class Ledger(unittest.TestCase):
                 f"hash-{job}",
                 "second" if index < 90 else "tie",
                 "edit",
+                {"decoded": [f"before-{job}", f"after-{job}"], "ballot": trial},
             )
 
         with (
@@ -101,6 +103,65 @@ class Ledger(unittest.TestCase):
             self.assertEqual(status["missing"], 0)
             self.assertEqual(status["unverified"], 1)
             self.assertFalse(status["numeric_targets_met"])
+
+    def test_audio_reuse_and_changed_ballot(self):
+        def simulated(work, job, trial):
+            return (
+                job,
+                work,
+                job,
+                trial,
+                job,
+                "second",
+                "edited",
+                {"decoded": [job + "-base", job + "-candidate"], "ballot": trial},
+            )
+
+        with (
+            patch("acceptance.platform.system", return_value="Darwin"),
+            patch("acceptance.proof") as proof,
+        ):
+            proof.side_effect = simulated
+            acceptance.record("w1", "one", "t1", "l1", 0, "fixture")
+            other = simulated("w2", "two", "t2")
+            other[-1]["decoded"][0] = "one-candidate"
+            proof.side_effect = None
+            proof.return_value = other
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "Decoded audio"):
+                acceptance.record("w2", "two", "t2", "l2", 0, "fixture")
+            changed = simulated("w1", "one", "t1")
+            changed[-1]["ballot"] = "changed"
+            proof.return_value = changed
+            self.assertEqual(acceptance.acceptance_status()["candidate_preferences"], 0)
+            self.assertEqual(
+                acceptance.acceptance_status()["unverified_by_stage"],
+                {"changed_ballot_or_audio": 1},
+            )
+            # An older registration has no stored PCM fingerprints. Recheck
+            # both entries at read time regardless of the anonymous label.
+            with acceptance.database() as db:
+                db.execute(
+                    "UPDATE acceptance SET notes=?",
+                    (
+                        json.dumps(
+                            {"job": "one", "edited": "edited", "device": "fixture"}
+                        ),
+                    ),
+                )
+            proof.side_effect = simulated
+            self.assertEqual(
+                acceptance.acceptance_status()["legacy_unpinned_sessions"], 1
+            )
+            proof.side_effect = lambda w, j, t: (
+                other if j == "two" else simulated(w, j, t)
+            )
+            acceptance.record("w2", "two", "t2", "l2", 0, "fixture")
+            status = acceptance.acceptance_status()
+            self.assertEqual(status["repeated_audio_sessions"], 2)
+            self.assertEqual(status["unverified_by_stage"], {"repeated_audio": 2})
+            self.assertEqual(status["unverified"], 2)
+            self.assertEqual(status["valid_sessions"], 0)
+            self.assertEqual(status["registered"], 2)
 
     def test_order(self):
         work = self.root / "Edit.band"

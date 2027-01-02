@@ -35,6 +35,23 @@ class Listening(unittest.TestCase):
         with patch("listening.secrets.randbelow", return_value=1):
             return listening.blind_compare("secret0.wav", "secret1.wav")
 
+    def test_replay_identity_is_independent_of_label_and_container_depth(self):
+        def replay(trial):
+            with listening.database() as db:
+                raw = db.execute(
+                    "SELECT evidence FROM listening WHERE id=?", (trial,)
+                ).fetchone()[0]
+            return listening.replay_pair(json.loads(raw))
+
+        original = replay(self.pair()["trial"])
+        rate, samples = wavfile.read(self.root / "secret0.wav")
+        wavfile.write(self.root / "wider.wav", rate, samples.astype(np.int32) << 16)
+        with patch("listening.secrets.randbelow", return_value=0):
+            second = listening.blind_compare("wider.wav", "secret1.wav")
+        self.assertEqual(original, replay(second["trial"]))
+        self.assertNotEqual(original[0], original[1])
+        self.assertFalse(list(self.root.glob("LGMS-Replay-*")))
+
     def test_blind(self):
         pair = self.pair()
         pending = listening.listening_history()[0]
