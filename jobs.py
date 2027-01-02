@@ -17,7 +17,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from bounce import digest, inspect_audio
-from input_copies import verify_inputs
+from input_copies import ROLES, verify_inputs
 from projects import media
 
 
@@ -187,10 +187,13 @@ def enqueue_production(
     vocal: str = "",
     target_lufs: float | None = None,
     vocal_chain: str = "",
+    guide: str = "",
 ) -> dict:
-    """Queue a local WAV production pass, freezing the inputs and preferences. Use vocal_chain dry, adaptive or learn only for isolated vocals."""
+    """Queue a local WAV production pass, freezing the inputs and preferences. Optional guide is an aligned isolated vocal take for pitch and timing review only. Use vocal_chain dry, adaptive or learn only for isolated vocals."""
     from listening import freeze_policy
 
+    if guide and not vocal:
+        raise ValueError("A guide requires a separate isolated vocal")
     prefs = studio_preferences()
     if vocal:
         prefs = freeze_policy(prefs, vocal_chain)
@@ -201,7 +204,12 @@ def enqueue_production(
         raise ValueError("Supply a WAV source and valid loudness target")
     paths = {
         k: str(media(v))
-        for k, v in (("source", source), ("reference", reference), ("vocal", vocal))
+        for k, v in (
+            ("source", source),
+            ("reference", reference),
+            ("guide", guide),
+            ("vocal", vocal),
+        )
         if v
     }
     files = [Path(v) for v in paths.values()]
@@ -215,6 +223,10 @@ def enqueue_production(
         for s in specs.values()
     ):
         raise ValueError("Use compatible WAV files up to 32 million channel samples")
+    if guide and any(
+        specs["source"][k] != specs["guide"][k] for k in ("frames", "rate")
+    ):
+        raise ValueError("Align guide before submission")
     if vocal and any(
         specs["source"][k] != specs["vocal"][k] for k in ("frames", "rate")
     ):
@@ -223,7 +235,7 @@ def enqueue_production(
         {
             "paths": paths,
             "whole_mix": "vocal" in paths,
-            "report_version": 5,
+            "report_version": 6,
             "hashes": {k: digest(Path(v)) for k, v in paths.items()},
             "target": float(target),
             "preferences": prefs,
@@ -569,12 +581,7 @@ def verify_output(row, details=None, *, verified_review=None):
                     raise ValueError("Invalid stem manifest")
                 names.update(production["stem_files"])
         if (
-            production["input_sha256"]
-            != [
-                hashes[k]
-                for k in ("source", "reference", "vocal", "baseline")
-                if k in hashes
-            ]
+            production["input_sha256"] != [hashes[k] for k in ROLES if k in hashes]
             or production.get("mixer") != spec.get("mixer")
             or production.get("arrangement") != spec.get("arrangement")
             or production["preferences"] != spec["preferences"]
@@ -594,6 +601,13 @@ def verify_output(row, details=None, *, verified_review=None):
             ):
                 raise ValueError("Playback or mix changed")
         if "vocal" in hashes:
+            if spec.get("report_version", 0) >= 6:
+                performance = production["diagnosis"].get("vocal_review", {})
+                expected_basis = "guide" if "guide" in hashes else "equal temperament"
+                if performance.get("basis") != expected_basis or (
+                    "entries" in performance
+                ) != ("guide" in hashes):
+                    raise ValueError("Vocal review basis does not match queued inputs")
             policy = spec["preferences"].get("vocal_policy", {})
             vocal = production.get("vocal", {})
             if "processor" in policy:
@@ -851,11 +865,7 @@ def resume_delivery(row, spec, checkpoint):
         if _asset_hash(destination, name) != data["assets"][name]:
             raise ValueError("Changed while copying checkpoint")
     data["result"]["folder"] = str(destination / "Review")
-    paths = [
-        media(spec["paths"][key])
-        for key in ("source", "reference", "vocal", "baseline")
-        if key in spec["paths"]
-    ]
+    paths = [media(spec["paths"][key]) for key in ROLES if key in spec["paths"]]
     data["report"]["recovered_from_master"] = True
     finish_delivery(
         destination,
@@ -908,6 +918,7 @@ def child(job, parent):
             destination=folder(row),
             checkpoint=checkpoint,
             preferences=spec["preferences"],
+            guide=paths.get("guide", ""),
             baseline=paths.get("baseline"),
             mixer=spec.get("mixer"),
             arrangement=spec.get("arrangement"),

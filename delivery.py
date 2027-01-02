@@ -271,6 +271,39 @@ def write_report(folder, production, review):
     lines.append(
         "<p>Times are seconds from the start of the input. Up to 60 findings are shown. These are listening cues, not confirmed defects.</p>"
     )
+    if performance := cues.get("vocal_review"):
+        pitch = performance["pitch"]
+        lines.append("<h3>Isolated lead · pitch review</h3>")
+        basis = (
+            "the aligned guide"
+            if performance["basis"] == "guide"
+            else f"the nearest equal-tempered pitch at A4 = {performance['a4_hz']:.1f} Hz"
+        )
+        lines.append(
+            f"<p>Periodic frames {100 * performance['voiced_fraction']:.1f}% · {pitch['stable_spans']} stable spans · {pitch['flagged']} offsets of at least 25 cents. Compared with {basis}. Positive values are higher. Intentional phrasing and alternative tunings can explain offsets. No tuning applied.</p>"
+        )
+        if entries := performance.get("entries"):
+            lines.append(
+                f"<p>Voiced entries · {entries['paired']} unambiguous pairs from {entries['lead_entries']} lead and {entries['guide_entries']} guide entries. {entries['flagged']} differ by at least 60 ms. Positive values are later. No timing edits applied.</p>"
+            )
+            if entries["events"]:
+                lines.append("<details><summary>Entry offsets · first 40</summary><ul>")
+                for event in entries["events"]:
+                    lines.append(
+                        f"<li>Lead {event['lead_s']:.2f} s · guide {event['guide_s']:.2f} s · {event['offset_ms']:+d} ms</li>"
+                    )
+                lines.append("</ul></details>")
+        if not pitch["stable_spans"]:
+            lines.append(
+                "<p>No sustained pitch could be evaluated reliably. Check the performance by ear.</p>"
+            )
+        if pitch["events"]:
+            lines.append("<details><summary>Pitch offsets · first 40</summary><ul>")
+            for event in pitch["events"]:
+                lines.append(
+                    f"<li>{event['start_s']:.2f}–{event['end_s']:.2f} s · {event['offset_cents']:+.1f} cents · periodicity {event['periodicity']:.2f}</li>"
+                )
+            lines.append("</ul></details>")
     outcomes = production.get("outcomes")
     if outcomes:
         lines.append(

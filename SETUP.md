@@ -348,7 +348,7 @@ On consistent evidence the tool delays the earlier recording with silence, exten
 
 ## Recover production inputs
 
-New production passes save byte-for-byte WAV copies in **Inputs/** before processing. The same folder may include an isolated vocal, local reference or pre-edit bounce. Reserve space for the input files as well as the mix, previews and recovery copies. Keep this folder private. A same-disk copy protects against edits but cannot protect against disk failure.
+New production passes save byte-for-byte WAV copies in **Inputs/** before processing. The same folder may include an isolated vocal, guide take, local reference or pre-edit bounce. Reserve space for the input files as well as the mix, previews and recovery copies. Keep this folder private. A same-disk copy protects against edits but cannot protect against disk failure.
 
 For a queued production, ask LGMS to run `restore_inputs` with the job ID. The tool checks each file against the hashes recorded at submission, then writes a fresh **LGMS-Restored-…/Inputs/** folder alongside the production. It works if the originals move or change and the production folder and queue still exist. It never overwrites the originals. If a backup fails verification, keep all files for inspection. A restored input does not change the old job’s result. Submit a new job for further work.
 
@@ -415,6 +415,22 @@ For a separate backing and vocal, start with OriginalComparison/A.wav and B.wav.
 
 Production.json records whole_mix measurements, review reasons and up to 100 timestamped events. When whole_mix flags a problem, retained points to Dry.wav for comparison and the overall status cannot pass. The selected path still identifies the mastering choice for audition. Review/A.wav and Review/B.wav in a queued job cover only the mastering stage. Earlier jobs lack the new full-chain check. Submit a new job to evaluate them.
 
+
+## Review a vocal take
+
+> Call `vocal_review` on Lead.wav with Guide.wav as the guide. Show me the three largest sustained pitch differences and any early or late entries. Leave both recordings unchanged.
+
+Use an isolated, predominantly single-voice PCM WAV. The optional guide should be an authorised performance of the same part with the same sample rate, start point and frame count. For a read-only review without a guide, omit it and optionally set `a4_hz` from 400 to 480 Hz. The default is 440 Hz. No audio is written by this tool.
+
+For a full production, supply `source` (instrumental), `vocal` (isolated lead) and optionally `guide` to `production_pass` or `enqueue_production`. A separate `reference` can be a finished mix of a different length. LGMS backs up the guide and reference and excludes both from the mix. The report and `diagnosis.vocal_review` show measurements on the original vocal. Without a guide, the production workflow compares to equal temperament at A4 = 440 Hz. `diagnose_audio` also includes this default check when given a separate vocal.
+
+| Reading | What it means |
+| --- | --- |
+| Pitch offset | Positive means higher. A semitone is 100 cents. Offsets of at least 25 cents are listed against the nearest equal-tempered pitch or the simultaneous stable guide pitch. A large difference can be another note or register. |
+| Entry offset | Positive means the lead starts later. The tool checks for sustained periodic sound, so a breath or consonant may begin earlier. Only unique matches within 240 ms are paired. Offsets of at least 60 ms are listed. An entry already in progress at the first analysis window is excluded from pairing. |
+| Periodicity | A repeating waveform gives a higher value. This statistic cannot establish the intended pitch or artistic quality. |
+
+LGMS checks the stronger channel in 80 ms windows every 20 ms. It estimates fundamentals in the 65–900 Hz range and requires at least 18 consecutive qualifying frames for a sustained pitch. It skips spans with a central 80% pitch range over 30 cents. The first 40 flagged spans and first 40 entry differences are shown with total counts. Strong vibrato, slides, layered voices, bleed and octave errors can create missing or misleading readings. A clear list can mean insufficient stable material. Check flagged passages by ear. The tool applies no automatic pitch or timing correction.
 
 ## Make room for the lead
 

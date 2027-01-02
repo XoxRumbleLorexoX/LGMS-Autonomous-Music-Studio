@@ -125,6 +125,10 @@ class Production(unittest.TestCase):
         self.assertNotIn(str(self.root), page)
         self.assertNotIn("<script", page)
         self.assertEqual(page.count("<audio"), 4)
+        self.assertIn("Isolated lead · pitch review", page)
+        self.assertEqual(
+            result["diagnosis"]["vocal_review"]["basis"], "equal temperament"
+        )
         self.assertIn("Vocal space", page)
         self.assertEqual(result["vocal"]["processor"], "selective")
         self.assertIn("Local reference comparison", page)
@@ -169,6 +173,8 @@ class Production(unittest.TestCase):
         self.assertEqual(status["state"], "complete", status)
         self.assertEqual(status["kind"], "production")
         self.assertIn("vocal_balance", [s["stage"] for s in status["history"]])
+        self.assertIn("vocal_pitch", [s["stage"] for s in status["history"]])
+        self.assertIn("vocal_review", jobs.review_result(job)["diagnosis"])
         self.assertFalse(jobs.review_result(job)["release_approved"])
         root = Path(status["folder"])
         manifest = json.loads((root / "Production.json").read_text())

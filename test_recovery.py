@@ -45,16 +45,16 @@ class Resume(unittest.TestCase):
             patch.dict(os.environ, HOME=str(self.root), LGMS_AUDIO_ROOT=str(self.root))
         )
         t = np.arange(72000) / 24000
-        for name, hz in (("back", 1250), ("voice", 1500)):
+        for name, hz in (("back", 1250), ("voice", 1500), ("guide", 220)):
             wavfile.write(
                 self.root / (name + ".wav"),
                 24000,
                 (np.sin(2 * np.pi * hz * t) * 3000).astype("int16"),
             )
 
-    def crash(self, vocal="", reference=""):
+    def crash(self, vocal="", reference="", guide=""):
         self.job = jobs.enqueue_production(
-            "back.wav", vocal=vocal, reference=reference
+            "back.wav", vocal=vocal, reference=reference, guide=guide
         )["job"]
         with jobs.database() as db:
             db.execute("UPDATE jobs SET attempts=1 WHERE id=?", (self.job,))
@@ -72,7 +72,7 @@ class Resume(unittest.TestCase):
         return Path(snapshot["folder"])
 
     def test_recover_voice_and_pause(self):
-        old = self.crash("voice.wav")
+        old = self.crash("voice.wav", guide="guide.wav")
         saved = {
             p.relative_to(old): jobs.digest(p) for p in old.rglob("*") if p.is_file()
         }
@@ -93,6 +93,11 @@ class Resume(unittest.TestCase):
                 self.assertEqual(jobs.digest(new / name), sha)
         result = jobs.review_result(self.job)
         self.assertTrue(result["recovered_from_master"])
+        self.assertEqual(result["diagnosis"]["vocal_review"]["basis"], "guide")
+        self.assertEqual(
+            result["input_backups"]["guide"], jobs.digest(self.root / "guide.wav")
+        )
+        self.assertIn("Voiced entries", Path(result["report"]).read_text())
         self.assertEqual(len(result["trials"]), 2)
         self.assertTrue(result["earlier_previews"])
         self.assertIn("EarlierB.wav", Path(result["report"]).read_text())

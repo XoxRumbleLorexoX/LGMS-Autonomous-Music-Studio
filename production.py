@@ -29,6 +29,7 @@ from reference_pair import render_reference
 from release import release_check
 from review import _audition, matched_previews
 from vendor.svedki.analysis.gbanalyze import rhythm, tonality
+from vocal_review import analyse_lead
 from vocal_space import make_space
 
 
@@ -253,6 +254,8 @@ def diagnose_audio(source: str, vocal: str = "") -> dict:
         if rate != vr:
             raise ValueError("Align sample rates")
     result = diagnose(mix, rate, voice)
+    if vocal:
+        result["vocal_review"] = analyse_lead(voice, rate)
     if hashes != [digest(p) for p in paths]:
         raise ValueError("Inputs changed during diagnosis")
     return result
@@ -264,16 +267,20 @@ def production_pass(
     vocal: str = "",
     target_lufs: float | None = None,
     vocal_chain: str = "",
+    guide: str = "",
 ) -> dict:
     """Run a technical production pass on a mix or on backing plus isolated aligned vocal.
     Supply vocal only when source contains no lead vocal. Optional local reference adds band statistics and matched listening previews.
+    Optional guide is an aligned isolated vocal take for pitch and timing review only.
     Set vocal_chain dry to retain stem balance, adaptive to process, or learn to use personal trials.
     Creates a versioned mix, playback checks, matched previews, measurements and local report.
     """
     if vocal_chain and not vocal:
         raise ValueError("vocal_chain requires isolated vocal")
     prefs = freeze_policy(studio_preferences(), vocal_chain) if vocal else None
-    return _produce(source, reference, vocal, target_lufs, None, preferences=prefs)
+    return _produce(
+        source, reference, vocal, target_lufs, None, preferences=prefs, guide=guide
+    )
 
 
 def _produce(
@@ -290,6 +297,7 @@ def _produce(
     mixer=None,
     arrangement=None,
     save_review=None,
+    guide="",
 ):
     history = []
     hook = checkpoint
@@ -309,7 +317,10 @@ def _produce(
         baseline and (reference or vocal or existing)
     ):
         raise ValueError("Invalid project evidence")
-    paths = [media(s) for s in (source, reference, vocal, baseline) if s]
+    if guide and not vocal:
+        raise ValueError("A guide requires a separate isolated vocal")
+    inputs = (source, reference, guide, vocal, baseline)
+    paths = [media(s) for s in inputs if s]
     if not source or len({(p.stat().st_dev, p.stat().st_ino) for p in paths}) != len(
         paths
     ):
@@ -317,6 +328,8 @@ def _produce(
     hashes = [digest(p) for p in paths]
     checkpoint("analysis")
     geometry = [_geometry(p) for p in paths]
+    if guide and geometry[-2] != geometry[0]:
+        raise ValueError("Align the guide with the backing and vocal")
     if vocal and geometry[0] != geometry[-1]:
         raise ValueError(
             "Use time-aligned vocal and backing at the same rate and length"
@@ -327,9 +340,7 @@ def _produce(
         folder = destination
         folder.mkdir(mode=0o700)
     checkpoint("backup_inputs")
-    roles = [
-        k for k, v in zip(ROLES, (source, reference, vocal, baseline), strict=True) if v
-    ]
+    roles = [k for k, v in zip(ROLES, inputs, strict=True) if v]
     originals = dict(zip(roles, paths, strict=True))
     backup = dict(zip(roles, hashes, strict=True))
     copies = snapshot_inputs(folder, originals, backup)
@@ -352,6 +363,10 @@ def _produce(
     checkpoint("diagnosis")
     report["diagnosis"] = diagnose(mix, rate, voice if vocal else None)
     if vocal:
+        checkpoint("vocal_pitch")
+        report["diagnosis"]["vocal_review"] = analyse_lead(
+            voice, rate, _load(copies["guide"])[1] if guide else None
+        )
         checkpoint("deess")
         adaptive = prefs.get("vocal_policy", {}).get("mode", "adaptive") == "adaptive"
         if adaptive:

@@ -8,7 +8,7 @@ from pathlib import Path
 from bounce import digest
 from projects import media
 
-ROLES = ("source", "reference", "vocal", "baseline")
+ROLES = ("source", "reference", "guide", "vocal", "baseline")
 
 
 def locations(root, hashes):
