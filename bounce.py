@@ -8,7 +8,7 @@ import tempfile
 import wave
 from pathlib import Path
 
-from engineering import loudness, render_audio
+from engineering import loudness
 from projects import media
 
 
@@ -55,7 +55,8 @@ def standard_pcm(path, output, info):
 
 def master_bounce(source: str, destination: str, target_lufs: float = -16) -> dict:
     """Measure and level an existing AIFF/WAV bounce, then verify a new 24-bit WAV.
-    The default is a preview target. No uploads, mix edits or source replacement.
+    Save the matched review beside the destination. A held trial returns output=None
+    and leaves the requested filename unused. A compliant input can pass through unchanged.
     """
     src, dst = media(source), media(destination)
     if dst.suffix.lower() != ".wav" or not -30 <= target_lufs <= -10:
@@ -64,30 +65,72 @@ def master_bounce(source: str, destination: str, target_lufs: float = -16) -> di
         raise FileExistsError(dst)
     if not all(shutil.which(tool) for tool in ("ffprobe", "ffmpeg")):
         raise RuntimeError("Both FFmpeg and FFprobe are needed")
-    info = inspect_audio(src)
-    if shutil.disk_usage(dst.parent).free < info["frames"]*info["channels"]*3*5:
-        raise ValueError("Insufficient free disk space for staging and verification")
+    # Import locally because review and selection use the PCM helpers above.
+    from review import _audition
+    from delivery_inventory import _review_files
+
     original = digest(src)
+    info = inspect_audio(src)
+    if shutil.disk_usage(dst.parent).free < info["frames"] * info["channels"] * 3 * 13:
+        raise ValueError("Insufficient free disk space for staging and verification")
     with tempfile.TemporaryDirectory(dir=dst.parent) as tmp:
-        pcm = Path(tmp)/"input.wav"
-        candidate = Path(tmp)/"candidate.wav"
-        verified = Path(tmp)/"verified.wav"
-        standard_pcm(src, pcm, info)
-        before = loudness(str(pcm))
-        render = render_audio(str(pcm), str(candidate), target_lufs=target_lufs)
-        actual = inspect_audio(candidate)
-        if (info["rate"] != actual["rate"] or info["channels"] != actual["channels"]
-                or abs(info["frames"]-actual["frames"]) > info["rate"]*0.01):
-            raise ValueError("Output rate, channel count or duration changed")
-        standard_pcm(candidate, verified, actual)
-        after = loudness(str(verified))
-        if abs(after["lufs"]-target_lufs) > 0.5 or after["dbtp"] > -1:
-            raise ValueError("Final output failed loudness or peak tolerance")
-        if original != digest(src):
+        root = Path(tmp)
+        review = root / "Review"
+        hashes = []
+        result = _audition(str(src), target_lufs, review, lambda stage: None, hashes.append)
+        manifest = review / "Review.json"
+        report = json.loads(manifest.read_bytes())
+        if original != digest(src) or original != report["input_sha256"]:
             raise ValueError("Source changed during render")
-        checksum = digest(verified)
-        os.link(verified, dst)
-    return {"before": before, "after": after, "output": str(dst), "passes": render["passes"],
-            "sample_rate": actual["rate"], "channels": actual["channels"],
-            "duration_seconds": actual["frames"]/actual["rate"], "output_sha256": checksum,
-            "source_unchanged": True}
+        expected = _review_files(report)
+        expected["Review.json"] = hashes[0]
+        if any(digest(review / name) != sha for name, sha in expected.items()):
+            raise ValueError("Review changed during render")
+
+        last = report["trials"][-1]
+        # The selector deliberately keeps an already compliant premaster.
+        # Only a byte-identical copy without other warnings can pass through.
+        unchanged = (
+            last["method"] == "unchanged"
+            and report["candidate_sha256"] == report["source_sha256"]
+            and not report["failures"] and not last["event_count"]
+            and not report["source"]["silent_channel"]
+            and set(report["review"]) <= {
+                "identical files", "source already meets loudness and peak limits"
+            }
+        )
+        accepted = unchanged or (
+            last["promote"] and report["technical_status"] == "pass"
+            and report["selected_file"] == "Candidate.wav"
+        )
+        selected = review / report["selected_file"]
+        output = None
+        checksum = None
+        after = None
+        if accepted:
+            # Keep the delivery independent of the archived comparison files.
+            verified = root / "verified.wav"
+            shutil.copyfile(selected, verified)
+            after = loudness(str(verified))
+            if abs(after["lufs"] - target_lufs) > 0.5 or after["dbtp"] > -1:
+                raise ValueError("Final output failed loudness or peak tolerance")
+            checksum = digest(verified)
+            if checksum != report["selected_sha256"]:
+                raise ValueError("Selected audio changed during delivery")
+        if digest(src) != original:
+            raise ValueError("Source changed during render")
+        folder = Path(tempfile.mkdtemp(prefix="LGMS-Master-", dir=dst.parent)) / "Review"
+        review.rename(folder)
+        if accepted:
+            os.link(verified, dst)
+            output = str(dst)
+    return {
+        "before": {key: report["source"][key] for key in ("lufs", "dbtp", "lra")},
+        "after": after, "output": output, "passes": report["passes"],
+        "sample_rate": info["rate"], "channels": info["channels"],
+        "duration_seconds": info["frames"] / info["rate"], "output_sha256": checksum,
+        "source_unchanged": True, "source_sha256": original,
+        "decision": "unchanged" if unchanged else "mastered" if accepted else "held",
+        "review": {**result, "folder": str(folder), "manifest_sha256": hashes[0]},
+        "release_approved": False,
+    }

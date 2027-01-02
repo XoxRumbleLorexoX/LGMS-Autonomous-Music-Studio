@@ -108,7 +108,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 102 | Advanced | Harmony generation | partial | region_harmony / region_arrangement / project_arrangement_pass / vocal_harmony_preview synthetic chord-based edits, editable vocal thirds and simulated Mac exports, live verification pending |
 | 103 | Advanced | Humanisation | tested | arrange_notes  |
 | 104 | Advanced | Quantisation | tested | arrange_notes  |
-| 105 | Advanced | Mastering | partial | master_bounce / export_master AIFF and WAV level mastering plus linked peak control in audition tested locally, live GarageBand export untested |
+| 105 | Advanced | Mastering | partial | master_bounce / export_master AIFF and WAV mastering with matched reviews, linked peak control and regression holds on synthetic PCM, live GarageBand export untested |
 | 106 | Advanced | Iterative refinement | partial | audition / review_result up to two measured renders with matched previews and premaster fallback, listening approval required |
 | 107 | Advanced | Render queue | partial | enqueue_review / enqueue_production / submission_status / render_queue Linux worker with durable request IDs, ranked automatic section revisions, portable previous and trial stem sessions, sample replay and one bounded restart before rendering or from a verified master, live DAW excluded |
 | 108 | Advanced | Project snapshots | tested | snapshot / compare_session / verify_arrangement_copy verified copies and deterministic replay of prepared slots from a synthetic backup |

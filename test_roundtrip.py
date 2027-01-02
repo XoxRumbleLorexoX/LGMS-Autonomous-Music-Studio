@@ -211,6 +211,30 @@ class RoundTrip(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(status["completed"])
         self.assertEqual(len(list(self.active.parent.glob("*.aiff"))), 1)
 
+    async def test_direct_master_hold_is_not_replayed(self):
+        from critic import evaluate
+
+        def hold(*args):
+            decision = evaluate(*args)
+            decision.update(promote=False, event_count=1, reasons=["inspect image"])
+            return decision
+
+        work = studio.snapshot("test.band")["working"]
+        self.active = Path(work)
+        with patch("selection.evaluate", side_effect=hold):
+            result = await studio.export_master(work, request_id="held-master")
+        self.assertIsNone(result["master"]["output"])
+        self.assertFalse(list(self.active.parent.glob("*-master.wav")))
+        status = await studio.export_master(work, request_id="held-master")
+        self.assertEqual(status["stage"], "held")
+        self.assertFalse(status["completed"])
+        self.assertTrue(status["evidence_intact"])
+        self.assertEqual(len(list(self.active.parent.glob("*.aiff"))), 1)
+        preview = Path(result["master"]["review"]["folder"]) / "B.wav"
+        self.assertIn(str(preview), status["files"])
+        preview.write_bytes(b"changed")
+        self.assertFalse(studio.export_request_status("held-master")["evidence_intact"])
+
     async def test_direct_export_interruption(self):
         work = studio.snapshot("test.band")["working"]
         self.active = Path(work)

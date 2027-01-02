@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 import shutil
 import tempfile
@@ -34,12 +35,54 @@ class Master(unittest.TestCase):
         original = path.read_bytes()
         result = bounce.master_bounce(str(path),str(self.dst))
         self.assertEqual(original,path.read_bytes())
+        self.assertEqual(result["decision"], "mastered")
+        self.assertFalse(result["release_approved"])
+        review = Path(result["review"]["folder"])
+        report = json.loads((review / "Review.json").read_text())
+        self.assertEqual(report["input_sha256"], hashlib.sha256(original).hexdigest())
+        self.assertLessEqual(abs(report["previews"]["A"]["lufs"] - report["previews"]["B"]["lufs"]), 0.2)
+        self.assertFalse(self.dst.samefile(review / "Candidate.wav"))
+        self.assertEqual(self.dst.read_bytes(), (review / "Candidate.wav").read_bytes())
         self.assertEqual(result["output_sha256"],hashlib.sha256(self.dst.read_bytes()).hexdigest())
         self.assertLessEqual(abs(result["after"]["lufs"]+16),0.5)
         self.assertLessEqual(result["after"]["dbtp"],-1)
         with wave.open(str(self.dst),"rb") as w:
             self.assertEqual((w.getnchannels(),w.getsampwidth(),w.getframerate()),(2,3,44100))
             self.assertAlmostEqual(w.getnframes()/44100,5,delta=0.01)
+
+    def test_compliant_copy(self):
+        target = bounce.loudness(str(self.src))["lufs"]
+        result = bounce.master_bounce("test.wav", "out.wav", target)
+        self.assertEqual(result["decision"], "unchanged")
+        self.assertEqual(result["passes"], 0)
+        review = Path(result["review"]["folder"])
+        self.assertEqual(self.dst.read_bytes(), (review / "Premaster.wav").read_bytes())
+
+    def test_reversed_image_withholds_destination(self):
+        t = np.arange(4 * 44100) / 44100
+        mid = 2000 * np.sin(2 * np.pi * 440 * t)
+        side = 700 * np.sin(2 * np.pi * 910 * t)
+        x = np.column_stack((mid + side, mid - side)).astype("int16")
+        wavfile.write(self.src, 44100, x)
+        original = self.src.read_bytes()
+        target = bounce.loudness(str(self.src))["lufs"] + 6.02
+
+        def swap(source, filters, *args):
+            wavfile.write(args[-1], 44100, 2 * x[:, ::-1])
+
+        with patch("selection.ffmpeg", side_effect=swap):
+            result = bounce.master_bounce("test.wav", "out.wav", target)
+        self.assertEqual(result["decision"], "held")
+        self.assertIsNone(result["output"])
+        self.assertIsNone(result["output_sha256"])
+        self.assertFalse(self.dst.exists())
+        self.assertEqual(self.src.read_bytes(), original)
+        review = result["review"]
+        self.assertEqual(review["selected_file"], "Premaster.wav")
+        self.assertEqual(review["failures"], [])
+        self.assertIn("stereo side reversal", {e["issue"] for e in review["trials"][0]["events"]})
+        for name in ("Premaster.wav", "Candidate.wav", "A.wav", "B.wav", "Review.json"):
+            self.assertTrue((Path(review["folder"]) / name).is_file())
 
     def test_existing_and_silence(self):
         self.dst.write_bytes(b"existing")
@@ -53,14 +96,20 @@ class Master(unittest.TestCase):
 
     def test_failed_final_meter(self):
         original = self.src.read_bytes()
-        with patch.object(bounce,"loudness",side_effect=[{"lufs":-25},{"lufs":-16,"dbtp":0}]):
+        with patch.object(bounce,"loudness",return_value={"lufs":-16,"dbtp":0}):
             with self.assertRaisesRegex(ValueError,"peak tolerance"):
                 bounce.master_bounce("test.wav","out.wav")
         self.assertEqual(original,self.src.read_bytes())
         self.assertEqual(list(self.root.iterdir()), [self.src])
 
     def test_changed_input(self):
-        with patch.object(bounce,"digest",side_effect=["initial","modified"]):
+        measure = bounce.loudness
+
+        def changed(path):
+            self.src.write_bytes(b"modified during final verification")
+            return measure(path)
+
+        with patch.object(bounce, "loudness", side_effect=changed):
             with self.assertRaisesRegex(ValueError,"Source changed"):
                 bounce.master_bounce("test.wav","out.wav")
         self.assertFalse(self.dst.exists())

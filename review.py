@@ -35,7 +35,8 @@ def _audition(source, target_lufs, destination, checkpoint, save_hash=None):
     if not -30 <= target_lufs <= -10:
         raise ValueError("Choose -30 to -10 LUFS")
     spec = inspect_audio(src)
-    if shutil.disk_usage(src.parent).free < spec["frames"] * spec["channels"] * 3 * 12:
+    volume = src.parent if destination is None else destination.parent
+    if shutil.disk_usage(volume).free < spec["frames"] * spec["channels"] * 3 * 12:
         raise ValueError("Insufficient space for review")
     original = digest(src)
     if destination is None:

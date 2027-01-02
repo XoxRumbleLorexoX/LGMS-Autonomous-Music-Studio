@@ -81,6 +81,7 @@ class ExportReceipt:
         expected = {
             "bounce_saved": "dispatch_pending",
             "review_saved": "bounce_saved",
+            "held": "bounce_saved",
             "audio_saved": "review_saved",
             "finished": "audio_saved" if self.kind == "project_production_pass" else "bounce_saved",
         }[stage]
@@ -114,16 +115,19 @@ def production_pin(request_id):
     return matches[0]
 
 
-def checkpoint_review(receipt, result, stage):
+def checkpoint_review(receipt, result, stage, extra=None):
     review = media(result["folder"])
     manifest = review / "Review.json"
     sha = digest(manifest)
+    if result.get("manifest_sha256", sha) != sha:
+        raise ValueError("Master review changed before checkpoint")
     record = _json(review, "Review.json")
     row = _read(receipt.token, receipt.signature)
     if list(json.loads(row["files"]).values()) != [record["input_sha256"]]:
         raise ValueError("Review does not match the exported bounce")
     expected = {review / name: value for name, value in _review_files(record).items()}
     expected[manifest] = sha
+    expected.update(extra or {})
     receipt.save(stage, expected, expected)
 
 
@@ -143,7 +147,9 @@ def checkpoint_audio(receipt, production):
 def _finish(receipt, result):
     if "master" in result:
         master = result["master"]
-        expected = {master["output"]: master["output_sha256"]}
+        held = master["decision"] == "held"
+        extra = {} if held else {master["output"]: master["output_sha256"]}
+        return checkpoint_review(receipt, master["review"], "held" if held else "finished", extra)
     elif "production" not in result:
         return checkpoint_review(receipt, result["audition"], "finished")
     else:

@@ -430,7 +430,8 @@ async def _project_production(project, reference, target_lufs, arrangement_key, 
 
 @mcp.tool()
 async def export_master(working: str, target_lufs: float = -16, request_id: str = "") -> dict:
-    """Export a verified open editing copy as AIFF and master a separate WAV.
+    """Export a verified open editing copy as AIFF and evaluate a separate WAV.
+    Inspect master.decision. A held trial saves a matched review but no final WAV.
     Supply a unique request_id for status-only retries.
     """
     return await run_export("export_master", locals().copy(),

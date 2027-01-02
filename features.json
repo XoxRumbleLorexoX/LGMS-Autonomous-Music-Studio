@@ -732,7 +732,7 @@
     "name": "Mastering",
     "status": "partial",
     "route": "master_bounce / export_master",
-    "scope": "AIFF and WAV level mastering plus linked peak control in audition tested locally, live GarageBand export untested"
+    "scope": "AIFF and WAV mastering with matched reviews, linked peak control and regression holds on synthetic PCM, live GarageBand export untested"
   },
   {
     "group": "Advanced",
