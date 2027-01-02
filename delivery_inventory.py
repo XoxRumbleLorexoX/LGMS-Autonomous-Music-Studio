@@ -10,7 +10,7 @@ from bounce import digest
 from input_copies import ROLES
 from playback import PROFILES
 from projects import media
-from revision_guard import checkpoint_origin
+from revision_guard import checkpoint_origin, verify_chain_decision
 
 
 def _file(root, name):
@@ -129,6 +129,10 @@ def _expected(report, review):
                     for name, sha in bundle_files(prior, prior["mix_sha256"]).items()
                 }
             )
+        verify_chain_decision(origin, guard, report["playback"]["source_sha256"])
+        if chain := guard.get("chain_comparison"):
+            items["Revision/Baseline.wav"] = chain["source_sha256"]
+            _pair(items, "Revision/Chain", chain["previews"])
         _pair(items, "Revision/", guard["comparison"]["previews"])
     ref = report.get("reference_comparison", {})
     if ref.get("status") == "matched":

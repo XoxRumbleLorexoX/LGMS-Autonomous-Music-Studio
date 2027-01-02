@@ -159,6 +159,21 @@ def write_report(folder, production, review):
                 )
                 + "</p>"
             )
+        if chain := guard.get("chain_comparison"):
+            lines.append(
+                "<h3>Starting mix and retained mix</h3><p>"
+                + link(root / "ChainA.wav", "A · Starting mix")
+                + " · "
+                + link(root / "ChainB.wav", "B · Retained mix")
+                + " · Matched within 0.2 LU</p>"
+            )
+            lines.append(
+                f"<p>Proposed revision compared with the starting mix · {int(chain['event_count'])} local changes flagged.</p>"
+            )
+            for event in chain["events"]:
+                lines.append(
+                    f"<p>{float(event.get('second', 0)):g} s · {escape(event['issue'])}</p>"
+                )
         for reason in guard["reasons"]:
             lines.append("<p>" + escape(reason) + "</p>")
         for event in guard["comparison"]["events"]:
@@ -419,7 +434,7 @@ def write_report(folder, production, review):
             lines.append("<details><summary>Mastering findings by time</summary><ul>")
             for event in trial["events"]:
                 when = (
-                    f"{float(event['second']):.3f} s"
+                    f"{float(event.get('second', 0)):.3f} s"
                     if "second" in event
                     else "Full track"
                 )

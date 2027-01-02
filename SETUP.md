@@ -490,6 +490,22 @@ Use `enqueue_stem_revision` with a completed production job ID and [stem edits](
 3. Open **Previous mix and stem revision** in **Report.html** for the labelled comparison. **Revision/A.wav** is the prior retained audio and **Revision/B.wav** is the proposed version. The previews are matched within 0.2 LU. Technical checks include silent channels, local level changes, polarity, mono compatibility and loudness range.
 4. Read `review_result.delivery.retained` for the selected audio. A hold keeps the previous mix. The **Editable** folder still documents the attempted change. To try another edit, pass the latest job ID to `enqueue_stem_revision`. After a hold, LGMS reuses the previous controls saved with this revision. Rejected controls do not carry forward.
 
+### Hear the whole revision chain
+
+> Compare the starting mix with the retained version from my last stem revision. Give me a blind player before showing me which version is which.
+
+Run `stem_revision_comparison(job=LATEST_JOB_ID, whole_chain=true)` with a completed stem revision. On an automatic run, find the latest ID under `review_status.auto_balance.latest_job`. LGMS compares the chain’s initial retained render with the latest retained audio. If both are identical there is no new pair. Whole-chain votes stay separate from individual stem preferences.
+
+After the first accepted change, each new stem revision is checked against both the previous retained mix and the starting mix. Either check can trigger a hold. This catches gradual level, phase or dynamics problems that individual steps can miss. If both baselines are identical, LGMS only needs the previous-mix check.
+
+| File in Revision | What it contains |
+| --- | --- |
+| `A.wav` and `B.wav` | Previous mix and proposed revision |
+| `Baseline.wav` | Starting mix when different from the previous mix |
+| `ChainA.wav` and `ChainB.wav` | Starting mix and retained version, matched within 0.2 LU when a second check runs |
+
+The cumulative measurements in `revision_check.chain_comparison` assess the **proposal**. Its preview B plays the **retained** version, including after rollback. Keep the full delivery together for verification. When continuing an older revision without chain metadata, the earliest available baseline is its saved parent.
+
 ### Reopen or roll back an editable revision
 
 New stem revisions include two independently verified sessions. Budget local space for both sets of stems and their rendered inputs, plus the mastering outputs. Keep the parent folder available until the worker has backed it up. After delivery, the revision folder can be moved as a unit within the authorised audio root.

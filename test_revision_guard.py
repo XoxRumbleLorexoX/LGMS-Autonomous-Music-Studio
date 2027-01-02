@@ -54,6 +54,50 @@ class Guard(unittest.TestCase):
         render_guard(self.root, self.report, lambda s: None)
         return self.report["revision_check"]
 
+    def test_cumulative_loss(self):
+        from revision_guard import backup_parent
+
+        baseline = self.root / "Original.wav"
+        write(baseline, self.x)
+        parent = self.x.copy()
+        parent[16000:32000] *= 10 ** (-3 / 20)
+        write(self.parent, parent)
+        current = parent.copy()
+        current[16000:32000] *= 10 ** (-3 / 20)
+        out = self.root / "Review"
+        out.mkdir()
+        target = out / "Candidate.wav"
+        write(target, current)
+        origin = {
+            "parent_mix": str(self.parent),
+            "parent_sha256": digest(self.parent),
+            "chain_source": str(baseline),
+            "chain_sha256": digest(baseline),
+        }
+        backup_parent(self.root, origin)
+        self.report.update(
+            preferences={"stem_revision": origin},
+            stem_bundle={"test": True},
+            selected_sha256=digest(target),
+            retained=str(target),
+        )
+        render_guard(self.root, self.report, lambda s: None)
+        guard = self.report["revision_check"]
+        self.assertEqual(guard["comparison"]["event_count"], 0)
+        self.assertTrue(guard["keep_parent"])
+        chain = guard["chain_comparison"]
+        self.assertGreater(chain["event_count"], 0)
+        self.assertEqual(chain["events"][0]["second"], 1)
+        self.assertEqual(chain["retained_sha256"], digest(self.parent))
+        self.assertTrue(
+            any(reason.startswith("Since starting mix") for reason in guard["reasons"])
+        )
+        levels = chain["previews"]
+        self.assertLessEqual(abs(levels["A"]["lufs"] - levels["B"]["lufs"]), 0.2)
+        (self.root / "Revision/ChainA.wav").write_bytes(b"bad")
+        with self.assertRaisesRegex(ValueError, "audio changed"):
+            verify_guard(self.root, self.report)
+
     def test_local_loss(self):
         y = self.x.copy()
         y[16000:32000] *= 0.1

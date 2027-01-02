@@ -508,6 +508,16 @@ def _stem_revision(
         "prior_holds": holds,
         "edits": edits,
     }
+    # Carry the earliest available baseline in every delivery. Older chains
+    # without this field start at their last archived parent.
+    if previous:
+        origin["chain_job"] = previous.get("chain_job", previous["parent_job"])
+        origin["chain_sha256"] = previous.get("chain_sha256", previous["parent_sha256"])
+        if origin["chain_sha256"] != sha:
+            name = "Baseline.wav" if previous.get("chain_source") else "Parent.wav"
+            origin["chain_source"] = str(folder(row) / "Revision" / name)
+    else:
+        origin.update(chain_job=job, chain_sha256=sha)
     if automatic:
         origin["automatic"] = True
         origin["reference_sha256"] = spec["hashes"].get("reference")
@@ -1326,6 +1336,8 @@ def _saved_assets(spec, report, result):
     ]
     if origin := checkpoint_origin(spec["preferences"]):
         names.append("Revision/Parent.wav")
+        if origin.get("chain_source"):
+            names.append("Revision/Baseline.wav")
         if origin.get("parent_premaster_sha256"):
             names.append("Revision/ParentPremaster.wav")
         if prior := origin.get("parent_bundle"):

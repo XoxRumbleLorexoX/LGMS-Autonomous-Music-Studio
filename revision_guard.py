@@ -83,12 +83,48 @@ def backup_parent(folder, origin):
         _check(saved, sha)
         if geometry(saved) != geometry(previous):
             raise ValueError("Previous premaster geometry mismatch")
+    if source := origin.get("chain_source"):
+        starting = media(source)
+        _check(starting, origin["chain_sha256"])
+        baseline = root / "Baseline.wav"
+        with starting.open("rb") as src, baseline.open("xb") as dst:
+            shutil.copyfileobj(src, dst)
+        _check(baseline, origin["chain_sha256"])
+        if geometry(baseline) != geometry(previous):
+            raise ValueError("Chain baseline geometry mismatch")
     return previous
 
 
 def _origin(report):
     prefs = report["preferences"]
     return prefs.get("stem_revision") or prefs["vocal_revision"]
+
+
+def _combined(check, local, chain):
+    decision = _decision(check, local)
+    if chain:
+        cumulative = _decision(chain, "pass")
+        if cumulative["keep_parent"]:
+            decision["keep_parent"] = True
+            if decision["status"] != "fail":
+                decision["status"] = cumulative["status"]
+            decision["reasons"].extend(
+                "Since starting mix · " + reason for reason in cumulative["reasons"]
+            )
+    return decision
+
+
+def _compare(first, candidate, stem):
+    check = release_check(str(first), str(candidate))
+    delta = check["candidate"]["lufs"] - check["source"]["lufs"]
+    # Pitch and timing edits intentionally decorrelate waveforms across takes.
+    events = [
+        e
+        for e in compare_sections(first, candidate, delta)
+        if stem or e["issue"] != "negative waveform correlation"
+    ]
+    check.update(events=events[:100], event_count=len(events))
+    return check
 
 
 def render_guard(folder, report, checkpoint):
@@ -106,22 +142,36 @@ def render_guard(folder, report, checkpoint):
     if geometry(previous) != geometry(candidate):
         raise ValueError("Revision geometry mismatch")
     checkpoint("revision_check")
-    check = release_check(str(previous), str(candidate))
+    check = _compare(previous, candidate, stem)
     a, b = check["source"], check["candidate"]
-    # Pitch and timing edits intentionally decorrelate waveforms across takes.
-    events = [
-        e
-        for e in compare_sections(previous, candidate, b["lufs"] - a["lufs"])
-        if stem or e["issue"] != "negative waveform correlation"
-    ]
-    check.update(events=events[:100], event_count=len(events))
     check["previews"] = matched_previews(
         root, previous, candidate, (a, b), lambda s: checkpoint("revision_" + s)
     )
     local = report["technical_status"]
-    decision = _decision(check, local)
+    chain = None
+    if origin.get("chain_source"):
+        checkpoint("chain_comparison")
+        baseline = root / "Baseline.wav"
+        _check(baseline, origin["chain_sha256"])
+        chain = _compare(baseline, candidate, True)
+    decision = _combined(check, local, chain)
+    if chain:
+        held = decision["keep_parent"]
+        chain["retained_sha256"] = check[
+            "source_sha256" if held else "candidate_sha256"
+        ]
+        chain["previews"] = matched_previews(
+            root,
+            baseline,
+            previous if held else candidate,
+            (chain["source"], a if held else b),
+            checkpoint,
+            prefix="Chain",
+        )
+
     report["revision_check"] = {
         "comparison": check,
+        **({"chain_comparison": chain} if chain else {}),
         "local_status": local,
         "local_mix": str(candidate),
         **decision,
@@ -131,6 +181,31 @@ def render_guard(folder, report, checkpoint):
     if decision["keep_parent"]:
         report["retained"] = str(previous)
     verify_guard(folder, report)
+
+
+def verify_chain_decision(origin, decision, retained_hash):
+    chain = decision.get("chain_comparison")
+    if bool(chain) != bool(origin.get("chain_source")):
+        raise ValueError("Chain comparison missing or unexpected")
+    if not chain:
+        return
+    check = decision["comparison"]
+    if (
+        chain["source_sha256"] != origin["chain_sha256"]
+        or chain["candidate_sha256"] != check["candidate_sha256"]
+        or chain["retained_sha256"] != retained_hash
+        or chain["event_count"] < 0
+        or min(chain["event_count"], 100) != len(chain["events"])
+    ):
+        raise ValueError("Chain inputs or events changed")
+    levels = chain["previews"]
+    if not abs(levels["A"]["lufs"] - levels["B"]["lufs"]) <= 0.2 or not all(
+        levels[name]["dbtp"] <= -1 for name in "AB"
+    ):
+        raise ValueError("Chain preview levels changed")
+    expected = _combined(check, decision["local_status"], chain)
+    if any(decision[k] != value for k, value in expected.items()):
+        raise ValueError("Chain decision changed")
 
 
 def verify_guard(folder, report):
@@ -162,7 +237,16 @@ def verify_guard(folder, report):
         or min(check["event_count"], 100) != len(check["events"])
     ):
         raise ValueError("Revision inputs or events changed")
-    recomputed = _decision(check, decision["local_status"])
+    chain = decision.get("chain_comparison")
+    verify_chain_decision(
+        origin,
+        decision,
+        origin["parent_sha256"] if decision["keep_parent"] else expected,
+    )
+    if chain:
+        _check(root / "Baseline.wav", origin["chain_sha256"])
+        _verify_levels(root, chain["previews"], previous, "Chain")
+    recomputed = _combined(check, decision["local_status"], chain)
     if (
         any(decision[key] != value for key, value in recomputed.items())
         or report["technical_status"] != recomputed["status"]
@@ -171,11 +255,14 @@ def verify_guard(folder, report):
         raise ValueError("Revision decision changed")
     _check(previous, origin["parent_sha256"])
     _check(local, expected)
-    levels = check["previews"]
+    _verify_levels(root, check["previews"], previous, "")
+
+
+def _verify_levels(root, levels, previous, prefix):
     if not abs(levels["A"]["lufs"] - levels["B"]["lufs"]) <= 0.2:
         raise ValueError("Revision preview levels differ")
     for label in "AB":
-        path = root / (label + ".wav")
+        path = root / (prefix + label + ".wav")
         _check(path, levels[label]["sha256"])
         if not levels[label]["dbtp"] <= -1 or geometry(path) != geometry(previous):
             raise ValueError("Invalid revision preview")

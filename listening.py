@@ -405,8 +405,8 @@ def enqueue_vocal_choice(trial: str) -> dict:
     return _enqueue_vocal_revision(row, root / "Alternative.wav", origin, dict(vote))
 
 
-def stem_revision_comparison(job: str) -> dict:
-    """Blindly compare the saved baseline and the proposed stem mix, including held revisions. No change to retention."""
+def stem_revision_comparison(job: str, whole_chain: bool = False) -> dict:
+    """Blindly compare the saved baseline and the proposed stem mix, including held revisions. With whole_chain, compare the starting and retained mixes. No change to retention."""
     from jobs import review_result
 
     revision = review_result(job)
@@ -414,6 +414,19 @@ def stem_revision_comparison(job: str) -> dict:
     if not origin:
         raise ValueError("Choose a completed stem revision")
     guard = revision["revision_check"]
+    if whole_chain:
+        folder = Path(revision["report"]).parent / "Revision"
+        start = folder / (
+            "Baseline.wav" if origin.get("chain_source") else "Parent.wav"
+        )
+        sha = origin.get("chain_sha256", origin["parent_sha256"])
+        retained = revision["playback"]["source_sha256"]
+        if sha == retained:
+            raise ValueError(
+                "The starting mix was retained. No different final audio to compare"
+            )
+        # A multi-edit preference cannot be attributed to an individual stem edit.
+        return _compare(start, revision["retained"], mixer_hashes=[sha, retained])
     return _compare(
         Path(revision["report"]).parent / "Revision" / "Parent.wav",
         guard["local_mix"],

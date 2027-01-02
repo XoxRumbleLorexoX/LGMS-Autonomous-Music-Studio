@@ -150,6 +150,32 @@ class Automatic(unittest.TestCase):
             second["stem_revision"]["parent_sha256"], first["playback"]["source_sha256"]
         )
         self.assertNotIn("auto_balance", second)
+        self.assertEqual(second["stem_revision"]["chain_job"], root)
+        self.assertEqual(
+            second["stem_revision"]["chain_sha256"],
+            jobs.review_result(root)["playback"]["source_sha256"],
+        )
+        self.assertFalse(
+            first["revision_check"]["keep_parent"], first["revision_check"]["reasons"]
+        )
+        from delivery_inventory import verify_delivery
+        from listening import stem_revision_comparison
+
+        cumulative = second["revision_check"]["chain_comparison"]
+        folder = Path(second["report"]).parent
+        self.assertEqual(
+            cumulative["retained_sha256"], second["playback"]["source_sha256"]
+        )
+        self.assertIn("Revision/ChainB.wav", Path(second["report"]).read_text())
+        trial = stem_revision_comparison(chain[-1], whole_chain=True)
+        self.assertTrue(Path(trial["player"]).is_file())
+        moved = self.root / "Archive"
+        shutil.copytree(folder, moved)
+        verify_delivery(str(moved), second["delivery"]["manifest_sha256"])
+        (moved / "Revision/Baseline.wav").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+            verify_delivery(str(moved))
+
         self.assertFalse(second["release_approved"])
 
     def test_two_holds_finish(self):
