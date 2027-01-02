@@ -29,6 +29,7 @@ from scores import CONVERSIONS, convert, arrange_notes, plan_sections, arrange_s
 from bounce import master_bounce
 from loops import export_loop
 from dynamics import dynamic_eq, multiband_compress
+from export_requests import export_request_status, run_export
 from room import convolution_reverb, room_comparison
 from room_learning import room_preferences
 from room_session import prepare_room_session
@@ -99,6 +100,7 @@ mcp.tool()(release_check)
 mcp.tool()(audition)
 mcp.tool()(restore_delivery_project)
 mcp.tool()(project_pass_status)
+mcp.tool()(export_request_status)
 mcp.tool()(acceptance_status)
 mcp.tool()(acceptance_preflight)
 mcp.tool()(diagnose_audio)
@@ -348,10 +350,15 @@ async def project_mix_pass(project: str, tracks: list[dict], target_lufs: float 
 
 
 @mcp.tool()
-async def project_audition(project: str, target_lufs: float = -16) -> dict:
+async def project_audition(project: str, target_lufs: float = -16, request_id: str = "") -> dict:
     """With projects closed, back up, open only the duplicate and export its AIFF for local A/B.
-    Leaves the editing copy open. No edits, publication, recording or automatic retries.
+    Leaves the editing copy open. Supply a unique request_id for status-only retries.
     """
+    return await run_export("project_audition", locals().copy(),
+                            lambda receipt: _project_audition(project, target_lufs, receipt))
+
+
+async def _project_audition(project, target_lufs, receipt):
     import shutil
     if not -30 <= target_lufs <= -10:
         raise ValueError("Choose -30 to -10 LUFS")
@@ -363,15 +370,21 @@ async def project_audition(project: str, target_lufs: float = -16) -> dict:
             raise ValueError("Open and export must already be enabled")
         if await asyncio.to_thread(front) is not None:
             raise ValueError("Save and close existing projects first")
+        if receipt:
+            await asyncio.to_thread(receipt.check_unused)
         session = await asyncio.to_thread(snapshot, project)
         work = session["working"]
         metadata = await asyncio.to_thread(inspect_project, work)
+        if receipt:
+            await asyncio.to_thread(receipt.begin, work)
         opened = await _dispatch("visualfart", "gb_open_project", {}, work)
         if opened.get("isError"):
             raise RuntimeError("Open unconfirmed. Inspect the session before retrying")
         exported = await _dispatch("visualfart", "gb_export_song", {"format":"aiff"}, work)
         if exported.get("isError") or not exported.get("confirmed_export"):
             raise RuntimeError("Export unconfirmed. Inspect the session before retrying")
+        if receipt:
+            await asyncio.to_thread(receipt.save, "bounce_saved", [exported["confirmed_export"]])
     result = await asyncio.to_thread(audition, exported["confirmed_export"], target_lufs)
     return {"working":work, "metadata":metadata, "audition":result,
             "session":await asyncio.to_thread(verify_session, work)}
@@ -379,19 +392,28 @@ async def project_audition(project: str, target_lufs: float = -16) -> dict:
 
 @mcp.tool()
 async def project_production_pass(project: str, reference: str = "", target_lufs: float | None = None,
-                                  arrangement_key: str = "", chord_region: int = 0, feel: str = "sparse") -> dict:
+                                  arrangement_key: str = "", chord_region: int = 0, feel: str = "sparse",
+                                  request_id: str = "") -> dict:
     """Back up and audition a closed .band, then run playback and reference checks on its export.
     Opens only the duplicate. For confirmed fixed-tempo 4/4 projects set arrangement_key
     (e.g. C major) to add a separate MIDI sketch. chord_region is one-based or zero for
     automatic selection. Use sparse, driving, compare or learn. Never imports or publishes.
+    Supply a unique request_id for status-only retries.
     """
+    arguments = locals().copy()
+    return await run_export("project_production_pass", arguments,
+                            lambda receipt: _project_production(project, reference, target_lufs,
+                                                                arrangement_key, chord_region, feel, receipt))
+
+
+async def _project_production(project, reference, target_lufs, arrangement_key, chord_region, feel, receipt):
     if (chord_region < 0 or feel not in ("sparse","driving","compare","learn")
             or ((chord_region or feel!="sparse") and not arrangement_key.strip())):
         raise ValueError("Choose an arrangement key, valid feel and nonnegative region")
     if reference and not media(reference).is_file():
         raise ValueError("Missing local WAV reference")
     target = target_lufs if target_lufs is not None else studio_preferences().get("target_lufs",-16)
-    result = await project_audition(project,target)
+    result = await _project_audition(project, target, receipt)
     review = result["audition"]
     premaster = Path(review["folder"])/"Premaster.wav"
     result["production"] = await asyncio.to_thread(_produce,str(premaster),reference,"",target,review)
@@ -403,18 +425,30 @@ async def project_production_pass(project: str, reference: str = "", target_lufs
 
 
 @mcp.tool()
-async def export_master(working: str, target_lufs: float = -16) -> dict:
-    """Export a verified open editing copy as AIFF, keep the bounce, and master a separate WAV."""
+async def export_master(working: str, target_lufs: float = -16, request_id: str = "") -> dict:
+    """Export a verified open editing copy as AIFF and master a separate WAV.
+    Supply a unique request_id for status-only retries.
+    """
+    return await run_export("export_master", locals().copy(),
+                            lambda receipt: _export_master(working, target_lufs, receipt))
+
+
+async def _export_master(working, target_lufs, receipt):
     import shutil
     if not -30 <= target_lufs <= -10:
         raise ValueError("Choose -30 to -10 LUFS")
     if not all(shutil.which(tool) for tool in ("ffprobe", "ffmpeg")):
         raise RuntimeError("Both FFmpeg and FFprobe are needed before export")
     work = local(working)
-    result = await invoke_tool("visualfart", "gb_export_song", {"format": "aiff"}, str(work))
+    async with exclusive_session(gate):
+        if receipt:
+            await asyncio.to_thread(receipt.begin, work)
+        result = await _dispatch("visualfart", "gb_export_song", {"format": "aiff"}, str(work))
     if result.get("isError") or not result.get("confirmed_export"):
         raise RuntimeError("No confirmed session AIFF. Check GarageBand before retrying.")
     source = Path(result["confirmed_export"])
+    if receipt:
+        await asyncio.to_thread(receipt.save, "bounce_saved", [source])
     destination = source.with_name(source.stem+"-master.wav")
     output = await asyncio.to_thread(master_bounce, str(source), str(destination), target_lufs)
     return {"bounce": str(source), "master": output, "session": await asyncio.to_thread(verify_session, str(work))}

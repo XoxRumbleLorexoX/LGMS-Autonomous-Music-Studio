@@ -104,6 +104,65 @@ class RoundTrip(unittest.IsolatedAsyncioTestCase):
             self.fail(tool)
         return {"isError": False}
 
+    async def test_direct_production_retry(self):
+        with patch.object(studio, "inspect_project", return_value={"regions": []}):
+            result = await studio.project_production_pass("test.band", request_id="production-1")
+        retry = await studio.project_production_pass("test.band", request_id="production-1")
+        self.assertTrue(retry["completed"])
+        self.assertIn(result["production"]["report"], retry["files"])
+        self.assertEqual(self.opens, 1)
+        with self.assertRaisesRegex(ValueError, "different instructions"):
+            await studio.project_audition("test.band", request_id="production-1")
+        Path(result["production"]["report"]).write_text("replaced")
+        self.assertFalse(studio.export_request_status("production-1")["completed"])
+        self.assertEqual((self.src / "Data").read_text(), "original")
+
+    async def test_direct_audition_retry(self):
+        with patch.object(studio, "inspect_project", return_value={}):
+            result = await studio.project_audition("test.band", request_id="review-1")
+        status = await studio.project_audition("test.band", request_id="review-1")
+        self.assertTrue(status["completed"])
+        self.assertEqual(status["working"], result["working"])
+        self.assertEqual(self.opens, 1)
+        (self.active / "Data").write_text("changed")
+        self.assertFalse(studio.export_request_status("review-1")["evidence_intact"])
+
+    async def test_direct_master_retry(self):
+        work = studio.snapshot("test.band")["working"]
+        self.active = Path(work)
+        result = await studio.export_master(work, request_id="master-1")
+        retry = await studio.export_master(work, request_id="master-1")
+        self.assertTrue(retry["completed"])
+        self.assertEqual(retry["files"][result["master"]["output"]],
+                         result["master"]["output_sha256"])
+        with self.assertRaisesRegex(ValueError, "different instructions"):
+            await studio.export_master(work, -18, request_id="master-1")
+        Path(result["bounce"]).write_bytes(b"altered")
+        status = await studio.export_master(work, request_id="master-1")
+        self.assertFalse(status["completed"])
+        self.assertEqual(len(list(self.active.parent.glob("*.aiff"))), 1)
+
+    async def test_direct_export_interruption(self):
+        work = studio.snapshot("test.band")["working"]
+        self.active = Path(work)
+        self.assertFalse(studio.export_request_status("missing")["found"])
+        with patch.object(studio, "_dispatch", side_effect=asyncio.CancelledError):
+            with self.assertRaises(asyncio.CancelledError):
+                await studio.export_master(work, request_id="uncertain")
+        retry = await studio.export_master(work, request_id="uncertain")
+        self.assertEqual(retry["stage"], "dispatch_pending")
+        self.assertFalse(retry["completed"])
+        self.assertFalse(list(self.active.parent.glob("*.aiff")))
+        with patch.object(studio, "master_bounce", side_effect=RuntimeError("interrupted")):
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                await studio.export_master(work, request_id="render-2")
+        retry = await studio.export_master(work, request_id="render-2")
+        self.assertEqual(retry["stage"], "bounce_saved")
+        self.assertTrue(retry["evidence_intact"])
+        self.assertFalse(retry["completed"])
+        self.assertEqual(len(retry["files"]), 1)
+        self.assertEqual(len(list(self.active.parent.glob("*.aiff"))), 1)
+
     async def test_roundtrip(self):
         result = await studio.project_mix_pass("test.band", self.tracks)
         self.assertEqual((self.opens, self.edits), (2, 1))

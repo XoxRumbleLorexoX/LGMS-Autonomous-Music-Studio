@@ -95,6 +95,8 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 
 **Lost a reply while queueing audio?** [Reuse the original request ID](SETUP.md#retry-a-queue-request-after-a-disconnect) with `submission_status` to find the job without starting a second render.
 
+**Lost a GarageBand export response?** Give `project_audition`, `project_production_pass` or `export_master` a unique `request_id` before starting. [Check the existing export](docs/export-recovery.md) with `export_request_status` before trying again.
+
 **Desktop disconnected during a mixer or arrangement pass?** [Find the existing job](SETUP.md#recover-a-disconnected-garageband-pass) with `project_pass_status` before attempting another edit.
 
 **Testing editable projects?** Run `.venv/bin/python make_trial.py` from an installed checkout to create a disposable four-bar MIDI starter. [Prepare it in GarageBand and check the copy](SETUP.md#test-an-editable-arrangement-copy) before using personal material.
