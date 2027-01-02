@@ -97,6 +97,20 @@ class ArrangementPass(unittest.IsolatedAsyncioTestCase):
             "Test.band", 1, ["Bass", "Pluck", "Drums"], "driving"
         )
 
+    async def test_frozen_preferences_on_arrangement(self):
+        jobs.save_preference("style", "fixture")
+        args = ("Test.band", 1, ["Bass"], "sparse")
+        result = await studio.project_arrangement_pass(
+            *args, request_id="learn-arrange", learn_mastering=True
+        )
+        with jobs.database() as db:
+            row = jobs.get(db, result["job"])
+        prefs = jobs.production_spec(row)["preferences"]
+        self.assertEqual(prefs["mastering_policy"]["loudnorm"]["style"], "fixture")
+        with self.assertRaisesRegex(ValueError, "different instructions"):
+            await studio.project_arrangement_pass(*args, request_id="learn-arrange")
+        self.assertEqual(len(self.opens), 3)
+
     async def test_request_replay(self):
         args = ("Test.band", 1, ["Bass", "Pluck", "Drums"], "driving")
         result = await studio.project_arrangement_pass(*args, request_id="arrange-1")

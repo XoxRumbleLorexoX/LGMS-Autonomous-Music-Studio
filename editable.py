@@ -175,7 +175,7 @@ def _verify(work, backup, region, notes, details):
 
 
 async def arrangement_pass(
-    project, region, parts, feel, target, config, front, dispatch, bind=None
+    project, region, parts, feel, target, config, front, dispatch, bind=None, frozen_preferences=None
 ):
     """Caller holds the single-writer lock throughout the two disposable exports."""
     required = {
@@ -289,6 +289,7 @@ async def arrangement_pass(
             target,
             "arrangement",
             evidence,
+            frozen_preferences,
         )
         mark("queued", job=queued["job"])
         return {

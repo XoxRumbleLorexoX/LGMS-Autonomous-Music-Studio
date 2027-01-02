@@ -718,7 +718,8 @@ def _enqueue_vocal_revision(row, alternative, origin, ballot):
 
 
 def enqueue_mixer_revision(
-    edited, baseline, final, initial, target, before, after, project_hash, source_hash
+    edited, baseline, final, initial, target, before, after, project_hash, source_hash,
+    frozen_preferences=None,
 ):
     return enqueue_revision(
         edited,
@@ -733,10 +734,11 @@ def enqueue_mixer_revision(
             "working_sha256": project_hash,
             "source_sha256": source_hash,
         },
+        frozen_preferences,
     )
 
 
-def enqueue_revision(edited, baseline, final, initial, target, kind, evidence):
+def enqueue_revision(edited, baseline, final, initial, target, kind, evidence, frozen_preferences=None):
     """Internal handoff of already decoded session WAVs, pinned to export-time hashes."""
     if kind not in ("mixer", "arrangement") or not -30 <= target <= -10:
         raise ValueError("Unsupported project revision")
@@ -764,7 +766,7 @@ def enqueue_revision(edited, baseline, final, initial, target, kind, evidence):
             "report_version": 3,
             "delivery_inventory": True,
             "target": float(target),
-            "preferences": studio_preferences(),
+            "preferences": studio_preferences() if frozen_preferences is None else frozen_preferences,
             kind: evidence,
             "project_identity": identity,
             "archive_project": True,

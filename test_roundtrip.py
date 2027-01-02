@@ -104,6 +104,78 @@ class RoundTrip(unittest.IsolatedAsyncioTestCase):
             self.fail(tool)
         return {"isError": False}
 
+    async def test_personal_project_hold_and_blind_comparison(self):
+        from test_peak_control import write24
+        from engineering import loudness
+
+        rate = 24000
+        tone = 0.08 * np.sin(np.arange(rate * 4) * 2 * np.pi * 440 / rate)
+        tone[rate] = 0.45
+        write24(self.root / "tone.wav", tone[:, None], rate)
+        meter = loudness("tone.wav")
+        jobs.save_preference("style", "Fixture")
+        args = dict(project="test.band", request_id="personal-project", learn_mastering=True,
+                    target_lufs=meter["lufs"] - meter["dbtp"] + 0.5)
+
+        def simulated(processor, style):
+            self.assertEqual(self.opens, 0)
+            return dict(style=style.casefold(), processor=processor, recommendation="premaster",
+                        counts=dict(premaster=3, render=0, tie=0, neither=0),
+                        trial_ids=["simulated-1", "simulated-2", "simulated-3"])
+
+        with (patch.object(studio, "inspect_project", return_value={}),
+              patch("listening.mastering_preferences", side_effect=simulated)):
+            result = await studio.project_production_pass(**args)
+        self.assertTrue(result["audition"]["personal_hold"])
+        self.assertTrue(result["production"]["personal_hold"])
+        self.assertEqual(Path(result["production"]["retained"]).name, "Premaster.wav")
+        jobs.save_preference("style", "different")
+        with patch.object(studio, "freeze_mastering", side_effect=AssertionError("replayed")):
+            status = await studio.project_production_pass(**args)
+            self.assertTrue(status["completed"])
+            with self.assertRaisesRegex(ValueError, "different instructions"):
+                await studio.project_production_pass(**{**args, "learn_mastering": False})
+        self.assertEqual(self.opens, 1)
+        pair = studio.mastering_comparison(export_request_id=args["request_id"])
+        self.assertNotIn("mapping", pair)
+        vote = studio.blind_choice(pair["trial"], "tie", "simulated")
+        self.assertTrue(vote["learning_eligible"])
+        self.assertEqual(studio.mastering_preferences("linked peaks", "fixture")["counts"]["tie"], 1)
+        self.assertEqual(studio.mastering_preferences("linked peaks")["counts"]["tie"], 0)
+
+    async def test_mixer_stops_after_baseline(self):
+        async def stop_after_export(provider, tool, args):
+            result = await self.provider(provider, tool, args)
+            if tool == "gb_export_song":
+                jobs.stop_reviews()
+            return result
+
+        with (patch.object(studio, "request", side_effect=stop_after_export),
+              self.assertRaisesRegex(RuntimeError, "stopped")):
+            await studio.project_mix_pass("test.band", self.tracks, request_id="stop-1")
+        self.assertEqual(self.edits, 0)
+        self.assertEqual(self.opens, 1)
+        self.assertEqual((self.src / "Data").read_text(), "original")
+        self.assertFalse((self.active.parent / "Edited.wav").exists())
+        self.assertTrue(jobs.queue_health()["emergency_stop"])
+
+    async def test_mixer_preferences_before_provider(self):
+        jobs.save_preference("style", "initial")
+        async def change_style(provider, tool, args):
+            if tool == "gb_open_project":
+                jobs.save_preference("style", "later")
+            return await self.provider(provider, tool, args)
+
+        with patch.object(studio, "request", side_effect=change_style):
+            result = await studio.project_mix_pass("test.band", self.tracks, learn_mastering=True)
+        with jobs.database() as db:
+            row = jobs.get(db, result["job"])
+        prefs = jobs.production_spec(row)["preferences"]
+        self.assertEqual(prefs["style"], "initial")
+        self.assertEqual(prefs["mastering_policy"]["linked peaks"]["style"], "initial")
+        self.assertTrue(await asyncio.to_thread(jobs.worker))
+        self.assertFalse(jobs.review_result(result["job"])["personal_hold"])
+
     async def test_direct_production_retry(self):
         with patch.object(studio, "inspect_project", return_value={"regions": []}):
             result = await studio.project_production_pass("test.band", request_id="production-1")
@@ -156,6 +228,9 @@ class RoundTrip(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(status["completed"])
         self.assertTrue(status["evidence_intact"])
         self.assertIn("A.wav", [Path(p).name for p in status["files"]])
+        trial = studio.mastering_comparison(export_request_id="audio-1")
+        self.assertTrue(Path(trial["player"]).is_file())
+        self.assertEqual(self.opens, 1)
         with self.assertRaises(ValueError):
             studio.verify_delivery(export_request_id="audio-1")
 

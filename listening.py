@@ -33,7 +33,7 @@ def blind_compare(first: str, second: str) -> dict:
 
 
 def mastering_comparison(job: str = "", attempt: int = 1, export_request_id: str = "") -> dict:
-    """Randomise a premaster and attempt 1 or 2 from a completed job or a saved export_master request.
+    """Randomise a premaster and attempt 1 or 2 from a completed job or a verified direct project review.
     Held attempts can be heard. Only technically selected dynamics trials inform personal preferences.
     """
     if type(attempt) is not int or attempt not in (1, 2):
@@ -44,10 +44,15 @@ def mastering_comparison(job: str = "", attempt: int = 1, export_request_id: str
         from export_requests import export_request_status
 
         status = export_request_status(export_request_id)
-        if (status.get("tool") != "export_master" or not status["evidence_intact"]
-                or status["stage"] not in ("held", "finished")):
+        if (status.get("tool") not in ("export_master", "project_audition", "project_production_pass")
+                or not status["evidence_intact"]
+                or status["stage"] not in ("held", "finished", "review_saved", "audio_saved")):
             raise ValueError("Choose a verified direct master review")
-        records = [Path(p) for p in status["files"] if Path(p).name == "Review.json"]
+        # A production also archives a second Review.json inside the delivery.
+        # Use only the original audition that was pinned before production.
+        session = Path(status["working"]).parent
+        records = [Path(p) for p in status["files"] if Path(p).name == "Review.json"
+                   and (status["tool"] == "export_master" or Path(p).parent.parent == session)]
         if len(records) != 1:
             raise ValueError("No unique saved master review")
         root = records[0].parent
@@ -80,15 +85,21 @@ def mastering_comparison(job: str = "", attempt: int = 1, export_request_id: str
     expected = [review["source_sha256"], trial["sha256"]]
     method = trial["method"]
     processor = "loudnorm" if method == "corrected loudnorm" else method
+    if export_request_id and "mastering_preferences" in review:
+        prefs = review["mastering_preferences"]
+    technical_pass = (trial["promote"] is True and review["technical_status"] == "pass"
+                      and review["selected_file"] == "Candidate.wav")
+    # A personal hold alone is reversible through new genuine listening feedback.
+    personal_only = (trial.get("technical_pass") is True and review.get("personal_hold") is True
+                     and review["technical_status"] == "review" and not review["failures"]
+                     and not trial["event_count"] and review["selected_file"] == "Premaster.wav")
     context = {
         "style": prefs.get("style", "").strip().casefold(),
         "processor": processor, "method": method, "attempt": attempt,
         "manifest": str(manifest), "manifest_sha256": sha,
         "inputs": [expected[0]], "expected": expected,
         "eligible": (processor in ("linked peaks", "loudnorm")
-                     and attempt == len(trials) and trial["promote"] is True
-                     and review["technical_status"] == "pass"
-                     and review["selected_file"] == "Candidate.wav"),
+                     and attempt == len(trials) and (technical_pass or personal_only)),
     }
     return _compare(
         root / "Premaster.wav",

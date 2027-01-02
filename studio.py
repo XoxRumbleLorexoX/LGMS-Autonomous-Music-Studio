@@ -34,11 +34,11 @@ from room import convolution_reverb, room_comparison
 from room_learning import room_preferences
 from room_session import prepare_room_session
 from release import release_check
-from review import audition
+from review import audition, _audition
 from acceptance import acceptance_preflight, acceptance_status
 from balance_learning import balance_preferences
 from production import diagnose_audio, production_pass, _produce
-from listening import transition_comparison, enqueue_transition_choice, stem_revision_comparison, enqueue_vocal_choice, vocal_revision_comparison, arrangement_preferences, blind_compare, blind_choice, listening_history, playback_feedback, mastering_comparison, mastering_preferences, mixer_comparison, vocal_comparison, vocal_edit_comparison, vocal_preferences
+from listening import freeze_mastering, transition_comparison, enqueue_transition_choice, stem_revision_comparison, enqueue_vocal_choice, vocal_revision_comparison, arrangement_preferences, blind_compare, blind_choice, listening_history, playback_feedback, mastering_comparison, mastering_preferences, mixer_comparison, vocal_comparison, vocal_edit_comparison, vocal_preferences
 from input_copies import restore_inputs
 from submissions import submission_status
 from project_delivery import restore_delivery_project
@@ -316,50 +316,75 @@ async def _dispatch(provider, tool, arguments, working, *, expected_rows=None):
         return result
 
 
+def _project_arguments(arguments):
+    # Keep signatures for requests recorded before the opt-in was available.
+    if not arguments["learn_mastering"]:
+        arguments.pop("learn_mastering")
+    return arguments
+
+
+async def _project_settings(target_lufs, learn_mastering):
+    prefs = await asyncio.to_thread(studio_preferences)
+    target = target_lufs if target_lufs is not None else prefs.get("target_lufs", -16)
+    if not -30 <= target <= -10:
+        raise ValueError("Choose -30 to -10 LUFS")
+    if learn_mastering:
+        prefs = await asyncio.to_thread(freeze_mastering, prefs)
+    return target, prefs
+
+
 @mcp.tool()
 async def project_arrangement_pass(project: str, region: int, parts: list[str], feel: str = "sparse",
-                                   target_lufs: float | None = None, request_id: str = "") -> dict:
+                                   target_lufs: float | None = None, request_id: str = "", learn_mastering: bool = False) -> dict:
     """Experimental Mac test on a closed disposable 4/4 .band with prepared LGMS slots.
     Create two protected copies, export baseline, save and reopen the arranged copy, export
     and queue a production comparison. Leaves arranged copy open. No publication.
+    Set learn_mastering to freeze personal dynamics preferences before opening any copy.
     Supply a unique request_id before starting. Exact retries return status only.
     """
-    arguments = locals().copy()
+    arguments = _project_arguments(locals().copy())
 
     async def start(bind):
-        target = target_lufs if target_lufs is not None else studio_preferences().get("target_lufs", -16)
-        return await arrangement_pass(project, region, parts, feel, target, providers(), front, _dispatch, bind)
+        target, prefs = await _project_settings(target_lufs, learn_mastering)
+        return await arrangement_pass(project, region, parts, feel, target, providers(), front, _dispatch, bind, prefs)
 
     return await run_project_pass(gate, "arrangement", arguments, start)
 
 
 @mcp.tool()
 async def project_mix_pass(project: str, tracks: list[dict], target_lufs: float | None = None,
-                           request_id: str = "") -> dict:
+                           request_id: str = "", learn_mastering: bool = False) -> dict:
     """On a closed saved project, create verified copies, bounce baseline, apply explicit mixer settings,
     save, close, reopen, check and export, then queue WAV production. Leaves Edit.band open.
     Use one-based track numbers with volume 0–233 or pan 0–127. Test on disposable projects first.
+    Set learn_mastering to freeze personal dynamics preferences before opening any copy.
     Supply a unique request_id before starting. Exact retries return status only.
     """
-    arguments = locals().copy()
+    arguments = _project_arguments(locals().copy())
 
     async def start(bind):
-        target = target_lufs if target_lufs is not None else studio_preferences().get("target_lufs", -16)
-        return await mix_pass(project, tracks, target, providers(), front, _dispatch, bind)
+        target, prefs = await _project_settings(target_lufs, learn_mastering)
+        return await mix_pass(project, tracks, target, providers(), front, _dispatch, bind, prefs)
 
     return await run_project_pass(gate, "mixer", arguments, start)
 
 
 @mcp.tool()
-async def project_audition(project: str, target_lufs: float = -16, request_id: str = "") -> dict:
+async def project_audition(project: str, target_lufs: float = -16, request_id: str = "", learn_mastering: bool = False) -> dict:
     """With projects closed, back up, open only the duplicate and export its AIFF for local A/B.
     Leaves the editing copy open. Supply a unique request_id for status-only retries.
+    Set learn_mastering to retain the premaster for disfavoured dynamics.
     """
-    return await run_export("project_audition", locals().copy(),
-                            lambda receipt: _project_audition(project, target_lufs, receipt))
+    arguments = _project_arguments(locals().copy())
+
+    async def start(receipt):
+        target, prefs = await _project_settings(target_lufs, learn_mastering)
+        return await _project_audition(project, target, receipt, prefs.get("mastering_policy"))
+
+    return await run_export("project_audition", arguments, start)
 
 
-async def _project_audition(project, target_lufs, receipt):
+async def _project_audition(project, target_lufs, receipt, mastering_policy=None):
     import shutil
     if not -30 <= target_lufs <= -10:
         raise ValueError("Choose -30 to -10 LUFS")
@@ -386,7 +411,10 @@ async def _project_audition(project, target_lufs, receipt):
             raise RuntimeError("Export unconfirmed. Inspect the session before retrying")
         if receipt:
             await asyncio.to_thread(receipt.save, "bounce_saved", [exported["confirmed_export"]])
-    result = await asyncio.to_thread(audition, exported["confirmed_export"], target_lufs)
+    result = await asyncio.to_thread(
+        _audition, exported["confirmed_export"], target_lufs, None, lambda stage: None,
+        mastering_policy=mastering_policy,
+    )
     return {"working":work, "metadata":metadata, "audition":result,
             "session":await asyncio.to_thread(verify_session, work)}
 
@@ -394,32 +422,34 @@ async def _project_audition(project, target_lufs, receipt):
 @mcp.tool()
 async def project_production_pass(project: str, reference: str = "", target_lufs: float | None = None,
                                   arrangement_key: str = "", chord_region: int = 0, feel: str = "sparse",
-                                  request_id: str = "") -> dict:
+                                  request_id: str = "", learn_mastering: bool = False) -> dict:
     """Back up and audition a closed .band, then run playback and reference checks on its export.
     Opens only the duplicate. For confirmed fixed-tempo 4/4 projects set arrangement_key
     (e.g. C major) to add a separate MIDI sketch. chord_region is one-based or zero for
     automatic selection. Use sparse, driving, compare or learn. Never imports or publishes.
+    Set learn_mastering to freeze personal dynamics preferences before opening the duplicate.
     Supply a unique request_id for status-only retries.
     """
-    arguments = locals().copy()
+    arguments = _project_arguments(locals().copy())
     return await run_export("project_production_pass", arguments,
                             lambda receipt: _project_production(project, reference, target_lufs,
-                                                                arrangement_key, chord_region, feel, receipt))
+                                                                arrangement_key, chord_region, feel, receipt, learn_mastering))
 
 
-async def _project_production(project, reference, target_lufs, arrangement_key, chord_region, feel, receipt):
+async def _project_production(project, reference, target_lufs, arrangement_key, chord_region, feel, receipt, learn_mastering):
     if (chord_region < 0 or feel not in ("sparse","driving","compare","learn")
             or ((chord_region or feel!="sparse") and not arrangement_key.strip())):
         raise ValueError("Choose an arrangement key, valid feel and nonnegative region")
     if reference and not media(reference).is_file():
         raise ValueError("Missing local WAV reference")
-    target = target_lufs if target_lufs is not None else studio_preferences().get("target_lufs",-16)
-    result = await _project_audition(project, target, receipt)
+    target, prefs = await _project_settings(target_lufs, learn_mastering)
+    result = await _project_audition(project, target, receipt, prefs.get("mastering_policy"))
     review = result["audition"]
     if receipt:
         await asyncio.to_thread(checkpoint_review, receipt, review, "review_saved")
     premaster = Path(review["folder"])/"Premaster.wav"
-    result["production"] = await asyncio.to_thread(_produce,str(premaster),reference,"",target,review)
+    result["production"] = await asyncio.to_thread(_produce, str(premaster), reference, "", target,
+                                                   review, preferences=prefs)
     if receipt:
         await asyncio.to_thread(checkpoint_audio, receipt, result["production"])
     if arrangement_key.strip():
@@ -437,10 +467,7 @@ async def export_master(working: str, target_lufs: float = -16, request_id: str 
     Opt into learn_mastering to hold processing you consistently rejected in blind tests.
     Supply a unique request_id for status-only retries.
     """
-    arguments = locals().copy()
-    if not learn_mastering:
-        # Keep signatures of existing direct export receipts valid.
-        arguments.pop("learn_mastering")
+    arguments = _project_arguments(locals().copy())
     return await run_export("export_master", arguments,
                             lambda receipt: _export_master(working, target_lufs, receipt, learn_mastering))
 

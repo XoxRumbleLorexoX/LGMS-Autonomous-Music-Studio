@@ -114,7 +114,7 @@ async def run_project_pass(gate, kind, arguments, start):
     return await asyncio.to_thread(project_pass_status, request_id=request_id)
 
 
-async def mix_pass(project, tracks, target, config, front, dispatch, bind=None):
+async def mix_pass(project, tracks, target, config, front, dispatch, bind=None, frozen_preferences=None):
     validate(tracks)
     tracks = sorted(tracks, key=lambda edit: edit["track"])
     if not -30 <= target <= -10:
@@ -132,9 +132,11 @@ async def mix_pass(project, tracks, target, config, front, dispatch, bind=None):
             raise ValueError("Missing local mixer or project permissions")
     if not all(shutil.which(t) for t in ("node", "ffmpeg", "ffprobe")):
         raise RuntimeError("Missing Node, FFmpeg or FFprobe")
-    health = await asyncio.to_thread(queue_health)
-    if health["emergency_stop"] is not False:
-        raise RuntimeError("Review queue stopped or unavailable")
+    async def ready():
+        if (await asyncio.to_thread(queue_health))["emergency_stop"] is not False:
+            raise RuntimeError("Review queue stopped or unavailable")
+
+    await ready()
     if await asyncio.to_thread(front) is not None:
         raise ValueError("Close open projects before starting")
     session = await asyncio.to_thread(snapshot, project)
@@ -154,6 +156,7 @@ async def mix_pass(project, tracks, target, config, front, dispatch, bind=None):
             os.fsync(f.fileno())
 
     async def call(tool, args=None, **kwargs):
+        await ready()
         provider = "yuta" if tool == "set_mix" else "visualfart"
         result = await dispatch(provider, tool, args or {}, str(work), **kwargs)
         if result.get("isError"):
@@ -230,6 +233,7 @@ async def mix_pass(project, tracks, target, config, front, dispatch, bind=None):
             response["controls"],
             project_hash,
             session["sha256"],
+            frozen_preferences,
         )
         mark("queued", job=queued["job"])
         return {
