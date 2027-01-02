@@ -464,13 +464,33 @@ For a separate backing and vocal, start with OriginalComparison/A.wav and B.wav.
 Production.json records whole_mix measurements, review reasons and up to 100 timestamped events. For an initial vocal job, when whole_mix flags a problem, retained points to Dry.wav for comparison and the overall status cannot pass. The selected path still identifies the mastering choice for audition. Review/A.wav and Review/B.wav in a queued job cover only the mastering stage. Earlier jobs lack the new full-chain check. Submit a new job to evaluate them.
 
 
+## Include a harmony in a production pass
+
+> Queue a production with Backing.wav and the isolated Lead.wav. Add a lower harmony in F minor at 94 BPM. Keep the lead and backing intact, deliver the editable MIDI and let me compare the extra part blind.
+
+Both `enqueue_production` and `production_pass` accept these arguments. Substitute the song’s confirmed key and fixed tempo.
+
+```json
+{
+  "source": "Backing.wav",
+  "vocal": "Lead.wav",
+  "harmony": {"key": "F minor", "bpm": 94, "direction": "below"}
+}
+```
+
+Omit `harmony` to leave the workflow unchanged. The job stores the request with the production instructions. If delivery resumes from a verified master, LGMS can recreate the requested preview without mastering again. The optional part always uses verified copies of the original lead and backing. It stays out of the retained mix, including when a listener likes the idea.
+
+- For a blind trial on a completed queue job, call `vocal_edit_comparison` with the job ID and `edit="harmony"` **before** opening the labelled report. Open the local player and use `blind_choice` only for an actual listener response. This comparison covers the raw stem balance with and without the synthetic guide. It cannot be promoted through `enqueue_vocal_choice`.
+- For labelled playback, open **Optional vocal harmony** in **Report.html**. The **Harmony** subfolder holds MIDI, a note timeline, the guide, both mixes and two previews matched within 0.2 LU. All seven are covered by [delivery verification](#verify-an-audio-delivery).
+- If the tool cannot find suitable notes or verify matched levels, the report explains the skip. The main mix can still be delivered. Use the separate [harmony tool](#audition-a-vocal-harmony) to try a different key or direction without rerunning production.
+
 ## Audition a vocal harmony
 
 > Use vocal_harmony_preview with source Lead.wav, backing Backing.wav, key F minor, bpm 94 and direction above. Show me the matched previews, the editable part and any notes you skipped. Leave the project untouched.
 
 Use your actual fixed tempo (20–300 BPM) and major or natural minor key. Choose `above` or `below` (default). Supply an isolated monophonic lead. The optional backing must start at the same point and share the lead’s frame count and rate. Use local mono or stereo integer PCM WAVs of at least one second, 16–192 kHz, up to 32 million channel samples each.
 
-LGMS follows the stronger lead channel, keeps stable in-key notes lasting 0.2–20 seconds and proposes a diatonic third in MIDI range 40–84. When the backing yields a sustained triad estimate, LGMS omits proposed pitches outside the triad for overlaps of at least 100 ms. Unrecognised chords receive no such check. Short runs, expressive slides and tuning changes can confuse the detector. If no notes survive, the tool returns `skipped` without writing an output folder.
+LGMS follows the stronger lead channel, keeps stable in-key notes within 38 cents of equal temperament lasting 0.2–20 seconds and proposes a diatonic third in MIDI range 40–84. When the backing yields a sustained triad estimate, LGMS omits proposed pitches outside the triad for overlaps of at least 100 ms. Unrecognised chords receive no such check. Short runs, expressive slides and tuning changes can confuse the detector. If no notes survive, the tool returns `skipped` without writing an output folder.
 
 A successful preview creates a private **LGMS-Harmony-** folder beside the lead.
 

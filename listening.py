@@ -83,11 +83,11 @@ def mixer_comparison(job: str) -> dict:
 
 
 def vocal_edit_comparison(job: str, edit: str) -> dict:
-    """Randomise a completed job's pitch or timing alternative against the original lead with the same dry backing. No automatic vote."""
+    """Randomise a completed job's pitch, timing or synthetic harmony alternative against the original lead with the same dry backing. No automatic vote."""
     from vocal_context import KINDS
 
-    if edit not in KINDS:
-        raise ValueError("Choose pitch or timing")
+    if edit not in KINDS and edit != "harmony":
+        raise ValueError("Choose pitch or timing, or a harmony preview")
     with database() as db:
         row = get(db, job)
     spec = production_spec(row)
@@ -95,6 +95,24 @@ def vocal_edit_comparison(job: str, edit: str) -> dict:
         raise ValueError("Choose a completed production with vocal comparisons")
     details = {}
     verify_output(row, details)
+    if edit == "harmony":
+        item = details.get("harmony_preview", {})
+        if item.get("status") != "preview":
+            raise ValueError("No verified harmony preview")
+        root = folder(row) / "Harmony"
+        hashes = item["sha256"]
+        return _compare(
+            root / "Balance.wav",
+            root / "Layered.wav",
+            mixer_hashes=[hashes["Balance.wav"], hashes["Layered.wav"]],
+            vocal_edit={
+                "job": job,
+                "edit": edit,
+                "midi": str(root / "Harmony.mid"),
+                "midi_sha256": hashes["Harmony.mid"],
+                "direction": item["direction"],
+            },
+        )
     ctx = details.get(edit + "_preview", {}).get("context", {})
     if ctx.get("status") != "preview":
         raise ValueError("No verified comparison for this edit")
@@ -222,7 +240,10 @@ def _summary(row):
         "choice": row["choice"],
         "player": str(Path(evidence["folder"]) / "Listen.html"),
     }
-    if "arrangement_trial" in evidence:
+    if (
+        "arrangement_trial" in evidence
+        or evidence.get("vocal_edit", {}).get("edit") == "harmony"
+    ):
         data["synthetic_guide"] = True
     if row["choice"] is not None:
         mapping = {
@@ -241,6 +262,8 @@ def _summary(row):
         if "vocal_edit" in evidence:
             info = evidence["vocal_edit"]
             data["parent_job"] = info["job"]
+            if info["edit"] == "harmony":
+                data["harmony_direction"] = info["direction"]
             data["vocal_choice"] = {"first": "original", "second": info["edit"]}.get(
                 mapping.get(row["choice"]), row["choice"]
             )
@@ -293,6 +316,12 @@ def _verify_listening_files(evidence):
         player = media(Path(evidence["folder"]) / "Listen.html")
         if digest(player) != evidence["player_sha256"]:
             raise ValueError("Blind player changed")
+    edit = evidence.get("vocal_edit", {})
+    if (
+        edit.get("edit") == "harmony"
+        and digest(media(edit["midi"])) != edit["midi_sha256"]
+    ):
+        raise ValueError("Harmony MIDI changed")
     for path, sha in evidence.get("arrangement_trial", {}).get("midi", {}).items():
         if digest(media(path)) != sha:
             raise ValueError("Arrangement MIDI changed")

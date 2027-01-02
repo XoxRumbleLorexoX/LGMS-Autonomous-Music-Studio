@@ -2,6 +2,7 @@
 
 import itertools
 import json
+import os
 import shutil
 import struct
 import tempfile
@@ -132,6 +133,40 @@ def vocal_harmony_preview(
     source: str, key: str, bpm: float, direction: str = "below", backing: str = ""
 ) -> dict:
     """Create an editable MIDI third and synthetic ah guide from a local isolated lead WAV. Supply the known major or natural minor key, fixed BPM and above or below. Optional aligned backing WAV informs chord filtering and is heard in both versions. A is the original balance, B adds the guide. Never modifies the session or imitates the singer."""
+    return _render(source, key, bpm, direction, backing)
+
+
+def harmony_request(vocal, options):
+    if options is None:
+        return None
+    if (
+        not vocal
+        or not isinstance(options, dict)
+        or set(options) - {"key", "bpm", "direction"}
+    ):
+        raise ValueError(
+            "Harmony needs an isolated vocal, key, bpm and optional direction"
+        )
+    key = options.get("key")
+    bpm = options.get("bpm")
+    direction = options.get("direction", "below")
+    if (
+        not isinstance(key, str)
+        or len(key) > 40
+        or not parse_key(key)
+        or type(bpm) not in (float, int)
+        or not 20 <= bpm <= 300
+        or direction not in ("above", "below")
+    ):
+        raise ValueError(
+            "Choose a major/minor key, fixed bpm 20–300 and above or below"
+        )
+    return {"key": key.strip(), "bpm": float(bpm), "direction": direction}
+
+
+def _render(
+    source, key, bpm, direction, backing, *, stage=None, checkpoint=lambda _: None
+):
     parsed = parse_key(key)
     if parsed is None or direction not in ("above", "below") or not 20 <= bpm <= 300:
         raise ValueError("Choose a major/minor key, above or below and 20–300 BPM")
@@ -206,8 +241,13 @@ def vocal_harmony_preview(
         p.stat().st_size for p in inputs.values()
     ):
         raise ValueError("Insufficient space for harmony previews")
-    folder = Path(tempfile.mkdtemp(prefix="LGMS-Harmony-", dir=src.parent))
-    backup = snapshot_inputs(folder, inputs, hashes)["source"]
+    if stage is None:
+        folder = Path(tempfile.mkdtemp(prefix="LGMS-Harmony-", dir=src.parent))
+        backup = snapshot_inputs(folder, inputs, hashes)["source"]
+    else:
+        folder = stage
+        backup = inputs["source"]
+    checkpoint("harmony_synthesis")
     midi = folder / "Harmony.mid"
     render(notes, midi, bpm)
     _check_midi(midi, notes, bpm)
@@ -232,8 +272,11 @@ def vocal_harmony_preview(
     _write(stem, rate, guide)
     _write(layered, rate, mix)
     meters = [loudness(str(p)) for p in (backup, layered)]
-    previews = matched_previews(folder, backup, layered, meters, lambda _: None)
-    verify_inputs(folder / "Inputs", hashes)
+    previews = matched_previews(
+        folder, backup, layered, meters, lambda label: checkpoint("harmony_" + label)
+    )
+    if stage is None:
+        verify_inputs(folder / "Inputs", hashes)
     if any(digest(path) != hashes[role] for role, path in inputs.items()):
         raise ValueError("Original input changed during rendering")
     files = [midi, stem, layered]
@@ -250,6 +293,9 @@ def vocal_harmony_preview(
         previews=previews,
         sha256={p.name: digest(p) for p in files},
     )
+    if stage is not None:
+        for field in ("folder", "midi", "layered", "guide"):
+            del result[field]
     with (folder / "Harmony.json").open("x") as stream:
         json.dump(
             dict(result, notes=notes, triads=chords, rejected=rejected),
@@ -258,3 +304,82 @@ def vocal_harmony_preview(
             allow_nan=False,
         )
     return result
+
+
+ARTIFACTS = ("Harmony.mid", "Guide.wav", "Balance.wav", "Layered.wav")
+SKIPS = {
+    "No measurable programme loudness",
+    "Unverified preview levels",
+    "Preview loudness mismatch",
+    "Insufficient space for harmony previews",
+}
+
+
+def render_delivery(folder, report, checkpoint):
+    checkpoint("vocal_harmony")
+    copies = verify_inputs(folder / "Inputs", report["input_backups"])
+    request = report["harmony_requested"]
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        stage = Path(tmp)
+        try:
+            result = _render(
+                copies["vocal"],
+                backing=copies["source"],
+                stage=stage,
+                checkpoint=checkpoint,
+                **request,
+            )
+        except ValueError as exc:
+            if str(exc) not in SKIPS:
+                raise
+            return {
+                **request,
+                "status": "skipped",
+                "reason": str(exc),
+                "applied_to_mix": False,
+                "release_approved": False,
+            }
+        if result["status"] == "preview":
+            out = folder / "Harmony"
+            out.mkdir(mode=0o700)
+            for name in (*ARTIFACTS, "A.wav", "B.wav", "Harmony.json"):
+                os.link(stage / name, out / name)
+            result["record_sha256"] = digest(out / "Harmony.json")
+    return result
+
+
+def delivery_files(report):
+    request = report.get("harmony_requested")
+    item = report.get("harmony_preview")
+    if request is None and item is None:
+        return {}
+    inputs = report["input_backups"]
+    if (
+        not request
+        or harmony_request("vocal" in inputs, request) != request
+        or not item
+        or any(item.get(k) != v for k, v in request.items())
+        or item.get("applied_to_mix") is not False
+        or item.get("release_approved") is not False
+    ):
+        raise ValueError("Harmony request or decision changed")
+    if item["status"] == "skipped" and item.get("reason"):
+        return {}
+    if (
+        item["status"] != "preview"
+        or item["input_backups"] != {k: inputs[k] for k in ("source", "vocal")}
+        or item["source_sha256"] != inputs["vocal"]
+        or item["synthetic_guide"] is not True
+        or not item["backing_included"]
+        or item["note_count"] < 1
+        or set(item["sha256"]) != set(ARTIFACTS)
+    ):
+        raise ValueError("Invalid harmony delivery")
+    pair = item["previews"]
+    if not abs(pair["A"]["lufs"] - pair["B"]["lufs"]) <= 0.2:
+        raise ValueError("Harmony previews are not matched")
+    files = {"Harmony/" + name: item["sha256"][name] for name in ARTIFACTS}
+    files["Harmony/Harmony.json"] = item["record_sha256"]
+    for label in "AB":
+        files["Harmony/" + label + ".wav"] = pair[label]["sha256"]
+    return files

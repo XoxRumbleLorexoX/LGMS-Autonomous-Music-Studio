@@ -52,9 +52,9 @@ class Resume(unittest.TestCase):
                 (np.sin(2 * np.pi * hz * t) * 3000).astype("int16"),
             )
 
-    def crash(self, vocal="", reference="", guide=""):
+    def crash(self, vocal="", reference="", guide="", harmony=None):
         self.job = jobs.enqueue_production(
-            "back.wav", vocal=vocal, reference=reference, guide=guide
+            "back.wav", vocal=vocal, reference=reference, guide=guide, harmony=harmony
         )["job"]
         with jobs.database() as db:
             db.execute("UPDATE jobs SET attempts=1 WHERE id=?", (self.job,))
@@ -122,13 +122,18 @@ class Resume(unittest.TestCase):
 
     def test_recover_pitch_alternative(self):
         t = np.arange(72000) / 24000
-        for name, hz, start in (("voice", 225, 0.62), ("guide", 220, 0.5)):
+        for name, hz, start in (("voice", 224, 0.62), ("guide", 220, 0.5)):
             phrase = np.where(
                 (t >= start) & (t < start + 1.8), np.sin(2 * np.pi * hz * t) * 3000, 0
             )
             wavfile.write(self.root / (name + ".wav"), 24000, phrase.astype("int16"))
-        old = self.crash("voice.wav", guide="guide.wav")
+        old = self.crash(
+            "voice.wav",
+            guide="guide.wav",
+            harmony={"key": "A minor", "bpm": 96, "direction": "above"},
+        )
         self.assertFalse((old / "Pitch").exists())
+        self.assertFalse((old / "Harmony").exists())
         self.assertTrue(jobs.worker())
         result = jobs.review_result(self.job)
         self.assertTrue(result["recovered_from_master"])
@@ -143,6 +148,10 @@ class Resume(unittest.TestCase):
             jobs.digest(old / "Lead.wav"), jobs.digest(folder / "Lead.wav")
         )
         steps = [x["stage"] for x in result["history"]]
+        self.assertEqual(steps.count("vocal_harmony"), 1)
+        self.assertEqual(result["harmony_preview"]["status"], "preview")
+        self.assertEqual(result["harmony_preview"]["direction"], "above")
+        self.assertIn("Harmony/Layered.wav", result["delivery"]["alternatives"])
         self.assertEqual(steps.count("pitch_alternative"), 1)
         self.assertEqual(steps.count("timing_alternative"), 1)
         for kind in ("pitch", "timing"):

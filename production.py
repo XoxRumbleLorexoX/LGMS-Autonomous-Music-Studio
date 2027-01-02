@@ -278,18 +278,27 @@ def production_pass(
     target_lufs: float | None = None,
     vocal_chain: str = "",
     guide: str = "",
+    harmony: dict | None = None,
 ) -> dict:
     """Run a technical production pass on a mix or on backing plus isolated aligned vocal.
     Supply vocal only when source contains no lead vocal. Optional local reference adds band statistics and matched listening previews.
     An aligned isolated guide enables review and, in adaptive mode, separate pitch and timing alternatives. It never enters the mix.
     Set vocal_chain dry to retain stem balance, adaptive to process, or learn to use personal trials.
+    Optional harmony accepts key, bpm and direction above or below for a separate MIDI and vowel preview.
     Creates a versioned mix, playback checks, matched previews, measurements and local report.
     """
     if vocal_chain and not vocal:
         raise ValueError("vocal_chain requires isolated vocal")
     prefs = freeze_policy(studio_preferences(), vocal_chain) if vocal else None
     return _produce(
-        source, reference, vocal, target_lufs, None, preferences=prefs, guide=guide
+        source,
+        reference,
+        vocal,
+        target_lufs,
+        None,
+        preferences=prefs,
+        guide=guide,
+        harmony=harmony,
     )
 
 
@@ -314,7 +323,11 @@ def _produce(
     include_hum=True,
     include_transition=True,
     include_polarity=True,
+    harmony=None,
 ):
+    from vocal_harmony import harmony_request
+
+    harmony = harmony_request(vocal, harmony)
     history = []
     hook = checkpoint
 
@@ -369,6 +382,8 @@ def _produce(
         "release_approved": False,
         "priorities": [],
     }
+    if harmony:
+        report["harmony_requested"] = harmony
     if vocal:
         checkpoint("vocal_balance")
         vr, voice = _load(paths[-1])
@@ -603,6 +618,10 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
             for role, hz in requested.items()
         }
         verify_hum(folder, report["input_backups"], requested, report["hum_previews"])
+    if report.get("harmony_requested"):
+        from vocal_harmony import render_delivery
+
+        report["harmony_preview"] = render_delivery(folder, report, checkpoint)
     if report.get("pitch_requested"):
         checkpoint("pitch_alternative")
         hashes_by_role = report["input_backups"]
@@ -672,6 +691,7 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
         "polarity_previews": report.get("polarity_previews", {}),
         "transition_preview": report.get("transition_preview"),
         "pitch_preview": report.get("pitch_preview"),
+        "harmony_preview": report.get("harmony_preview"),
         "timing_preview": report.get("timing_preview"),
         "priorities": report["priorities"],
         "release_approved": False,

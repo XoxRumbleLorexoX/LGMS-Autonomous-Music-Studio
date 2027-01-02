@@ -206,8 +206,12 @@ def enqueue_production(
     target_lufs: float | None = None,
     vocal_chain: str = "",
     guide: str = "",
+    harmony: dict | None = None,
 ) -> dict:
-    """Queue a local WAV production pass, freezing the inputs and preferences. An aligned isolated guide enables review and separate adaptive pitch and timing alternatives, never part of the mix. Use vocal_chain dry, adaptive or learn only for isolated vocals."""
+    """Queue a local WAV production pass, freezing the inputs and preferences. An aligned isolated guide enables review and separate adaptive pitch and timing alternatives, never part of the mix. Use vocal_chain dry, adaptive or learn only for isolated vocals. Optional harmony takes key, bpm and direction above or below for a separate MIDI and synthetic preview."""
+    from vocal_harmony import harmony_request
+
+    harmony = harmony_request(vocal, harmony)
     from listening import freeze_policy
 
     if guide and not vocal:
@@ -253,6 +257,7 @@ def enqueue_production(
         {
             "paths": paths,
             "whole_mix": "vocal" in paths,
+            **({"harmony": harmony} if harmony else {}),
             "report_version": 15,
             "delivery_inventory": True,
             "hashes": {k: digest(Path(v)) for k, v in paths.items()},
@@ -586,6 +591,10 @@ def verify_output(row, details=None, *, verified_review=None):
         ):
             raise ValueError("Incomplete production")
         production = json.loads(manifest.read_text())
+        if production.get("harmony_requested") != spec.get("harmony"):
+            raise ValueError("Harmony instructions changed")
+        if spec.get("harmony") and details is not None:
+            details["harmony_preview"] = production["harmony_preview"]
         revision = spec["preferences"].get("vocal_revision")
         if production.get("preferences", {}).get("vocal_revision") != revision:
             raise ValueError("Vocal revision history changed")
@@ -987,6 +996,8 @@ def validated_checkpoint(row, spec):
     data = json.loads(saved[0])
     if data["result"]["selected_file"] not in ("Candidate.wav", "Premaster.wav"):
         raise ValueError("Unexpected checkpoint selection")
+    if data["report"].get("harmony_requested") != spec.get("harmony"):
+        raise ValueError("Harmony checkpoint changed")
     if data["spec"] != row["sha"] or any(
         _asset_hash(root, name) != data["assets"][name]
         for name in _saved_assets(spec, data["report"], data["result"])
@@ -1081,6 +1092,7 @@ def child(job, parent):
             checkpoint=checkpoint,
             preferences=spec["preferences"],
             guide=paths.get("guide", ""),
+            harmony=spec.get("harmony"),
             include_pitch=spec.get("report_version", 0) >= 7,
             include_timing=spec.get("report_version", 0) >= 8,
             include_context=spec.get("report_version", 0) >= 9,

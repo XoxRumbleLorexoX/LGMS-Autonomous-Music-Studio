@@ -704,7 +704,7 @@
     "name": "Vocal generation",
     "status": "partial",
     "route": "vocal_harmony_preview",
-    "scope": "synthetic vowel guide from stable isolated pitches, no lyrics or voice cloning, real takes unverified"
+    "scope": "synthetic vowel guide, queued MIDI delivery and blind harmony comparison tested on synthetic inputs, real takes unverified"
   },
   {
     "group": "Advanced",

@@ -368,6 +368,37 @@ def write_report(folder, production, review):
                     f"<li>{event['start_s']:.2f}–{event['end_s']:.2f} s · {event['offset_cents']:+.1f} cents · periodicity {event['periodicity']:.2f}</li>"
                 )
             lines.append("</ul></details>")
+    if harmony := production.get("harmony_preview"):
+        lines.append("<h3>Optional vocal harmony</h3>")
+        if harmony["status"] == "preview":
+            root = folder / "Harmony"
+            lines.append(
+                f"<p>{harmony['note_count']} notes · {escape(harmony['key'])} · {harmony['bpm']:g} BPM · third {escape(harmony['direction'])}. Skipped {harmony['conflicts_skipped']} possible chord conflicts. The synthetic guide is separate from the retained mix.</p>"
+            )
+            lines.append('<div class="pair">')
+            for label, title in (
+                ("A", "Backing and original lead"),
+                ("B", "With synthetic harmony"),
+            ):
+                path = root / (label + ".wav")
+                lines.append(
+                    f'<article><small>{label} · {harmony["previews"][label]["lufs"]:.2f} LUFS</small><p>{link(path, title)}</p><audio controls preload="none" src="{uri(path)}"></audio></article>'
+                )
+            lines.append(
+                "</div><p>"
+                + " · ".join(
+                    link(root / name, title)
+                    for name, title in (
+                        ("Harmony.mid", "Editable MIDI"),
+                        ("Guide.wav", "Guide stem"),
+                        ("Layered.wav", "Layered version"),
+                        ("Harmony.json", "Note timeline"),
+                    )
+                )
+                + "</p>"
+            )
+        else:
+            lines.append("<p>" + escape(harmony["reason"]) + "</p>")
     if alt := production.get("pitch_preview"):
         lines.append("<h3>Optional pitch alternative</h3>")
         if alt["status"] == "preview":

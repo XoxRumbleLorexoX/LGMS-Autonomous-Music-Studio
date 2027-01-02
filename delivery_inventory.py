@@ -94,6 +94,10 @@ def _expected(report, review):
     ref = report.get("reference_comparison", {})
     if ref.get("status") == "matched":
         _pair(items, "ReferenceComparison/", ref["previews"])
+    if "harmony_requested" in report or "harmony_preview" in report:
+        from vocal_harmony import delivery_files
+
+        items.update(delivery_files(report))
     for kind in ("Pitch", "Timing", "Transition"):
         item = report.get(kind.lower() + "_preview")
         if item and item["status"] == "preview":
@@ -180,7 +184,11 @@ def inventory(root, report):
         "technical_status": report["technical_status"],
         "release_approved": False,
         "stems": stems,
-        "alternatives": [n for n in files if n.endswith("/Alternative.wav")],
+        "alternatives": [
+            n
+            for n in files
+            if n.endswith("/Alternative.wav") or n == "Harmony/Layered.wav"
+        ],
         "backups": [n for n in files if n.startswith("Inputs/")],
         "editable_project_included": False,
         "files": files,
