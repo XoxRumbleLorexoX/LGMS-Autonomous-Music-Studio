@@ -67,7 +67,7 @@ The updater refuses to overwrite ignored files such as local provider configurat
 
 If a check fails after the fast-forward, the new source remains in place. Keep Desktop closed, review the first failure and rerun the updater after correcting it. No automatic reset is performed. For a separate provider rebuild, review the bundled changes and use `source ./mac-env.sh && .venv/bin/python install_upstreams.py --reviewed --rebuild-visualfart --rebuild-yuta`. This runs npm scripts and may install missing providers. Existing approvals are retained.
 
-Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `vocal_harmony_preview` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
+Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `mix_stems` and `verify_stem_session` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
 
 If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
 
@@ -433,6 +433,37 @@ Only a retained Candidate.wav with a passing technical review can count as the s
 Read `missing` as unused cohort slots. `valid_sessions_needed` also includes enrolled sessions that failed revalidation. `candidate_preferences_needed` measures the shortfall against 90 wins. `prompted_sessions` counts verified sessions requiring intervention. A full cohort can still fall short of any of these targets.
 
 Each registration requires a distinct original path, original package hash, editing session, selected output digest, trial and listener code. Revalidation removes invalid evidence from the live counts without deleting its record. The numeric checks do not independently establish listener identity, blind conditions, project provenance, artistic merit, a complete failure denominator or the absence of all corruption. Monitor these separately. This ledger does not grant release approval.
+
+## Edit a local stem mix
+
+> Open the MixSession.json from my last vocal production. Verify it against its saved session hash. Bring track 2 down 1.5 dB, then raise it by 1 dB from 40 to 42 seconds and hold there. Render a new version and verify the result. Keep the previous mix.
+
+New vocal production folders include **MixSession.json**. Track 1 is the processed backing and track 2 is the processed lead. At unity they reconstruct **VocalMix.wav** before mastering. Check the retained path in the delivery receipt separately. A production can retain an earlier mix after a failed check.
+
+To start from your own stems, call `mix_stems` with up to 16 local files in track order. Export from the same timeline origin. Matching frame counts cannot establish musical alignment. Use distinct mono or stereo integer WAVs with identical rates and lengths, 16–192 kHz, at least one second and at most 32 million channel samples per file and output.
+
+```json
+{
+  "sources": ["Drums.wav", "Bass.wav", "Keys.wav", "Lead.wav"],
+  "edits": [
+    {"track": 3, "balance": -0.25, "gain_db": -2},
+    {"track": 4, "gain_db": -1.5, "automation": [[0, 0], [40, 0], [42, 1]]}
+  ]
+}
+```
+
+To revise an existing session, replace `sources` with `session` set to the path of MixSession.json. Pass the original `session_sha256` as `expected_sha256` when available. For production deliveries this value is called `stem_session_sha256`. Omitted controls carry over. Each track can appear once per call.
+
+| Control | Behaviour |
+| --- | --- |
+| `gain_db` | Fixed gain from −90 to +12 dB. |
+| `balance` | From −1 (left) to +1 (right). Centre leaves both channels at unity. Movement attenuates the opposite channel. Mono is duplicated for stereo output. |
+| `mute` | Silence this track while preserving its settings. |
+| `automation` | Up to 512 increasing [seconds, additional dB] points. Gain interpolates linearly in dB and holds the first and last values beyond the endpoints. An empty list clears the curve. |
+
+Each call creates a private **LGMS-Mix-** folder under the audio root with checked stem copies, a 32-bit PCM **Mix.wav** and a new **MixSession.json**. The mixer attenuates the summed channels together when the sample peak exceeds 0.98 full scale. This leaves true-peak measurement and mastering to a separate production pass.
+
+Keep the entire folder together. Call `verify_stem_session` with the session path and optional saved hash to check the media and replay the settings in memory. New stem mixes require exact sample equality. Processed production stems allow an absolute error of 0.0000002 full scale for rounding. The JSON session controls rendered stems. Original GarageBand regions, instruments and plug-in settings remain in the separate project.
 
 ## Stem delivery and dynamic EQ
 

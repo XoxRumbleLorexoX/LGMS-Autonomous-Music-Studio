@@ -78,6 +78,10 @@ def _expected(report, review):
     names = {"Mono.wav", "Quiet.wav", "SmallSpeaker.wav"}
     if "vocal" in inputs:
         names.update(["Lead.wav", "Backing.wav", "VocalMix.wav"])
+    if "stem_session_sha256" in report:
+        if "vocal" not in inputs:
+            raise ValueError("Unexpected stem session")
+        items["MixSession.json"] = report["stem_session_sha256"]
     for name in names:
         items[name] = report["checks"][name]
     for name in PROFILES:
@@ -173,11 +177,21 @@ def inventory(root, report):
                 ):
                     raise ValueError("Truncated delivery audio")
         files[name] = info
+    session = {}
+    if "MixSession.json" in files:
+        from stem_session import verify_production_session
+
+        verify_production_session(_json(root, "MixSession.json"), files)
+        session = {
+            "stem_session": "MixSession.json",
+            "stem_session_sha256": files["MixSession.json"]["sha256"],
+        }
     candidate = (
         retained == "Review/Candidate.wav" and report["technical_status"] == "pass"
     )
     return {
         "version": 1,
+        **session,
         "retained": retained,
         "premaster": "Review/Premaster.wav",
         "candidate": "Review/Candidate.wav" if candidate else None,

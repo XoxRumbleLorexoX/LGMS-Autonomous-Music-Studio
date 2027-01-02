@@ -28,6 +28,7 @@ With the [local plugin enabled](SETUP.md#chatgpt-desktop), put two aligned PCM W
 | --- | --- |
 | **OriginalComparison/A.wav** and **B.wav** | A sums the supplied stems at their original balance. B includes vocal processing, backing adjustments and the selected mastering result. Levels are matched within 0.2 LU. |
 | **[ReferenceComparison/](SETUP.md#compare-with-a-local-reference)** | Supply an authorised reference WAV to hear it alongside the retained mix, matched within 0.2 LU. |
+| **[MixSession.json](SETUP.md#edit-a-local-stem-mix)** | Change levels, balance, mutes and volume automation on the processed stems. Save a new mix and verify it sample by sample. |
 | **Lead.wav** and **Backing.wav** in the output folder | Solo the processed parts or sum them at unity to rebuild **VocalMix.wav**. |
 | **Mono.wav**, **Quiet.wav**, **SmallSpeaker.wav** | Check the retained version for disappearing layers, buried vocals and weak midrange. |
 | **[Playback/](SETUP.md#playback-checks-and-listener-notes)** | Hear the same passage through six simulated playback conditions. Record real device observations separately with `playback_feedback`. |
@@ -50,6 +51,7 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 | You have | Start with | What LGMS can do |
 | --- | --- | --- |
 | A production folder you’ve moved or backed up | [`verify_delivery`](SETUP.md#verify-an-audio-delivery) | Check the audio, previews, report and input copies against a saved receipt. Find the retained mix even when a revision was rejected. |
+| 2–16 aligned WAV stems | [`mix_stems`](SETUP.md#edit-a-local-stem-mix) | Build a portable, editable LGMS session. Reopen it locally and render a new balance while keeping each earlier version. |
 | A finished stereo bounce | [`audition`](SETUP.md#export-and-master-a-copy) | Measure loudness and true peak, render a candidate, check for regressions and keep the premaster available. |
 | A mix with abrupt transitions | [`transition_map`](SETUP.md#find-transitions-and-quiet-gaps) | Find sustained changes in level or frequency balance and locate internal quiet gaps on the timeline. |
 | A sudden jump in volume | [`transition_preview`](SETUP.md#audition-a-smoother-level-transition) | Hear a short gain adjustment on a separate copy and compare the level change before and after. |

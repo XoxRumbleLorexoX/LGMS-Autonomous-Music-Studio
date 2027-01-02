@@ -661,6 +661,11 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
         selected_sha256=digest(selected),
         checks={p.name: digest(p) for p in folder.glob("*.wav")},
     )
+    if vocal:
+        from stem_session import production_session
+
+        checkpoint("stem_session")
+        report["stem_session_sha256"] = production_session(folder)
     checkpoint("production_manifest")
     review_path = Path(result["folder"]) / "Review.json"
     review_hash = digest(review_path)

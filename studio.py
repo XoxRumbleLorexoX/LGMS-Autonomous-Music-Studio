@@ -7,6 +7,7 @@ from mcp.server.fastmcp import FastMCP
 from audio_metrics import measure
 from alignment import align_captures
 from drift import drift_preview
+from stem_session import mix_stems, verify_stem_session
 from polarity import polarity_preview
 from vocal_review import vocal_review
 from vocal_harmony import vocal_harmony_preview
@@ -93,6 +94,8 @@ mcp.tool()(harmonic_map)
 mcp.tool()(transition_map)
 mcp.tool()(transition_preview)
 mcp.tool()(production_pass)
+mcp.tool()(mix_stems)
+mcp.tool()(verify_stem_session)
 mcp.tool()(align_captures)
 mcp.tool()(drift_preview)
 mcp.tool()(polarity_preview)

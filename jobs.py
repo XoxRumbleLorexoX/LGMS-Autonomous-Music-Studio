@@ -258,7 +258,7 @@ def enqueue_production(
             "paths": paths,
             "whole_mix": "vocal" in paths,
             **({"harmony": harmony} if harmony else {}),
-            "report_version": 15,
+            "report_version": 16,
             "delivery_inventory": True,
             "hashes": {k: digest(Path(v)) for k, v in paths.items()},
             "target": float(target),
@@ -279,7 +279,7 @@ def _enqueue_vocal_revision(row, alternative, origin):
         del spec[key]["guide"]
     spec["paths"]["vocal"] = str(alternative)
     spec["hashes"]["vocal"] = origin["alternative_sha256"]
-    spec["report_version"] = 15
+    spec["report_version"] = 16
     spec["delivery_inventory"] = True
     spec["preferences"]["vocal_revision"] = origin
     for role, path in spec["paths"].items():
@@ -660,6 +660,10 @@ def verify_output(row, details=None, *, verified_review=None):
             ):
                 raise ValueError("Playback or mix changed")
         if "vocal" in hashes:
+            if spec.get("report_version", 0) >= 16 and not production.get(
+                "stem_session_sha256"
+            ):
+                raise ValueError("Missing stem session")
             if spec.get("report_version", 0) >= 6:
                 performance = production["diagnosis"].get("vocal_review", {})
                 expected_basis = "guide" if "guide" in hashes else "equal temperament"

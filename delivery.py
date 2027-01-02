@@ -243,6 +243,12 @@ def write_report(folder, production, review):
                 for name in ("Lead.wav", "Backing.wav", "VocalMix.wav")
             )
         )
+    if production.get("stem_session_sha256"):
+        lines.append(
+            "<p>"
+            + link(folder / "MixSession.json", "Editable LGMS mix")
+            + " · Track 1 is the processed backing. Track 2 is the processed lead. Use mix_stems to render another balance from these stems. They reconstruct the mix before mastering, even if another version was retained.</p>"
+        )
     if whole:
         for reason in whole["failures"] + whole["review"]:
             lines.append(f"<p>Full mix · {escape(reason)}</p>")
