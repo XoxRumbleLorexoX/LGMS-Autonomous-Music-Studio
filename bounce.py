@@ -53,10 +53,12 @@ def standard_pcm(path, output, info):
     raw.unlink()
 
 
-def master_bounce(source: str, destination: str, target_lufs: float = -16) -> dict:
+def master_bounce(source: str, destination: str, target_lufs: float = -16,
+                  learn_mastering: bool = False) -> dict:
     """Measure and level an existing AIFF/WAV bounce, then verify a new 24-bit WAV.
     Save the matched review beside the destination. A held trial returns output=None
     and leaves the requested filename unused. A compliant input can pass through unchanged.
+    Opt into learn_mastering to hold processing you consistently rejected in blind tests.
     """
     src, dst = media(source), media(destination)
     if dst.suffix.lower() != ".wav" or not -30 <= target_lufs <= -10:
@@ -77,7 +79,8 @@ def master_bounce(source: str, destination: str, target_lufs: float = -16) -> di
         root = Path(tmp)
         review = root / "Review"
         hashes = []
-        result = _audition(str(src), target_lufs, review, lambda stage: None, hashes.append)
+        result = _audition(str(src), target_lufs, review, lambda stage: None, hashes.append,
+                           learn_mastering=learn_mastering)
         manifest = review / "Review.json"
         report = json.loads(manifest.read_bytes())
         if original != digest(src) or original != report["input_sha256"]:
@@ -102,6 +105,7 @@ def master_bounce(source: str, destination: str, target_lufs: float = -16) -> di
         accepted = unchanged or (
             last["promote"] and report["technical_status"] == "pass"
             and report["selected_file"] == "Candidate.wav"
+            and not report.get("personal_hold")
         )
         selected = review / report["selected_file"]
         output = None
@@ -131,6 +135,8 @@ def master_bounce(source: str, destination: str, target_lufs: float = -16) -> di
         "duration_seconds": info["frames"] / info["rate"], "output_sha256": checksum,
         "source_unchanged": True, "source_sha256": original,
         "decision": "unchanged" if unchanged else "mastered" if accepted else "held",
+        "personal_hold": report.get("personal_hold", False),
+        "mastering_preferences": report.get("mastering_preferences"),
         "review": {**result, "folder": str(folder), "manifest_sha256": hashes[0]},
         "release_approved": False,
     }

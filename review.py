@@ -30,7 +30,7 @@ def publish_record(path, report, save_hash=None):
         os.link(stream.name, path)
 
 
-def _audition(source, target_lufs, destination, checkpoint, save_hash=None):
+def _audition(source, target_lufs, destination, checkpoint, save_hash=None, *, learn_mastering=False):
     src = media(source)
     if not -30 <= target_lufs <= -10:
         raise ValueError("Choose -30 to -10 LUFS")
@@ -62,6 +62,15 @@ def _audition(source, target_lufs, destination, checkpoint, save_hash=None):
                 checkpoint,
                 prefix="Earlier",
             )
+        if learn_mastering and report["technical_status"] == "pass":
+            from listening import mastering_preferences
+
+            method = report["trials"][-1]["method"]
+            if method in ("linked peaks", "loudnorm", "corrected loudnorm"):
+                processor = "linked peaks" if method == "linked peaks" else "loudnorm"
+                prefs = mastering_preferences(processor)
+                report["mastering_preferences"] = prefs
+                report["personal_hold"] = prefs["recommendation"] == "premaster"
         report.update(input_sha256=original, previews=previews)
         verify_trials(folder, report)
         if (

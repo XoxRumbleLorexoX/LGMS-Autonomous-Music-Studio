@@ -32,27 +32,68 @@ def blind_compare(first: str, second: str) -> dict:
     return _compare(first, second)
 
 
-def mastering_comparison(job: str, attempt: int) -> dict:
-    """Randomise a verified premaster and render 1 or 2 for a real listener. Includes rejected renders."""
+def mastering_comparison(job: str = "", attempt: int = 1, export_request_id: str = "") -> dict:
+    """Randomise a premaster and attempt 1 or 2 from a completed job or a saved export_master request.
+    Held attempts can be heard. Only technically selected dynamics trials inform personal preferences.
+    """
     if type(attempt) is not int or attempt not in (1, 2):
         raise ValueError("Choose attempt 1 or 2")
-    with database() as db:
-        row = get(db, job)
-    if row["state"] != "complete":
-        raise ValueError("Choose a completed job")
-    review = {}
-    verify_output(row, verified_review=review)
+    if bool(job) == bool(export_request_id):
+        raise ValueError("Choose one job or one direct master request")
+    if export_request_id:
+        from export_requests import export_request_status
+
+        status = export_request_status(export_request_id)
+        if (status.get("tool") != "export_master" or not status["evidence_intact"]
+                or status["stage"] not in ("held", "finished")):
+            raise ValueError("Choose a verified direct master review")
+        records = [Path(p) for p in status["files"] if Path(p).name == "Review.json"]
+        if len(records) != 1:
+            raise ValueError("No unique saved master review")
+        root = records[0].parent
+        pinned = status["files"][str(records[0])]
+        review = {}
+        prefs = studio_preferences()
+    else:
+        with database() as db:
+            row = get(db, job)
+        if row["state"] != "complete":
+            raise ValueError("Choose a completed job")
+        root = review_dir(row)
+        review = {}
+        verify_output(row, verified_review=review)
+        pinned = None
+        spec = production_spec(row)
+        prefs = spec["preferences"] if spec else studio_preferences()
+    manifest = media(root / "Review.json")
+    raw = manifest.read_bytes()
+    sha = hashlib.sha256(raw).hexdigest()
+    if (pinned and sha != pinned) or (not pinned and json.loads(raw) != review):
+        raise ValueError("Mastering review changed")
+    review = json.loads(raw)
     trials = review.get("trials", [])
     if "stop_reason" not in review or attempt > len(trials):
         raise ValueError("No verified render for this attempt")
     trial = trials[attempt - 1]
     if not trial["passes"]:
         raise ValueError("Source retained without a render")
-    root = review_dir(row)
+    expected = [review["source_sha256"], trial["sha256"]]
+    method = trial["method"]
+    processor = "loudnorm" if method == "corrected loudnorm" else method
+    context = {
+        "style": prefs.get("style", "").strip().casefold(),
+        "processor": processor, "method": method, "attempt": attempt,
+        "manifest": str(manifest), "manifest_sha256": sha,
+        "inputs": [expected[0]], "expected": expected,
+        "eligible": (processor in ("linked peaks", "loudnorm")
+                     and attempt == len(trials) and trial["promote"] is True
+                     and review["technical_status"] == "pass"
+                     and review["selected_file"] == "Candidate.wav"),
+    }
     return _compare(
         root / "Premaster.wav",
         root / ("Candidate.wav" if attempt == len(trials) else "Earlier.wav"),
-        mixer_hashes=[review["source_sha256"], trial["sha256"]],
+        mixer_hashes=expected, mastering_trial=context,
     )
 
 
@@ -184,6 +225,7 @@ def _compare(
     revision_jobs=None,
     transition_job=None,
     room_trial=None,
+    mastering_trial=None,
 ):
     sources = [media(first), media(second)]
     if sources[0].samefile(sources[1]):
@@ -216,6 +258,9 @@ def _compare(
             "before": meters,
             "player_sha256": digest(player),
         }
+        if mastering_trial:
+            evidence["mastering_trial"] = mastering_trial
+            _verify_listening_files(evidence)
         if room_trial:
             evidence["room_trial"] = room_trial
             _verify_listening_files(evidence)
@@ -268,6 +313,13 @@ def _summary(row):
             data["arrangement_choice"] = dict(
                 zip(("first", "second"), pair, strict=True)
             ).get(mapping.get(row["choice"]), row["choice"])
+        if "mastering_trial" in evidence:
+            master = evidence["mastering_trial"]
+            data["mastering_choice"] = {"first": "premaster", "second": "render"}.get(
+                mapping.get(row["choice"]), row["choice"]
+            )
+            data["mastering_method"] = master["method"]
+            data["learning_eligible"] = master["eligible"]
         if "room_trial" in evidence:
             room = evidence["room_trial"]
             data["room_choice"] = {"first": "dry", "second": "room"}.get(
@@ -348,6 +400,10 @@ def _verify_listening_files(evidence):
         player = media(Path(evidence["folder"]) / "Listen.html")
         if digest(player) != evidence["player_sha256"]:
             raise ValueError("Blind player changed")
+    if master := evidence.get("mastering_trial"):
+        if (digest(media(master["manifest"])) != master["manifest_sha256"]
+                or master["expected"] != evidence["sha"]):
+            raise ValueError("Mastering record changed")
     for path, expected in evidence.get("room_trial", {}).get("files", {}).items():
         if digest(media(path)) != expected:
             raise ValueError("Room input or return changed")
@@ -393,6 +449,7 @@ def _record_choice(trial, choice, reason, verified):
             or "arrangement_trial" in evidence
             or "transition_job" in evidence
             or "room_trial" in evidence
+            or "mastering_trial" in evidence
         ):
             db.execute(
                 "INSERT INTO preference_receipts VALUES(?,?)", (trial, _vote_hash(row))
@@ -665,10 +722,12 @@ def vocal_comparison(job: str) -> dict:
     )
 
 
-def _pattern(rows, style, *, arrangement=False, processor="broadband", verify=False):
+def _pattern(rows, style, *, arrangement=False, processor="broadband", verify=False, mastering=False):
     seen = set()
     audio = set()
     options = ("sparse", "driving") if arrangement else ("dry", "adaptive")
+    if mastering:
+        options = ("premaster", "render")
     counts = dict.fromkeys((*options, "tie", "neither"), 0)
     trials = []
     invalid = repeated = legacy = 0
@@ -676,7 +735,7 @@ def _pattern(rows, style, *, arrangement=False, processor="broadband", verify=Fa
         try:
             evidence = json.loads(row["evidence"])
             context = evidence.get(
-                "arrangement_trial" if arrangement else "vocal_trial"
+                "mastering_trial" if mastering else "arrangement_trial" if arrangement else "vocal_trial"
             )
             if not context or context["style"] != style:
                 continue
@@ -685,6 +744,11 @@ def _pattern(rows, style, *, arrangement=False, processor="broadband", verify=Fa
                     continue
             elif context.get("processor", "broadband") != processor:
                 continue
+            if mastering:
+                if not context["eligible"]:
+                    continue
+                if verify and row["receipt"] is None:
+                    raise ValueError("Missing mastering decision receipt")
             if context["expected"] != evidence["sha"]:
                 raise ValueError("Comparison sources changed")
             inputs = context["inputs"]
@@ -746,10 +810,12 @@ _PERSONAL_ROWS = """SELECT l.*,p.sha AS receipt FROM listening l
     LEFT JOIN preference_receipts p ON p.trial=l.id"""
 
 
-def _personal(style, *, arrangement=False, processor="selective"):
+def _personal(style, *, arrangement=False, processor="selective", mastering=False):
     if style is None:
         style = studio_preferences().get("style", "")
     marker = '"arrangement_trial"' if arrangement else '"vocal_trial"'
+    if mastering:
+        marker = '"mastering_trial"'
     with database() as db:
         rows = db.execute(
             _PERSONAL_ROWS
@@ -763,6 +829,7 @@ def _personal(style, *, arrangement=False, processor="selective"):
         rows,
         style.strip().casefold(),
         arrangement=arrangement,
+        mastering=mastering,
         processor=processor,
         verify=True,
     )
@@ -773,6 +840,15 @@ def vocal_preferences(style: str | None = None, processor: str = "selective") ->
     if processor not in ("selective", "broadband"):
         raise ValueError("Choose selective or broadband")
     return {**_personal(style, processor=processor), "processor": processor}
+
+
+def mastering_preferences(processor: str, style: str | None = None) -> dict:
+    """Replay up to 12 distinct personal blind trials for linked peaks or loudnorm.
+    Recommendations never establish release approval or independent listener acceptance.
+    """
+    if processor not in ("linked peaks", "loudnorm"):
+        raise ValueError("Choose linked peaks or loudnorm")
+    return {**_personal(style, processor=processor, mastering=True), "processor": processor}
 
 
 def arrangement_preferences(style: str | None = None) -> dict:

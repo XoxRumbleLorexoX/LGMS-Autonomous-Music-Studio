@@ -43,6 +43,8 @@ With the [local plugin enabled](SETUP.md#chatgpt-desktop), put two aligned PCM W
 | **[Inputs/](SETUP.md#recover-production-inputs)** | Find verified, untouched WAV copies. Use `restore_inputs` for the editable session and room backups. A separately saved manifest checksum also allows recovery without the queue database. |
 | **Production.json** | Inspect the technical decision, timestamps, input fingerprints and the version retained for comparison. |
 
+**Want LGMS to learn when to leave the dynamics alone?** [Teach mastering preferences](docs/stereo-check.md#personal-mastering-preferences) with blind comparisons. Opt in with `learn_mastering=true` on a direct master to hold a processor you consistently reject.
+
 **Prefer a blind test?** Compare [either mastering attempt](SETUP.md#hear-each-mastering-attempt) with the premaster using `mastering_comparison` on a completed job. For other material, give `blind_compare` two aligned exports. Open the local player, switch between randomised versions and record A, B, tie or neither with `blind_choice`. [Listening guide →](SETUP.md#blind-listening)
 
 **Want LGMS to remember your taste?** LGMS [rechecks personal comparisons](SETUP.md#how-personal-comparisons-are-checked) and skips repeated audio. Use [personal vocal trials](SETUP.md#personal-vocal-trials) to hear the supplied stem balance against the processed mix before mastering. You can ask LGMS to use that history on one song or save it as a preference for future jobs.

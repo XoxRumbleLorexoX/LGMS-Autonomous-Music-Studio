@@ -211,6 +211,33 @@ class RoundTrip(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(status["completed"])
         self.assertEqual(len(list(self.active.parent.glob("*.aiff"))), 1)
 
+    async def test_master_comparison_from_direct_receipt(self):
+        from test_peak_control import write24
+        from engineering import loudness
+
+        work = studio.snapshot("test.band")["working"]
+        self.active = Path(work)
+        rate = 24000
+        signal = 0.08 * np.sin(np.arange(rate * 4) * 2 * np.pi * 440 / rate)
+        signal[rate] = 0.45
+        write24(self.root / "tone.wav", signal[:, None], rate)
+        meter = loudness("tone.wav")
+        target = meter["lufs"] - meter["dbtp"] + 0.5
+        result = await studio.export_master(work, target, "direct-trial", learn_mastering=True)
+        self.assertFalse(result["master"]["personal_hold"])
+        with self.assertRaisesRegex(ValueError, "different instructions"):
+            await studio.export_master(work, target, "direct-trial")
+        pair = studio.mastering_comparison(export_request_id="direct-trial")
+        vote = studio.blind_choice(pair["trial"], "tie", "simulated")
+        self.assertEqual(vote["mastering_choice"], "tie")
+        self.assertTrue(vote["learning_eligible"])
+        self.assertEqual(studio.mastering_preferences("linked peaks")["counts"]["tie"], 1)
+        with self.assertRaises(ValueError):
+            studio.mastering_comparison(job="test", export_request_id="direct-trial")
+        Path(result["master"]["output"]).write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "verified direct master"):
+            studio.mastering_comparison(export_request_id="direct-trial")
+
     async def test_direct_master_hold_is_not_replayed(self):
         from critic import evaluate
 

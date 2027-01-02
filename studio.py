@@ -38,7 +38,7 @@ from review import audition
 from acceptance import acceptance_preflight, acceptance_status
 from balance_learning import balance_preferences
 from production import diagnose_audio, production_pass, _produce
-from listening import transition_comparison, enqueue_transition_choice, stem_revision_comparison, enqueue_vocal_choice, vocal_revision_comparison, arrangement_preferences, blind_compare, blind_choice, listening_history, playback_feedback, mastering_comparison, mixer_comparison, vocal_comparison, vocal_edit_comparison, vocal_preferences
+from listening import transition_comparison, enqueue_transition_choice, stem_revision_comparison, enqueue_vocal_choice, vocal_revision_comparison, arrangement_preferences, blind_compare, blind_choice, listening_history, playback_feedback, mastering_comparison, mastering_preferences, mixer_comparison, vocal_comparison, vocal_edit_comparison, vocal_preferences
 from input_copies import restore_inputs
 from submissions import submission_status
 from project_delivery import restore_delivery_project
@@ -128,6 +128,7 @@ mcp.tool()(listening_history)
 mcp.tool()(production_history)
 mcp.tool()(playback_feedback)
 mcp.tool()(mastering_comparison)
+mcp.tool()(mastering_preferences)
 mcp.tool()(mixer_comparison)
 mcp.tool()(vocal_comparison)
 mcp.tool()(vocal_edit_comparison)
@@ -429,16 +430,22 @@ async def _project_production(project, reference, target_lufs, arrangement_key, 
 
 
 @mcp.tool()
-async def export_master(working: str, target_lufs: float = -16, request_id: str = "") -> dict:
+async def export_master(working: str, target_lufs: float = -16, request_id: str = "",
+                        learn_mastering: bool = False) -> dict:
     """Export a verified open editing copy as AIFF and evaluate a separate WAV.
     Inspect master.decision. A held trial saves a matched review but no final WAV.
+    Opt into learn_mastering to hold processing you consistently rejected in blind tests.
     Supply a unique request_id for status-only retries.
     """
-    return await run_export("export_master", locals().copy(),
-                            lambda receipt: _export_master(working, target_lufs, receipt))
+    arguments = locals().copy()
+    if not learn_mastering:
+        # Keep signatures of existing direct export receipts valid.
+        arguments.pop("learn_mastering")
+    return await run_export("export_master", arguments,
+                            lambda receipt: _export_master(working, target_lufs, receipt, learn_mastering))
 
 
-async def _export_master(working, target_lufs, receipt):
+async def _export_master(working, target_lufs, receipt, learn_mastering):
     import shutil
     if not -30 <= target_lufs <= -10:
         raise ValueError("Choose -30 to -10 LUFS")
@@ -455,7 +462,8 @@ async def _export_master(working, target_lufs, receipt):
     if receipt:
         await asyncio.to_thread(receipt.save, "bounce_saved", [source])
     destination = source.with_name(source.stem+"-master.wav")
-    output = await asyncio.to_thread(master_bounce, str(source), str(destination), target_lufs)
+    output = await asyncio.to_thread(master_bounce, str(source), str(destination), target_lufs,
+                                     learn_mastering=learn_mastering)
     return {"bounce": str(source), "master": output, "session": await asyncio.to_thread(verify_session, str(work))}
 
 
