@@ -40,7 +40,7 @@ With the [local plugin enabled](SETUP.md#chatgpt-desktop), put two aligned PCM W
 | **[Report.html](SETUP.md#local-production-report)** | Play matched previews locally, compare delivery measurements and find the retained audio, decisions and rollback instructions. |
 | **[Listen/](SETUP.md#hear-flagged-changes)** | Jump to a flagged change in a short before-and-after pair. Compare stereo and mono when a part disappears in mono. |
 | **[ChangeHistory.jsonl](SETUP.md#review-production-decisions)** | Ask `production_history` which edits survived, why a previous mix was restored and where to listen. |
-| **[Inputs/](SETUP.md#recover-production-inputs)** | Find verified, untouched WAV copies. Use `restore_inputs` to recover them and the retained editable LGMS session from a verified queue delivery. |
+| **[Inputs/](SETUP.md#recover-production-inputs)** | Find verified, untouched WAV copies. Use `restore_inputs` for the editable session and room backups. A separately saved manifest checksum also allows recovery without the queue database. |
 | **Production.json** | Inspect the technical decision, timestamps, input fingerprints and the version retained for comparison. |
 
 **Prefer a blind test?** Compare [either mastering attempt](SETUP.md#hear-each-mastering-attempt) with the premaster using `mastering_comparison` on a completed job. For other material, give `blind_compare` two aligned exports. Open the local player, switch between randomised versions and record A, B, tie or neither with `blind_choice`. [Listening guide →](SETUP.md#blind-listening)

@@ -45,27 +45,48 @@ def snapshot_inputs(folder, sources, hashes):
 
 
 def restore_inputs(
-    job: str, delivery_folder: str = "", include_session: bool = False
+    job: str = "",
+    delivery_folder: str = "",
+    include_session: bool = False,
+    include_room: bool = False,
+    expected_sha256: str = "",
 ) -> dict:
-    """Copy verified WAV backups into a new private folder. For completed jobs with a recorded manifest hash, optionally supply the moved delivery_folder or include_session to restore and replay the retained editable LGMS session. Never replace originals or rebind jobs."""
+    """Recover local WAVs into a new folder using a job or delivery_folder plus a previously saved Production.json SHA-256. Optional include_session replays the editable session. Optional include_room restores room inputs and any matched previews. Never replace originals or rebind jobs."""
     from jobs import database, folder, get, production_spec
 
-    with database() as db:
-        row = get(db, job)
-    spec = production_spec(row)
-    if not spec or spec.get("report_version", 0) < 3:
-        raise ValueError("Job has no registered WAV backups")
-    parent = media(delivery_folder) if delivery_folder else folder(row)
+    if job:
+        with database() as db:
+            row = get(db, job)
+        spec = production_spec(row)
+        if not spec or spec.get("report_version", 0) < 3:
+            raise ValueError("Job has no registered WAV backups")
+        parent = media(delivery_folder) if delivery_folder else folder(row)
+        hashes = spec["hashes"]
+    else:
+        if not delivery_folder or not expected_sha256:
+            raise ValueError(
+                "Supply a job or a delivery folder and independently saved manifest checksum"
+            )
+        parent = media(delivery_folder)
     if media(parent) != parent:
         raise ValueError("Backup directory moved")
-    archived = bool(delivery_folder or include_session)
+    archived = bool(
+        delivery_folder or include_session or include_room or expected_sha256
+    )
     if archived:
         from delivery_inventory import verify_delivery
 
-        receipt = verify_delivery(str(parent), job=job)
-    hashes = spec["hashes"]
+        receipt = verify_delivery(str(parent), expected_sha256=expected_sha256, job=job)
+        hashes = receipt["verified_input_hashes"]
     inputs = verify_inputs(parent / "Inputs", hashes)
     required = sum(p.stat().st_size for p in inputs.values())
+    if include_room:
+        from room_delivery import assets, copy_assets
+
+        room = receipt.get("room")
+        if not room:
+            raise ValueError("No archived room session in this delivery")
+        required += sum((parent / name).stat().st_size for name in assets(room))
     if include_session:
         from stem_session import NAME, bundle_files, copy_bundle, pin_bundle
 
@@ -87,6 +108,10 @@ def restore_inputs(
     }
     if archived:
         result["manifest_sha256"] = receipt["manifest_sha256"]
+        result["worker_hash_checked"] = receipt["worker_hash_checked"]
+    if include_room:
+        result["room_files"] = copy_assets(recovered, parent / "Room", room)
+        result["room"] = room
     if include_session:
         copy_bundle(recovered, mix, bundle, bundle["mix_sha256"], lambda stage: None)
         result.update(
@@ -94,4 +119,6 @@ def restore_inputs(
             session_sha256=bundle["session_sha256"],
             mix_sha256=bundle["mix_sha256"],
         )
+    if archived and digest(parent / "Production.json") != receipt["manifest_sha256"]:
+        raise ValueError("Delivery manifest changed during restore")
     return result

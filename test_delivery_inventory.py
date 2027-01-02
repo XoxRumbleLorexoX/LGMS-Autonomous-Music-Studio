@@ -48,6 +48,27 @@ class Portable(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(response.isError, response.content)
             data = response.structuredContent or json.loads(response.content[0].text)
             self.assertTrue(data["external_hash_checked"])
+            for args in (
+                {},
+                {"expected_sha256": "0" * 64},
+                {"expected_sha256": sha, "include_room": True},
+            ):
+                rejected = await client.call_tool(
+                    "restore_inputs", {"delivery_folder": "Moved", **args}
+                )
+                self.assertTrue(rejected.isError)
+            self.assertFalse(list(root.glob("LGMS-Restored-*")))
+            restore = await client.call_tool(
+                "restore_inputs", {"delivery_folder": "Moved", "expected_sha256": sha}
+            )
+            self.assertFalse(restore.isError, restore.content)
+            recovered = restore.structuredContent or json.loads(restore.content[0].text)
+            self.assertFalse(recovered["worker_hash_checked"])
+            self.assertEqual(recovered["manifest_sha256"], sha)
+            self.assertEqual(
+                Path(recovered["files"]["source"]).read_bytes(),
+                (root / "Elsewhere.wav").read_bytes(),
+            )
             self.assertEqual(data["change_history"]["entries"], 1)
             row = json.loads((moved / data["change_history"]["path"]).read_text())
             self.assertEqual(row["kind"], "stereo")

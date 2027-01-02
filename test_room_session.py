@@ -85,7 +85,15 @@ class Sessions(unittest.TestCase):
         from delivery_inventory import verify_delivery
         from test_recovery import CRASH
 
-        result = rooms.prepare_room_session("Take.wav", queue_production=True)
+        impulse = self.root / "Space.wav"
+        wavfile.write(
+            impulse, 24000, np.array([15000, 0, 0, -4000, 128], dtype=np.int16)
+        )
+        original_impulse = digest(impulse)
+        result = rooms.prepare_room_session(
+            "Take.wav", impulse="Space.wav", queue_production=True
+        )
+        impulse.rename(self.root / "Offline.wav")
         job = result["production"]["job"]
         with jobs.database() as db:
             db.execute("UPDATE jobs SET attempts=1 WHERE id=?", (job,))
@@ -113,6 +121,16 @@ class Sessions(unittest.TestCase):
         receipt = verify_delivery(job=job)
         self.assertEqual(receipt["room"]["selected"], "dry")
         self.assertFalse((second / "Room/A.wav").exists())
+        from input_copies import restore_inputs
+
+        restored = restore_inputs(job, include_room=True)
+        self.assertTrue(restored["worker_hash_checked"])
+        self.assertEqual(set(restored["room_files"]), {"source", "impulse"})
+        self.assertEqual(
+            digest(Path(restored["room_files"]["impulse"])), original_impulse
+        )
+        self.assertFalse(impulse.exists())
+        self.assertEqual(digest(Path(restored["room_files"]["source"])), self.original)
 
     @unittest.skipUnless(
         shutil.which("ffmpeg") and shutil.which("ffprobe"), "Requires FFmpeg"
@@ -148,7 +166,30 @@ class Sessions(unittest.TestCase):
         html = (dest / "Report.html").read_text()
         self.assertIn("Room/A.wav", html)
         self.assertNotIn(str(self.root), json.dumps(history["runs"][0]["room"]))
+        from input_copies import restore_inputs
+        from stem_session import verify_stem_session
+
+        external = {
+            "delivery_folder": "Moved",
+            "expected_sha256": receipt["manifest_sha256"],
+            "include_room": True,
+            "include_session": True,
+        }
+        with patch("jobs.database", side_effect=AssertionError("unavailable")):
+            restored = restore_inputs(**external)
+        self.assertFalse(restored["worker_hash_checked"])
+        self.assertEqual(set(restored["room_files"]), {"source", "backing", "A", "B"})
+        for role, path in restored["room_files"].items():
+            prior = dest / "Room" / (role + ".wav")
+            self.assertFalse(prior.samefile(path))
+            self.assertEqual(digest(Path(path)), digest(prior))
+        replay = verify_stem_session(restored["session"], restored["session_sha256"])
+        self.assertEqual(replay["maximum_sample_error"], 0)
+        self.assertEqual(restored["room"]["selected"], "room")
         (dest / "Room" / "B.wav").write_bytes(b"altered")
+        with self.assertRaises(ValueError):
+            restore_inputs(**external)
+        self.assertEqual(len(list(self.root.glob("LGMS-Restored-*"))), 1)
         with self.assertRaises(ValueError):
             verify_delivery(job=job, folder=str(dest))
         self.assertEqual(digest(self.source), self.original)

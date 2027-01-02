@@ -69,16 +69,24 @@ def copy_room(folder, origin, bundle):
     receipt = root / "RoomSession.json"
     if receipt.resolve() != receipt or digest(receipt) != decision["receipt_sha256"]:
         raise ValueError("Room preparation report changed")
+    copy_assets(folder, root, decision)
+    return decision
+
+
+def copy_assets(folder, root, decision):
+    """Copy fixed room filenames only, rechecking the source and destination."""
     (folder / "Room").mkdir(mode=0o700)
+    copies = {}
     for name, sha in assets(decision).items():
         path = root / Path(name).name
         if path.resolve() != path or not path.is_file() or path.stat().st_nlink != 1:
             raise ValueError("Invalid room source")
         with path.open("rb") as src, (folder / name).open("xb") as dst:
             shutil.copyfileobj(src, dst)
-        if digest(folder / name) != sha:
+        if digest(folder / name) != sha or digest(path) != sha:
             raise ValueError("Room asset changed")
-    return decision
+        copies[Path(name).stem] = str(folder / name)
+    return copies
 
 
 def verify_selection(decision, editable, bundle):

@@ -67,7 +67,7 @@
     "name": "Restore",
     "status": "tested",
     "route": "restore_copy / restore_inputs",
-    "scope": "recover projects, queued WAVs and retained editable LGMS sessions from moved deliveries on synthetic fixtures"
+    "scope": "recover project copies and restore WAVs, room assets and editable LGMS sessions using a queue record or saved manifest hash on synthetic fixtures"
   },
   {
     "group": "Transport",

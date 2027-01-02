@@ -468,4 +468,5 @@ def verify_delivery(folder: str = "", expected_sha256: str = "", job: str = "") 
         "external_hash_checked": bool(expected_sha256 or pinned),
         "worker_hash_checked": bool(pinned),
         "original_sources_checked": False,
+        "verified_input_hashes": report["input_backups"],
     }

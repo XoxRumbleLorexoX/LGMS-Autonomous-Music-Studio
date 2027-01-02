@@ -440,7 +440,13 @@ For a queued production, ask LGMS to run `restore_inputs` with the job ID. The t
 
 > Use restore_inputs for my completed production job with delivery_folder set to “Copies/Pass-01” and include_session enabled. Verify the retained session and tell me where to open the new copy.
 
-Both options require a completed job with a recorded worker hash. LGMS checks the complete delivery before creating a new folder. Set `include_session` only for deliveries with a stem session. LGMS copies the retained session, its media and the pre-master mix to **Editable/**, then rebuilds and checks the mix. After a rejected revision, the editable session uses the previous balance. **Inputs/** still contains the submitted WAVs, which can include the rejected trial.
+When a job ID is supplied, archive recovery requires a completed job with a recorded worker hash. If the queue database is unavailable, omit the job ID and supply both `delivery_folder` and `expected_sha256`. Use the `manifest_sha256` for Production.json saved separately when the production finished. Recomputing a checksum from the folder you want to verify cannot establish that it is unchanged. If you supply both a job ID and a checksum, they must agree.
+
+> Restore the delivery in Copies/Pass-01 with my previously saved Production.json checksum. Use restore_inputs with include_room and include_session enabled. Report which backups were restored and whether the worker record was checked.
+
+LGMS checks the complete delivery before creating a new folder. Set `include_session` only for deliveries with a stem session. LGMS copies the retained session, its media and the pre-master mix to **Editable/**, then rebuilds and checks the mix. After a rejected revision, the editable session uses the previous balance. **Inputs/** still contains the submitted WAVs, which can include the rejected trial.
+
+For deliveries prepared with `prepare_room_session` and queued directly, set `include_room=true` to restore **Room/** alongside **Inputs/**. The returned `room_files.source` is the unpadded take, while `files.source` is the submitted mix. The room folder also includes the backing, impulse response and matched A/B previews when available. Use `include_session=true` as well to recover the editable return track. These options are independent. The command rejects a requested room or editable session that the delivery lacks. A checksum-only recovery reports `worker_hash_checked=false`.
 
 To continue editing, call `mix_stems` with the returned `session` and its `session_sha256` as `expected_sha256`. The old job stays attached to its original location. The recovered session contains LGMS mixer controls and audio. GarageBand regions, plug-ins and MIDI require the separate project backup.
 
