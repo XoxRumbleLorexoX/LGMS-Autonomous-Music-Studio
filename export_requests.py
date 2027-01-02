@@ -9,6 +9,7 @@ from bounce import digest
 from jobs import database
 from delivery_inventory import _review_files, _json
 from projects import media, session_identity
+from project_stop import ProjectStopped, project_run
 from submissions import _token
 
 
@@ -18,7 +19,11 @@ def _read(token, signature=None):
             token TEXT PRIMARY KEY, signature TEXT NOT NULL, kind TEXT NOT NULL,
             working TEXT NOT NULL, identity TEXT NOT NULL, stage TEXT NOT NULL,
             files TEXT NOT NULL, updated REAL NOT NULL)""")
-        row = db.execute("SELECT * FROM export_requests WHERE token=?", (token,)).fetchone()
+        db.execute("""CREATE TABLE IF NOT EXISTS export_stops(
+            token TEXT PRIMARY KEY, boundary TEXT NOT NULL, stopped_at REAL NOT NULL)""")
+        row = db.execute("""SELECT e.*,s.boundary,s.stopped_at FROM export_requests e
+                            LEFT JOIN export_stops s ON s.token=e.token
+                            WHERE e.token=?""", (token,)).fetchone()
     if row and signature is not None and signature != row["signature"]:
         raise ValueError("Export request ID already used with different instructions")
     return row
@@ -50,6 +55,7 @@ def export_request_status(request_id: str) -> dict:
         ok = False
     return {"found": True, "tool": row["kind"], "working": work,
             "stage": row["stage"], "updated": row["updated"], "files": files,
+            "stopped_before": row["boundary"], "stopped_at": row["stopped_at"],
             "evidence_intact": ok, "completed": ok and row["stage"] == "finished",
             "release_approved": False}
 
@@ -57,6 +63,7 @@ def export_request_status(request_id: str) -> dict:
 class ExportReceipt:
     def __init__(self, kind, arguments):
         self.kind = kind
+        self.bound = False
         self.token = _token(arguments["request_id"])
         payload = json.dumps([kind, arguments], sort_keys=True, allow_nan=False)
         self.signature = hashlib.sha256(payload.encode()).hexdigest()
@@ -75,6 +82,14 @@ class ExportReceipt:
                  "dispatch_pending", "{}", time.time()))
             if cursor.rowcount != 1:
                 raise ValueError("Request already started. Check export_request_status")
+
+        self.bound = True
+
+    def record_stop(self, boundary):
+        if self.bound:
+            with database() as db:
+                db.execute("INSERT INTO export_stops VALUES(?,?,?)",
+                           (self.token, boundary, time.time()))
 
     def save(self, stage, paths, expected_hashes=None):
         row = _read(self.token, self.signature)
@@ -169,10 +184,16 @@ def _finish(receipt, result):
 async def run_export(kind, arguments, start):
     request_id = arguments["request_id"]
     if not request_id:
-        return await start(None)
+        async with project_run():
+            return await start(None)
     receipt = ExportReceipt(kind, arguments)
     if await asyncio.to_thread(_read, receipt.token, receipt.signature):
         return await asyncio.to_thread(export_request_status, request_id)
-    result = await start(receipt)
+    async with project_run():
+        try:
+            result = await start(receipt)
+        except ProjectStopped as exc:
+            await asyncio.to_thread(receipt.record_stop, exc.stage)
+            raise
     await asyncio.to_thread(_finish, receipt, result)
     return result

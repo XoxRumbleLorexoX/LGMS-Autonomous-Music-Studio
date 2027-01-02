@@ -791,7 +791,10 @@ def _enqueue(
     parent=None,
     ballot=None,
 ):
+    from project_stop import checkpoint as project_checkpoint
+
     with database() as db:
+        project_checkpoint("queue handoff", db=db)
         if stopped(db):
             raise ValueError("Worker stopped locally")
         if ballot is not None:
@@ -974,9 +977,11 @@ def control_review(job: str, action: str) -> dict:
 
 
 def stop_reviews() -> dict:
-    """Latch a stop for this queue. Active processing is interrupted by the worker. Reset locally only."""
+    """Stop this queue and multi-stage GarageBand passes at their next boundary. Reset locally only."""
     with database() as db:
         db.execute("INSERT OR REPLACE INTO settings VALUES('stop',1)")
+        db.execute("""INSERT INTO settings(key,value) VALUES('project_stop_epoch',1)
+                      ON CONFLICT(key) DO UPDATE SET value=value+1""")
         db.execute(
             "UPDATE balance_tasks SET state='paused' WHERE state='pending' AND parent IN (SELECT id FROM jobs WHERE state='complete')"
         )

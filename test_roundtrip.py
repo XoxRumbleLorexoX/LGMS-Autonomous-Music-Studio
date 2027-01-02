@@ -143,6 +143,105 @@ class RoundTrip(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(studio.mastering_preferences("linked peaks", "fixture")["counts"]["tie"], 1)
         self.assertEqual(studio.mastering_preferences("linked peaks")["counts"]["tie"], 0)
 
+    async def test_preexisting_stop_blocks_direct_exports(self):
+        jobs.stop_reviews()
+        with patch.object(studio, "request", side_effect=AssertionError("unexpected provider")):
+            for call, args in (
+                (studio.project_audition, ("test.band",)),
+                (studio.project_production_pass, ("test.band",)),
+                (studio.export_master, ("missing.band",)),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "stopped"):
+                    await call(*args)
+                with self.assertRaisesRegex(RuntimeError, "stopped"):
+                    await call(*args, request_id="blocked")
+        self.assertFalse(studio.export_request_status("blocked")["found"])
+        self.assertFalse((self.root / "LGMS-Sessions").exists())
+
+    async def test_stop_after_open_survives_local_reset(self):
+        async def interrupted(provider, tool, args):
+            self.assertEqual(tool, "gb_open_project")
+            result = await self.provider(provider, tool, args)
+            jobs.stop_reviews()
+            with jobs.database() as db:
+                db.execute("DELETE FROM settings WHERE key='stop'")
+            return result
+
+        with (patch.object(studio, "request", side_effect=interrupted),
+              patch.object(studio, "inspect_project", return_value={}),
+              self.assertRaisesRegex(RuntimeError, "stopped before gb_export_song")):
+            await studio.project_audition("test.band", request_id="open-stop")
+        self.assertFalse(jobs.queue_health()["emergency_stop"])
+        receipt = await studio.project_audition("test.band", request_id="open-stop")
+        self.assertEqual(receipt["stage"], "dispatch_pending")
+        self.assertEqual(receipt["stopped_before"], "gb_export_song")
+        self.assertFalse(receipt["completed"])
+        self.assertTrue(receipt["evidence_intact"])
+        self.assertEqual(self.opens, 1)
+        self.assertFalse(list(self.active.parent.glob("*.aiff")))
+        # Only a new, separate request can run after a reset.
+        result = await studio.export_master(str(self.active), request_id="new-request")
+        self.assertTrue(Path(result["master"]["output"]).is_file())
+
+    async def test_stop_after_export_keeps_bounce(self):
+        async def stop_at_export(provider, tool, args):
+            result = await self.provider(provider, tool, args)
+            if tool == "gb_export_song":
+                jobs.stop_reviews()
+            return result
+
+        with (patch.object(studio, "request", side_effect=stop_at_export),
+              patch.object(studio, "inspect_project", return_value={}),
+              patch.object(studio, "_audition", side_effect=AssertionError("unexpected render")),
+              self.assertRaisesRegex(RuntimeError, "stopped before review input")):
+            await studio.project_production_pass("test.band", request_id="review-stop")
+        receipt = await studio.project_production_pass("test.band", request_id="review-stop")
+        self.assertEqual(receipt["stage"], "bounce_saved")
+        self.assertEqual(receipt["stopped_before"], "review input")
+        self.assertTrue(receipt["evidence_intact"])
+        self.assertEqual(len(receipt["files"]), 1)
+        self.assertEqual(jobs.digest(Path(next(iter(receipt["files"])))), next(iter(receipt["files"].values())))
+        self.assertEqual((self.src / "Data").read_text(), "original")
+
+    async def test_stop_during_master_verification(self):
+        import bounce
+        measure = bounce.loudness
+
+        def stop_before_delivery(path):
+            measured = measure(path)
+            jobs.stop_reviews()
+            return measured
+
+        work = studio.snapshot("test.band")["working"]
+        self.active = Path(work)
+        with (patch.object(bounce, "loudness", side_effect=stop_before_delivery),
+              self.assertRaisesRegex(RuntimeError, "stopped before master delivery")):
+            await studio.export_master(work, request_id="delivery-stop")
+        receipt = studio.export_request_status("delivery-stop")
+        self.assertEqual(receipt["stage"], "bounce_saved")
+        self.assertEqual(receipt["stopped_before"], "master delivery")
+        self.assertFalse(list(self.active.parent.glob("*-master.wav")))
+        self.assertTrue(receipt["evidence_intact"])
+
+    async def test_stop_between_mixer_readback_and_write(self):
+        reads = 0
+
+        async def stop_on_second_read(provider, tool, args):
+            nonlocal reads
+            result = await self.provider(provider, tool, args)
+            if tool == "set_mix" and not args["tracks"]:
+                reads += 1
+                if reads == 2:
+                    jobs.stop_reviews()
+            return result
+
+        with (patch.object(studio, "request", side_effect=stop_on_second_read),
+              self.assertRaisesRegex(RuntimeError, "stopped")):
+            await studio.project_mix_pass("test.band", self.tracks, request_id="stop-mix-read")
+        self.assertEqual(reads, 2)
+        self.assertEqual(self.edits, 0)
+        self.assertEqual((self.src / "Data").read_text(), "original")
+
     async def test_mixer_stops_after_baseline(self):
         async def stop_after_export(provider, tool, args):
             result = await self.provider(provider, tool, args)

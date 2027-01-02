@@ -35,6 +35,7 @@ from room_learning import room_preferences
 from room_session import prepare_room_session
 from release import release_check
 from review import audition, _audition
+from project_stop import checkpoint as project_checkpoint
 from acceptance import acceptance_preflight, acceptance_status
 from balance_learning import balance_preferences
 from production import diagnose_audio, production_pass, _produce
@@ -273,6 +274,10 @@ async def _dispatch(provider, tool, arguments, working, *, expected_rows=None):
             raise FileExistsError("Export name collision")
         arguments = {"filename": stem, "format": arguments["format"],
                      "directory": str(work.parent)}
+    async def guarded_request(name, operation, args):
+        await asyncio.to_thread(project_checkpoint, operation)
+        return await request(name, operation, args)
+
     with (work.parent / "actions.jsonl").open("a") as log:
         def audit(state):
             print(json.dumps([time.time(), provider, tool, state]), file=log, flush=True)
@@ -289,14 +294,18 @@ async def _dispatch(provider, tool, arguments, working, *, expected_rows=None):
                 return await asyncio.to_thread(save_version, str(work), "BeforeTrack-" + uuid.uuid4().hex)
             try:
                 if tool == "set_mix":
-                    result = await checked_mix(arguments, request, check_document, expected_rows)
+                    result = await checked_mix(arguments, guarded_request, check_document, expected_rows)
                 else:
-                    result = await checked_track(tool, arguments, request, check_document, checkpoint)
+                    result = await checked_track(tool, arguments, guarded_request, check_document, checkpoint)
             except Exception:
                 audit("mix unverified")
                 raise
         else:
-            result = await request(provider, tool, arguments)
+            try:
+                result = await guarded_request(provider, tool, arguments)
+            except Exception:
+                audit("unconfirmed")
+                raise
         if not result.get("isError"):
             expected = None if closing else work
             if await asyncio.to_thread(front) != expected:
@@ -398,6 +407,7 @@ async def _project_audition(project, target_lufs, receipt, mastering_policy=None
             raise ValueError("Save and close existing projects first")
         if receipt:
             await asyncio.to_thread(receipt.check_unused)
+        await asyncio.to_thread(project_checkpoint, "project snapshot")
         session = await asyncio.to_thread(snapshot, project)
         work = session["working"]
         metadata = await asyncio.to_thread(inspect_project, work)
@@ -411,8 +421,9 @@ async def _project_audition(project, target_lufs, receipt, mastering_policy=None
             raise RuntimeError("Export unconfirmed. Inspect the session before retrying")
         if receipt:
             await asyncio.to_thread(receipt.save, "bounce_saved", [exported["confirmed_export"]])
+    await asyncio.to_thread(project_checkpoint, "review input")
     result = await asyncio.to_thread(
-        _audition, exported["confirmed_export"], target_lufs, None, lambda stage: None,
+        _audition, exported["confirmed_export"], target_lufs, None, project_checkpoint,
         mastering_policy=mastering_policy,
     )
     return {"working":work, "metadata":metadata, "audition":result,
@@ -449,10 +460,11 @@ async def _project_production(project, reference, target_lufs, arrangement_key, 
         await asyncio.to_thread(checkpoint_review, receipt, review, "review_saved")
     premaster = Path(review["folder"])/"Premaster.wav"
     result["production"] = await asyncio.to_thread(_produce, str(premaster), reference, "", target,
-                                                   review, preferences=prefs)
+                                                   review, preferences=prefs, checkpoint=project_checkpoint)
     if receipt:
         await asyncio.to_thread(checkpoint_audio, receipt, result["production"])
     if arrangement_key.strip():
+        await asyncio.to_thread(project_checkpoint, "arrangement sketch")
         result["arrangement"] = await project_sketch(result["working"],result["metadata"],
                                                       arrangement_key.strip(),chord_region,feel)
     result["session"] = await asyncio.to_thread(verify_session,result["working"])
@@ -488,6 +500,7 @@ async def _export_master(working, target_lufs, receipt, learn_mastering):
     source = Path(result["confirmed_export"])
     if receipt:
         await asyncio.to_thread(receipt.save, "bounce_saved", [source])
+    await asyncio.to_thread(project_checkpoint, "master input")
     destination = source.with_name(source.stem+"-master.wav")
     output = await asyncio.to_thread(master_bounce, str(source), str(destination), target_lufs,
                                      learn_mastering=learn_mastering)

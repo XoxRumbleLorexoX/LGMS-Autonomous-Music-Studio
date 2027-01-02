@@ -12,6 +12,7 @@ from pathlib import Path
 from bounce import digest, inspect_audio, standard_pcm
 from jobs import enqueue_mixer_revision, queue_health
 from mix_check import parse_rows
+from project_stop import project_run
 from projects import fingerprint, require_saved, snapshot, verify_session
 
 
@@ -98,7 +99,7 @@ async def run_project_pass(gate, kind, arguments, start):
 
     request_id = arguments["request_id"]
     if not request_id:
-        async with exclusive_session(gate):
+        async with project_run(), exclusive_session(gate):
             return await start(None)
     payload = json.dumps([kind, arguments], sort_keys=True, allow_nan=False)
     signature = hashlib.sha256(payload.encode()).hexdigest()
@@ -109,7 +110,8 @@ async def run_project_pass(gate, kind, arguments, start):
     async with exclusive_session(gate):
         prior = await asyncio.to_thread(_project_request, request_id, signature)
         if prior is None:
-            return await start(bind)
+            async with project_run():
+                return await start(bind)
     # Status performs its own writer-lock check. Never nest the two locks.
     return await asyncio.to_thread(project_pass_status, request_id=request_id)
 

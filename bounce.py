@@ -69,8 +69,10 @@ def master_bounce(source: str, destination: str, target_lufs: float = -16,
         raise RuntimeError("Both FFmpeg and FFprobe are needed")
     # Import locally because review and selection use the PCM helpers above.
     from review import _audition
+    from project_stop import checkpoint as project_checkpoint
     from delivery_inventory import _review_files
 
+    project_checkpoint("master input")
     original = digest(src)
     info = inspect_audio(src)
     if shutil.disk_usage(dst.parent).free < info["frames"] * info["channels"] * 3 * 13:
@@ -79,7 +81,7 @@ def master_bounce(source: str, destination: str, target_lufs: float = -16,
         root = Path(tmp)
         review = root / "Review"
         hashes = []
-        result = _audition(str(src), target_lufs, review, lambda stage: None, hashes.append,
+        result = _audition(str(src), target_lufs, review, project_checkpoint, hashes.append,
                            learn_mastering=learn_mastering)
         manifest = review / "Review.json"
         report = json.loads(manifest.read_bytes())
@@ -113,6 +115,7 @@ def master_bounce(source: str, destination: str, target_lufs: float = -16,
         after = None
         if accepted:
             # Keep the delivery independent of the archived comparison files.
+            project_checkpoint("master verification")
             verified = root / "verified.wav"
             shutil.copyfile(selected, verified)
             after = loudness(str(verified))
@@ -123,6 +126,7 @@ def master_bounce(source: str, destination: str, target_lufs: float = -16,
                 raise ValueError("Selected audio changed during delivery")
         if digest(src) != original:
             raise ValueError("Source changed during render")
+        project_checkpoint("master delivery")
         folder = Path(tempfile.mkdtemp(prefix="LGMS-Master-", dir=dst.parent)) / "Review"
         review.rename(folder)
         if accepted:
