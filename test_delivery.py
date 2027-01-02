@@ -65,6 +65,23 @@ class Delivery(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             write_report(self.root, self.report, self.stats)
 
+    def test_precise_findings(self):
+        event = {
+            "second": 0.99,
+            "end_second": 1.01,
+            "channel": 2,
+            "issue": "brief channel dropout",
+            "delta_db": -85.1,
+        }
+        self.report["whole_mix"].update(events=[event], event_count=1)
+        self.stats["trials"][0]["events"] = [event]
+        write_report(self.root, self.report, self.stats)
+        page = (self.root / "Report.html").read_text()
+        self.assertEqual(
+            page.count("0.990–1.010 s · channel 2 · brief channel dropout · -85.10 dB"),
+            2,
+        )
+
     def test_unmatched(self):
         self.report["whole_mix"]["previews"]["B"]["lufs"] = -15
         with self.assertRaisesRegex(ValueError, "Unmatched"):

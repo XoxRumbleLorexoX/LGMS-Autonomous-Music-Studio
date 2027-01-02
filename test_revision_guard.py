@@ -119,6 +119,19 @@ class Guard(unittest.TestCase):
         self.assertIn("new silent channel", decision["reasons"])
         self.assertTrue(decision["keep_parent"])
 
+    def test_brief_mono_loss_keeps_parent(self):
+        y = self.x.copy()
+        y[15840:16160, 1] *= -1
+        decision = self.run_guard(y)
+        self.assertTrue(decision["keep_parent"])
+        self.assertEqual(decision["status"], "review")
+        self.assertEqual(decision["comparison"]["event_count"], 1)
+        event = decision["comparison"]["events"][0]
+        self.assertEqual(event["issue"], "brief mono cancellation")
+        self.assertEqual((event["second"], event["end_second"]), (0.99, 1.01))
+        self.assertEqual(digest(Path(self.report["retained"])), digest(self.parent))
+        verify_guard(self.root, self.report)
+
     def test_pitch_change(self):
         y = np.column_stack([0.18 * np.sin(2 * np.pi * 225 * self.t)] * 2)
         decision = self.run_guard(y)

@@ -17,15 +17,104 @@ def _power(x):
     return 10 * math.log10(max(1e-16, float(np.mean(x * x))))
 
 
-def compare_sections(source, candidate, gain):
-    """Check one-second windows after accounting for overall level difference."""
+def _mono_ratio(x):
+    # Apply the numerical floor to the ratio. Flooring the numerator first
+    # makes a perfect null appear to change when the stereo gain changes.
+    stereo = float(np.mean(x * x))
+    if not stereo:
+        return 0.0
+    mono = float(np.mean(np.square(x.mean(axis=1))))
+    return 10 * math.log10(max(mono / stereo, 1e-12))
+
+
+def _short_levels(x, hop):
+    """Channel and mono powers in overlapping pairs of complete 10 ms bins."""
+    n = len(x) // hop
+    bins = x[: n * hop].reshape(n, hop, x.shape[1])
+    channel = np.mean(bins * bins, axis=1)
+    mono = np.mean(np.square(bins.mean(axis=2)), axis=1)
+    return (channel[:-1] + channel[1:]) / 2, (mono[:-1] + mono[1:]) / 2
+
+
+def _short_events(x, y, rate, offset, gain, last, events):
+    hop = max(1, round(rate / 100))
+    if len(x) < 2 * hop:
+        return 0
+    a, am = _short_levels(x, hop)
+    b, bm = _short_levels(y, hop)
+
+    def db(power):
+        return 10 * np.log10(np.maximum(power, 1e-16))
+
+    def record(mask, issue, ch, delta):
+        key = issue, ch
+        for i in np.flatnonzero(mask):
+            start = offset + int(i) * hop
+            stop = start + 2 * hop
+            prior = last.get(key)
+            if prior and start <= prior["end_frame"]:
+                prior["end_frame"] = stop
+                prior["end_second"] = round(stop / rate, 6)
+                prior["affected_windows"] += 1
+                prior["delta_db"] = min(prior["delta_db"], round(float(delta[i]), 2))
+                continue
+            event = {
+                "issue": issue,
+                "second": round(start / rate, 6),
+                "end_second": round(stop / rate, 6),
+                "start_frame": start,
+                "end_frame": stop,
+                "affected_windows": 1,
+                "delta_db": round(float(delta[i]), 2),
+            }
+            if ch:
+                event["channel"] = ch
+            last[key] = event
+            events.append(event)
+
+    before = db(a)
+    after = db(b) - gain
+    for ch in range(x.shape[1]):
+        record(
+            (before[:, ch] > -45) & (after[:, ch] < -70),
+            "brief channel dropout",
+            ch + 1,
+            after[:, ch] - before[:, ch],
+        )
+    if x.shape[1] == 2:
+        old = db(a.mean(axis=1))
+        new = db(b.mean(axis=1))
+        old_fold = db(am) - old
+        new_fold = db(bm) - new
+        record(
+            (old > -48) & (new - gain > -48) & (old_fold > -6) & (new_fold < -18),
+            "brief mono cancellation",
+            None,
+            new_fold - old_fold,
+        )
+    return len(a) * hop
+
+
+def compare_sections(source, candidate, gain, *, short_checks=False):
+    """Compare one-second windows, optionally scanning overlapping 20 ms windows too."""
     issues = []
     with wave.open(str(source)) as a, wave.open(str(candidate)) as b:
         if a.getparams()[:3] != b.getparams()[:3] or a.getsampwidth() != 3:
             return [{"issue": "incompatible formats"}]
+        last = {}
+        carry = None
+        offset = 0
         for second in range(math.ceil(a.getnframes() / a.getframerate())):
             x, y = _samples(a), _samples(b)
             count = min(len(x), len(y))
+            if short_checks and count:
+                u, v = x[:count], y[:count]
+                if carry is not None:
+                    u = np.concatenate((carry[0], u))
+                    v = np.concatenate((carry[1], v))
+                used = _short_events(u, v, a.getframerate(), offset, gain, last, issues)
+                offset += used
+                carry = u[used:].copy(), v[used:].copy()
             if count < a.getframerate() // 10:
                 continue
             x, y = x[:count], y[:count]
@@ -54,8 +143,8 @@ def compare_sections(source, candidate, gain):
                         }
                     )
             if x.shape[1] == 2:
-                before = _power(x.mean(axis=1)) - _power(x)
-                after = _power(y.mean(axis=1)) - _power(y)
+                before = _mono_ratio(x)
+                after = _mono_ratio(y)
                 if after < -6 and after < before - 3:
                     issues.append(
                         {
@@ -64,6 +153,7 @@ def compare_sections(source, candidate, gain):
                             "delta_db": round(after - before, 2),
                         }
                     )
+    issues.sort(key=lambda event: event["second"])
     return issues
 
 
@@ -148,8 +238,11 @@ def evaluate(source, candidate, report):
     a, b = report["source"], report["candidate"]
     target = report["target_lufs"]
     ceiling = report["ceiling_dbtp"]
-    issues = compare_sections(source, candidate, b["lufs"] - a["lufs"])
+    issues = compare_sections(
+        source, candidate, b["lufs"] - a["lufs"], short_checks=True
+    )
     issues.extend(inspect_transients(source, candidate, b["lufs"] - a["lufs"]))
+    issues.sort(key=lambda event: event.get("second", -1))
     reasons = list(report["failures"]) + list(report["review"])
     if issues:
         reasons.append("local signal changes need listening")

@@ -132,7 +132,7 @@ def _compare(first, candidate, stem):
     # Pitch and timing edits intentionally decorrelate waveforms across takes.
     events = [
         e
-        for e in compare_sections(first, candidate, delta)
+        for e in compare_sections(first, candidate, delta, short_checks=True)
         if stem or e["issue"] != "negative waveform correlation"
     ]
     check.update(events=events[:100], event_count=len(events))

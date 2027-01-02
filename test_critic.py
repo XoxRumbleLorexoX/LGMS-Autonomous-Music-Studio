@@ -89,6 +89,49 @@ class Critic(unittest.TestCase):
             {e["issue"] for e in inspect_transients(self.a, self.b, 0)},
         )
 
+    def test_cross_boundary_fold_and_dropout(self):
+        right = self.tone.copy()
+        right[99 * 441 : 101 * 441] *= -1
+        right[198 * 441 : 204 * 441] = 0
+        self.write(self.b, self.tone, right)
+        self.assertEqual(compare_sections(self.a, self.b, 0), [])
+        events = compare_sections(self.a, self.b, 0, short_checks=True)
+        self.assertEqual(len(events), 2)
+        fold, drop = events
+        self.assertEqual(fold["issue"], "brief mono cancellation")
+        self.assertEqual((fold["second"], fold["end_second"]), (0.99, 1.01))
+        self.assertEqual(drop["issue"], "brief channel dropout")
+        self.assertEqual(drop["channel"], 2)
+        self.assertEqual(
+            (drop["start_frame"], drop["end_frame"]), (198 * 441, 204 * 441)
+        )
+        self.assertEqual(drop["affected_windows"], 5)
+
+    def test_no_new_cancellation(self):
+        self.write(self.a, self.tone, -self.tone)
+        self.write(self.b, self.tone * 2, -self.tone * 2)
+        self.assertEqual(compare_sections(self.a, self.b, 6.02, short_checks=True), [])
+        self.write(self.a, self.tone, self.tone)
+        self.write(self.b, self.tone // 32, self.tone // 32)
+        self.assertEqual(
+            compare_sections(self.a, self.b, -30.103, short_checks=True), []
+        )
+        self.write(self.a, self.tone // 128, self.tone // 128)
+        self.write(self.b, self.tone // 128, -self.tone // 128)
+        events = compare_sections(self.a, self.b, 0, short_checks=True)
+        self.assertFalse(any("brief" in event["issue"] for event in events))
+
+    def test_short_tail(self):
+        signal = self.tone[: 44100 + 882]
+        right = signal.copy()
+        right[-882:] = 0
+        self.write(self.a, signal, signal)
+        self.write(self.b, signal, right)
+        events = compare_sections(self.a, self.b, 0, short_checks=True)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["second"], 1)
+        self.assertEqual(events[0]["end_frame"], len(signal))
+
     def test_transparent(self):
         self.write(self.b, self.tone * 2, self.tone * 2)
         self.assertEqual(compare_sections(self.a, self.b, 6.02), [])

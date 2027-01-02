@@ -85,7 +85,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 79 | Analysis | Loudness | tested | loudness  |
 | 80 | Analysis | Spectrum | tested | profile  |
 | 81 | Engineering | Dynamics | tested | profile  |
-| 82 | Engineering | Phase | partial | profile / audition / diagnose_audio / align_captures / polarity_preview / drift_preview synthetic cancellation, fixed delay, polarity and linear clock drift previews tested, real captures unverified |
+| 82 | Engineering | Phase | partial | profile / audition / diagnose_audio / align_captures / polarity_preview / drift_preview synthetic short dropout and mono cancellation checks, fixed delay, polarity and linear clock drift previews tested, real captures unverified |
 | 83 | Engineering | Masking | partial | compare_versions / diagnose_audio / production_pass / stem_balance_review / balance_preferences same-band vocal overlap, measured full-track trim or section automation with optional personal cut limits, intelligibility unverified |
 | 84 | Engineering | Reference comparison | tested | compare_versions / production_pass relative band levels and matched retained mix versus local reference on synthetic WAV inputs |
 | 85 | Engineering | Stem separation | partial | separate_components harmonic and percussive only |

@@ -571,7 +571,7 @@
     "name": "Phase",
     "status": "partial",
     "route": "profile / audition / diagnose_audio / align_captures / polarity_preview / drift_preview",
-    "scope": "synthetic cancellation, fixed delay, polarity and linear clock drift previews tested, real captures unverified"
+    "scope": "synthetic short dropout and mono cancellation checks, fixed delay, polarity and linear clock drift previews tested, real captures unverified"
   },
   {
     "group": "Engineering",

@@ -500,6 +500,19 @@ Use `enqueue_stem_revision` with a completed production job ID and [stem edits](
 3. Open **Previous mix and stem revision** in **Report.html** for the labelled comparison. **Revision/A.wav** is the prior retained audio and **Revision/B.wav** is the proposed version. The previews are matched within 0.2 LU. Technical checks include silent channels, local level changes, polarity, mono compatibility and loudness range.
 4. Read `review_result.delivery.retained` for the selected audio. A hold keeps the previous mix. The **Editable** folder still documents the attempted change. To try another edit, pass the latest job ID to `enqueue_stem_revision`. After a hold, LGMS reuses the previous controls saved with this revision. Rejected controls do not carry forward.
 
+### Check brief dropouts and mono cancellation
+
+Open **Report.html** and listen to each flagged range in the two matched previews. Times mark the measured windows. A deliberate mute or change in stereo width can trigger a hold. Check the musical context before deciding which version you prefer.
+
+LGMS compares the active channels over one second and scans overlapping windows of approximately 20 ms every 10 ms, including across one-second boundaries. It merges adjacent flagged windows. The change shown in dB is the largest loss in the flagged interval.
+
+| Finding | What triggers it | What to listen for |
+| --- | --- | --- |
+| Brief channel dropout | The original channel exceeds −45 dBFS RMS and the revised channel falls below −70 dBFS RMS after overall gain compensation. | A word, attack or sustained note suddenly disappears on one side. |
+| Brief mono cancellation | Both stereo levels exceed −48 dBFS RMS after compensation. Averaging left and right loses less than 6 dB in the original and more than 18 dB in the revision. | A sound is present in stereo but disappears when folded to mono. |
+
+These checks run during mastering, whole-mix comparisons and comparisons against both the previous and starting mixes where available. A flagged proposal stays available for listening while LGMS keeps the fallback. Each comparison stores up to 100 events. The short-window entries include start and end frames, with the end frame excluded. A gap shorter than one window can escape detection. The checks measure changes relative to a baseline and cannot establish that the source is free of defects.
+
 ### Hear the whole revision chain
 
 > Compare the starting mix with the retained version from my last stem revision. Give me a blind player before showing me which version is which.
@@ -777,7 +790,7 @@ LGMS checks the revision against its own dry stems first. It then compares that 
 
 Open **Report.html** for the decision and any flagged seconds. **Revision/A.wav** plays the previous mix and **Revision/B.wav** plays the revision, matched within 0.2 LU. The local version can be the revised dry sum when processing was rejected. In `review_result`, check `revision_check.keep_parent`, `reasons` and `local_mix`. The previous mix remains available for rollback even after a pass.
 
-The checks cover the release limits, loss of more than 2 LU of loudness range, and changes in level and mono compatibility in one-second windows after accounting for overall gain. Pitch and timing edits can shift the waveform, so negative correlation between takes alone does not force rollback. These tests cannot establish that an edit sounds better.
+The checks cover the release limits, loss of more than 2 LU of loudness range, and changes in level and mono compatibility in one-second windows, plus [brief dropout and mono cancellation checks](#check-brief-dropouts-and-mono-cancellation) after accounting for overall gain. Pitch and timing edits can shift the waveform, so negative correlation between takes alone does not force rollback. These tests cannot establish that an edit sounds better.
 
 The blind comparison uses the same two versions even after rollback. Older jobs without a revision check use the version retained by each job. After a real vote, `preferred_job` identifies the chosen job or remains empty for a tie or neither. A listening preference leaves all technical holds in place and never authorises release.
 
@@ -912,7 +925,7 @@ The example assumes track 1 is audible and its volume differs from 165. These va
 1. LGMS creates and verifies Backup.band and Edit.band. It opens only Edit.band and exports Baseline.wav via AIFF.
 2. It checks that the mixer still matches the baseline before sending one set of requested changes. It checks every row after the change, saves the copy, closes and reopens it, and compares the rows again.
 3. It exports Edited.wav and checks the audio format, frame count and unequal PCM hashes. A PCM difference cannot prove audible improvement. The copy remains open.
-4. The local worker checks both export hashes before processing Edited.wav. It compares the mastering selection with Baseline.wav using the same one-second level, polarity and mono checks as the full vocal mix review. A change of more than 4 dB in an active channel after overall level compensation is a review cue. Deliberate creative changes may trigger this conservative check.
+4. The local worker checks both export hashes before processing Edited.wav. It compares the mastering selection with Baseline.wav using the same level, polarity and mono checks as the full vocal mix review, including overlapping 20 ms checks. A change of more than 4 dB in an active channel after overall level compensation is a review cue. Deliberate creative changes may trigger this conservative check.
 5. Call review_result with the job ID. Inspect technical_status, retained, mixer and whole_mix. Report.html includes the pre-edit comparison and verified slider settings. If either mastering or the full comparison needs review or fails, retained points to an unchanged copy of Baseline.wav. The edited GarageBand copy remains available for inspection. A technical pass never establishes artistic superiority.
 6. For a fresh randomised pair, call mixer_comparison with the same job ID. This checks both exports and pairs the actual pre-edit bounce with the mastering selection, including a rejected revision if you want to investigate it. Only record a genuine listener response through blind_choice. A vote cannot override a technical hold. For acceptance, the baseline, selection and saved working package must match the recorded mixer session. Subsequent changes to the package can invalidate that evidence.
 

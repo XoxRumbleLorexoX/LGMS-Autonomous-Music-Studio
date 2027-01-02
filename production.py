@@ -226,7 +226,7 @@ def _compare_pair(root, dry, selected, checkpoint, gain):
     checkpoint("whole_mix_check")
     check = release_check(str(dry), str(selected))
     a, b = check["source"], check["candidate"]
-    events = compare_sections(dry, selected, b["lufs"] - a["lufs"])
+    events = compare_sections(dry, selected, b["lufs"] - a["lufs"], short_checks=True)
     if events:
         check["review"].append("Inspect local level or phase changes")
     if b["lra"] < a["lra"] - 2:

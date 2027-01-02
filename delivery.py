@@ -28,6 +28,16 @@ audio{display:block;margin-top:14px;width:100%}code{overflow-wrap:anywhere}li{ma
 </style></head><body><main>"""
 
 
+def _finding(event):
+    when = f"{float(event['second']):.3f}" if "second" in event else ""
+    if "end_second" in event:
+        when += f"–{float(event['end_second']):.3f}"
+    when = when + " s" if when else "Full track"
+    channel = f" · channel {int(event['channel'])}" if "channel" in event else ""
+    delta = f" · {float(event['delta_db']):+.2f} dB" if "delta_db" in event else ""
+    return f"{when}{channel} · {escape(event['issue'])}{delta}"
+
+
 def write_report(folder, production, review):
     review_dir = Path(production["review"]["folder"])
     selected = Path(production["selected"])
@@ -172,15 +182,11 @@ def write_report(folder, production, review):
                 f"<p>Proposed revision compared with the starting mix · {int(chain['event_count'])} local changes flagged.</p>"
             )
             for event in chain["events"]:
-                lines.append(
-                    f"<p>{float(event.get('second', 0)):g} s · {escape(event['issue'])}</p>"
-                )
+                lines.append(f"<p>{_finding(event)}</p>")
         for reason in guard["reasons"]:
             lines.append("<p>" + escape(reason) + "</p>")
         for event in guard["comparison"]["events"]:
-            lines.append(
-                f"<p>{event.get('second', 0)} s · {escape(event['issue'])}</p>"
-            )
+            lines.append(f"<p>{_finding(event)}</p>")
     elif retained != selected:
         lines.append(
             f"<p>The full mix needs review. The {original.lower()} is retained while the processed version remains available for comparison.</p>"
@@ -398,15 +404,10 @@ def write_report(folder, production, review):
             lines.append(f"<p>Full mix · {escape(reason)}</p>")
         if whole.get("events"):
             lines.append(
-                f"<details><summary>Changes against baseline · {int(whole['event_count'])} findings</summary><p>First 100 events, measured in one-second windows after compensating for overall level.</p><ul>"
+                f"<details><summary>Changes against baseline · {int(whole['event_count'])} findings</summary><p>Up to 100 findings from one-second and overlapping 20 ms checks after level compensation.</p><ul>"
             )
             for event in whole["events"]:
-                when = (
-                    f"{int(event['second'])} s" if "second" in event else "Full track"
-                )
-                ch = f" · channel {int(event['channel'])}" if "channel" in event else ""
-                delta = f" · {event['delta_db']:+.2f} dB" if "delta_db" in event else ""
-                lines.append(f"<li>{when}{ch} · {escape(event['issue'])}{delta}</li>")
+                lines.append(f"<li>{_finding(event)}</li>")
             lines.append("</ul></details>")
     for i, trial in enumerate(review["trials"], 1):
         decision = (
@@ -434,15 +435,7 @@ def write_report(folder, production, review):
         if trial.get("events"):
             lines.append("<details><summary>Mastering findings by time</summary><ul>")
             for event in trial["events"]:
-                when = (
-                    f"{float(event.get('second', 0)):.3f} s"
-                    if "second" in event
-                    else "Full track"
-                )
-                channel = (
-                    f" · channel {int(event['channel'])}" if "channel" in event else ""
-                )
-                lines.append(f"<li>{when}{channel} · {escape(event['issue'])}</li>")
+                lines.append(f"<li>{_finding(event)}</li>")
             lines.append("</ul></details>")
         for reason in trial["reasons"]:
             lines.append(f"<p>{escape(reason)}</p>")
