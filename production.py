@@ -19,6 +19,7 @@ from delivery import write_report
 from diagnosis import diagnose
 from dynamics import deess
 from engineering import db, pcm
+from harmonic_map import analyse as analyse_harmony
 from input_copies import ROLES, snapshot_inputs, verify_inputs
 from jobs import studio_preferences
 from listening import freeze_policy
@@ -257,6 +258,7 @@ def diagnose_audio(source: str, vocal: str = "") -> dict:
         if rate != vr:
             raise ValueError("Align sample rates")
     result = diagnose(mix, rate, voice)
+    result["harmonic_map"] = analyse_harmony(mix, rate, "backing" if vocal else "mix")
     if vocal:
         result["vocal_review"] = analyse_lead(voice, rate)
     if hashes != [digest(p) for p in paths]:
@@ -369,6 +371,10 @@ def _produce(
             )
     checkpoint("diagnosis")
     report["diagnosis"] = diagnose(mix, rate, voice if vocal else None)
+    checkpoint("harmonic_map")
+    report["diagnosis"]["harmonic_map"] = analyse_harmony(
+        mix, rate, "backing" if vocal else "mix"
+    )
     if include_hum and not baseline:
         from hum_preview import candidates
 

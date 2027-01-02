@@ -619,8 +619,8 @@
     "group": "Engineering",
     "name": "Key detection",
     "status": "partial",
-    "route": "profile",
-    "scope": "key estimate, accuracy unvalidated"
+    "route": "profile / harmonic_map / diagnose_audio / production_pass",
+    "scope": "24 major and minor keys, triads and possible key changes on synthetic fixtures, real recordings unverified"
   },
   {
     "group": "Engineering",

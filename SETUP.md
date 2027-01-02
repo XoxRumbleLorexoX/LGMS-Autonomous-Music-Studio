@@ -67,7 +67,7 @@ The updater refuses to overwrite ignored files such as local provider configurat
 
 If a check fails after the fast-forward, the new source remains in place. Keep Desktop closed, review the first failure and rerun the updater after correcting it. No automatic reset is performed. For a separate provider rebuild, review the bundled changes and use `source ./mac-env.sh && .venv/bin/python install_upstreams.py --reviewed --rebuild-visualfart --rebuild-yuta`. This runs npm scripts and may install missing providers. Existing approvals are retained.
 
-Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `hum_preview` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
+Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Compare `startup_revision` and `checkout_revision` with the updater’s installed source revision. If `restart_required` is true, fully quit Desktop and reopen it. A null value means the local commit could not be checked. These fields track Git commits only and do not check uncommitted changes or contact GitHub. Look for `harmonic_map` in `studio_tools` for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
 
 If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
 
@@ -541,6 +541,20 @@ The same input analysis runs before vocal treatment and mastering in new product
 | Steady tone | A narrow 50 or 60 Hz peak exceeds nearby bins by 20 dB for at least three consecutive seconds. Check whether it belongs to the music. |
 
 These are listening cues. Severity sets the review order and confidence is qualitative. A flagged frequency alone never triggers a notch, polarity flip or repair. A clear report cannot certify a recording as distortion-free or release-ready.
+
+## Map keys and chords over time
+
+> Run `harmonic_map` on Backing.wav with declared_key set to F# minor. Show where the likely key changes, which passages are uncertain and which triads I should check before arranging a harmony.
+
+The tool reads a local integer PCM WAV at 16 kHz or higher, up to 32 million channel samples. The optional declared key accepts major and minor names with one sharp or flat. The comparison can report a match, a relative or parallel key, or a mismatch. An uncertain overall estimate leaves the relationship empty.
+
+Open **Report.html → Harmonic map** for new productions. The same results are available in `diagnosis.harmonic_map` from `diagnose_audio`, `production_pass` and new queued productions. With separate stems, the map follows the original backing. Otherwise it follows the original mix. The guide and reference never enter the analysis. Existing first-minute estimates remain available separately.
+
+- **Sections** show eight-second estimates with the two strongest major or minor candidates when enough pitch classes are audible. The score margin measures how far apart the two profile correlations are. A gap below 0.09 leaves the key uncertain.
+- **Possible changes** require a preceding and a new key each supported by at least two consecutive sections and twelve active seconds. The timestamp marks the start of the new run. A confirmed change in the estimates suppresses the single overall key.
+- **Triads** are major or minor hypotheses from two-second windows. Gaps mean the evidence was insufficient. Adjacent identical labels are combined. Times are in seconds and sample frames from the start of the file.
+
+The analysis combines channel power and uses the bundled svedki key profiles. Fixed windows can miss quick chord changes. Altered tuning, overtones, percussion, extended chords and modal music can mislead it. Check the suggestions by ear. They never retune a take or write MIDI into a project.
 
 ## Audition a possible hum reduction
 

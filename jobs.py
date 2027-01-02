@@ -235,7 +235,7 @@ def enqueue_production(
         {
             "paths": paths,
             "whole_mix": "vocal" in paths,
-            "report_version": 11,
+            "report_version": 12,
             "hashes": {k: digest(Path(v)) for k, v in paths.items()},
             "target": float(target),
             "preferences": prefs,
@@ -255,7 +255,7 @@ def _enqueue_vocal_revision(row, alternative, origin):
         del spec[key]["guide"]
     spec["paths"]["vocal"] = str(alternative)
     spec["hashes"]["vocal"] = origin["alternative_sha256"]
-    spec["report_version"] = 11
+    spec["report_version"] = 12
     spec["preferences"]["vocal_revision"] = origin
     for role, path in spec["paths"].items():
         if media(path) != Path(path) or digest(Path(path)) != spec["hashes"][role]:
@@ -691,6 +691,14 @@ def verify_output(row, details=None, *, verified_review=None):
                 raise ValueError("Inconsistent stem safety decision")
             if details is not None:
                 details["outcomes"] = outcomes
+        if spec.get("report_version", 0) >= 12:
+            from harmonic_map import verify_map
+
+            verify_map(
+                parent / "Inputs" / "source.wav",
+                "backing" if "vocal" in hashes else "mix",
+                production["diagnosis"].get("harmonic_map"),
+            )
         if spec.get("report_version", 0) >= 11:
             from hum_preview import candidates, verify_hum
 

@@ -10,6 +10,7 @@ from vocal_review import vocal_review
 from pitch_preview import pitch_preview
 from timing_preview import timing_preview
 from hum_preview import hum_preview
+from harmonic_map import harmonic_map
 from editable import arrangement_copy, arrangement_pass, arrangement_preflight, verify_arrangement_copy
 from accompaniment import project_sketch, region_arrangement
 
@@ -81,6 +82,7 @@ mcp.tool()(vocal_review)
 mcp.tool()(pitch_preview)
 mcp.tool()(timing_preview)
 mcp.tool()(hum_preview)
+mcp.tool()(harmonic_map)
 mcp.tool()(production_pass)
 mcp.tool()(align_captures)
 mcp.tool()(blind_compare)

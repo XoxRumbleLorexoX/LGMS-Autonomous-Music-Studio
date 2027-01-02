@@ -304,6 +304,10 @@ def write_report(folder, production, review):
     lines.append(
         "<p>Times are seconds from the start of the input. Up to 60 findings are shown. These are listening cues, not confirmed defects.</p>"
     )
+    if harmony := cues.get("harmonic_map"):
+        from harmonic_map import report_html
+
+        lines.append(report_html(harmony))
     if performance := cues.get("vocal_review"):
         pitch = performance["pitch"]
         lines.append("<h3>Isolated lead · pitch review</h3>")
