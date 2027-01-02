@@ -577,8 +577,8 @@
     "group": "Engineering",
     "name": "Masking",
     "status": "partial",
-    "route": "compare_versions / diagnose_audio / production_pass / stem_balance_review",
-    "scope": "same-band vocal overlap, measured full-track trim or section automation on stem copies, intelligibility unverified"
+    "route": "compare_versions / diagnose_audio / production_pass / stem_balance_review / balance_preferences",
+    "scope": "same-band vocal overlap, measured full-track trim or section automation with optional personal cut limits, intelligibility unverified"
   },
   {
     "group": "Engineering",

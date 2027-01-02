@@ -225,8 +225,9 @@ def enqueue_production(
     harmony: dict | None = None,
     expected_session_sha256: str = "",
     auto_balance: list[int] | None = None,
+    learn_balance: bool = False,
 ) -> dict:
-    """Queue a local WAV or MixSession.json for production. For a session, auto_balance=[lead_track, backing_track, ...] authorises up to one section automation trial per listed backing on copies using distinct one-based tracks. Follow review_status.auto_balance for the child. Sessions include editable stems and support expected_session_sha256 and optional reference, without additional vocal inputs. An aligned isolated guide enables review and separate adaptive pitch and timing alternatives, never part of the mix. Use vocal_chain dry, adaptive or learn only for isolated vocals. Optional harmony takes key, bpm and direction above or below for a separate MIDI and synthetic preview."""
+    """Queue a local WAV or MixSession.json for production. For a session, auto_balance=[lead_track, backing_track, ...] authorises up to one section automation trial per listed backing on copies using distinct one-based tracks. Optional learn_balance uses verified local preferences to limit the cut. Follow review_status.auto_balance for the child. Sessions include editable stems and support expected_session_sha256 and optional reference, without additional vocal inputs. An aligned isolated guide enables review and separate adaptive pitch and timing alternatives, never part of the mix. Use vocal_chain dry, adaptive or learn only for isolated vocals. Optional harmony takes key, bpm and direction above or below for a separate MIDI and synthetic preview."""
     return _queue_production(
         source,
         reference,
@@ -237,6 +238,7 @@ def enqueue_production(
         harmony,
         expected_session_sha256,
         auto_balance=auto_balance,
+        learn_balance=learn_balance,
     )
 
 
@@ -253,6 +255,7 @@ def _queue_production(
     revision=None,
     frozen_preferences=None,
     auto_balance=None,
+    learn_balance=False,
 ):
     from vocal_harmony import harmony_request
 
@@ -291,6 +294,14 @@ def _queue_production(
         if frozen_preferences is None
         else frozen_preferences.copy()
     )
+    if learn_balance:
+        if not auto_balance or not bundle:
+            raise ValueError("Use learn_balance with an auto_balance stem session")
+        from balance_learning import policy
+
+        prefs["balance_policy"] = policy(
+            prefs.get("style", ""), bundle["tracks"].values()
+        )
     if revision:
         prefs["stem_revision"] = revision
     if vocal:
@@ -463,7 +474,11 @@ def _stem_revision(
                         raise ValueError("Balance task no longer pending")
 
             advice = strongest_overlap(
-                session, receipt["stem_session_sha256"], pair, checkpoint
+                session,
+                receipt["stem_session_sha256"],
+                pair,
+                checkpoint,
+                spec["preferences"].get("balance_policy"),
             )
             checkpoint()
         else:

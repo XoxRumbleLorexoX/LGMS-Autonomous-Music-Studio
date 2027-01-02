@@ -21,7 +21,7 @@ def _bands(path, control, rate, n, size):
     return 10 * np.log10(np.maximum(frames, 1e-16))
 
 
-def _section_curve(existing, spans, gap, size, rate):
+def _section_curve(existing, spans, gap, size, rate, limit=LIMIT):
     """Add dB envelopes on the same sample grid used by the stem mixer."""
     ramp = round(0.05 * rate)
     points = {}
@@ -29,7 +29,7 @@ def _section_curve(existing, spans, gap, size, rate):
     for a, b in spans:
         start, end = a * size, b * size
         before = float(np.median(gap[a:b]))
-        depth = min(LIMIT, round(0.4 * before, 2))
+        depth = min(limit, round(0.4 * before, 2))
         points.update({start: 0, start + ramp: -depth, end - ramp: -depth, end: 0})
         sections.append(
             {
@@ -62,14 +62,19 @@ def diagnose(
     )
 
 
-def strongest_overlap(session, sha, tracks, checkpoint):
+def strongest_overlap(session, sha, tracks, checkpoint, policy=None):
     """Rank by proposed depth times duration. Preserve input order on ties."""
+    limit = policy["maximum_cut_db"] if policy else LIMIT
+    if limit not in (LIMIT / 2, LIMIT):
+        raise ValueError("Invalid balance limit")
     loaded = _load(session, sha)
     lead_cache = {}
     ranked = []
     for backing in tracks[1:]:
         checkpoint()
-        advice = _diagnose(loaded, lead_cache, sha, tracks[0], backing, True, None)
+        advice = _diagnose(
+            loaded, lead_cache, sha, tracks[0], backing, True, None, limit
+        )
         score = round(
             sum(
                 (s["end_s"] - s["start_s"]) * s["cut_db"]
@@ -80,6 +85,8 @@ def strongest_overlap(session, sha, tracks, checkpoint):
         ranked.append((score, advice))
     ranked.sort(key=lambda row: row[0], reverse=True)
     best = ranked[0][1]
+    if policy:
+        best["maximum_cut_db"] = limit
     if len(ranked) > 1:
         best["ranking"] = [
             {
@@ -94,7 +101,9 @@ def strongest_overlap(session, sha, tracks, checkpoint):
     return best
 
 
-def _diagnose(loaded, cache, sha, lead, backing, section_automation, verify_sections):
+def _diagnose(
+    loaded, cache, sha, lead, backing, section_automation, verify_sections, limit=LIMIT
+):
     paths, controls, _, data = loaded
     pair = [lead, backing]
     if lead == backing or any(
@@ -159,7 +168,7 @@ def _diagnose(loaded, cache, sha, lead, backing, section_automation, verify_sect
         if not spans:
             return result
         curve, sections = _section_curve(
-            settings[backing - 1]["automation"], spans, gap, size, rate
+            settings[backing - 1]["automation"], spans, gap, size, rate, limit
         )
         if not curve:
             return dict(result, reason=sections)

@@ -188,6 +188,9 @@ class Transport(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(reply.isError, reply.content)
                 return reply.structuredContent or json.loads(reply.content[0].text)
 
+            history = await invoke("balance_preferences")
+            self.assertEqual(history["trial_ids"], [])
+            self.assertEqual(history["maximum_cut_db"], 2.5)
             session = await invoke("mix_stems", sources=["A.wav", "B.wav"])
             job = (
                 await invoke(
@@ -196,6 +199,7 @@ class Transport(unittest.IsolatedAsyncioTestCase):
                     expected_session_sha256=session["session_sha256"],
                     reference="Ref.wav",
                     auto_balance=[2, 1],
+                    learn_balance=True,
                 )
             )["job"]
             self.assertTrue(await asyncio.to_thread(jobs.worker))

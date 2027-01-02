@@ -77,6 +77,10 @@ def write_report(folder, production, review):
         lines.append(
             f"<p>Listener-selected {escape(revision['edit'])} alternative · parent job {escape(revision['parent_job'])} · blind trial {escape(revision['trial'])} · choice {escape(revision['choice'])}. The original mix remains available.</p>"
         )
+    if policy := production.get("preferences", {}).get("balance_policy"):
+        lines.append(
+            f"<p>Personal balance setting · {len(policy['trial_ids'])} verified comparisons · section dips capped at {float(policy['maximum_cut_db']):g} dB. Listening is still required.</p>"
+        )
     if stem_origin := production.get("preferences", {}).get("stem_revision"):
         holds = stem_origin["prior_holds"] + 1 if guard["keep_parent"] else 0
         lines.append(

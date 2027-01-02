@@ -31,6 +31,7 @@ from dynamics import dynamic_eq
 from release import release_check
 from review import audition
 from acceptance import acceptance_status
+from balance_learning import balance_preferences
 from production import diagnose_audio, production_pass, _produce
 from listening import stem_revision_comparison, enqueue_vocal_choice, vocal_revision_comparison, arrangement_preferences, blind_compare, blind_choice, listening_history, playback_feedback, mastering_comparison, mixer_comparison, vocal_comparison, vocal_edit_comparison, vocal_preferences
 from input_copies import restore_inputs
@@ -112,6 +113,7 @@ mcp.tool()(vocal_edit_comparison)
 mcp.tool()(enqueue_vocal_choice)
 mcp.tool()(vocal_revision_comparison)
 mcp.tool()(stem_revision_comparison)
+mcp.tool()(balance_preferences)
 mcp.tool()(vocal_preferences)
 for action in (verify_delivery, restore_inputs, enqueue_review, enqueue_production, review_status, control_review, stop_reviews,
                studio_preferences, save_preference, review_decision, review_result):

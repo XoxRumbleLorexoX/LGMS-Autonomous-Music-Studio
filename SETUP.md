@@ -455,6 +455,18 @@ The worker checks the remaining tracks against the retained balance after each t
 
 This option works on editable LGMS stem sessions. It cannot identify musical roles or operate GarageBand tracks directly.
 
+## Learn from personal balance comparisons
+
+> Show my balance preferences for the saved style. Use them for this new session with track 2 as lead and tracks 1 and 3 as backing. Keep the normal technical checks and give me matched previews.
+
+1. Set the style before submitting a production. After a section automation revision, use `stem_revision_comparison` on its job ID and play the anonymous local previews. Use `blind_choice` only for the listener’s actual answer.
+2. Call `balance_preferences` to inspect the counts and proposed maximum cut for the saved style. Pass `style` to check a different one. LGMS verifies the revision, reconstructs the anonymous previews locally and checks the decision again. Missing files and changed evidence can prevent verification. Keep earlier jobs and source files available. Replaying a long history can take time.
+3. To use this information, pass `learn_balance=true` with `auto_balance=[2,1,3]` to `enqueue_production`. LGMS excludes trials sharing a stem file hash with this new session and freezes the resulting setting for all its automatic revisions. Omit `learn_balance` for standard processing.
+
+LGMS counts up to 12 recent, technically passing standard section trials per style, using each stem file hash at most once. Ties and neither count towards the total. Unanswered trials, full-track trims, held revisions and reduced-cap trials do not count. Three or more preferences for the earlier mix representing at least 75% of the eligible trials lower the maximum cut from 2.5 dB to 1.25 dB. Other results leave it at 2.5 dB. A cap limits a proposed cut and never forces one.
+
+These thresholds are conservative defaults for personal use. The comparisons include the full production, so they cannot isolate what caused a preference. They are separate from the independent listener acceptance benchmark.
+
 ## Check a lead against a backing track
 
 For a completed editable production, try “Check lead track 2 against backing track 1 in job JOB_ID and show me where they compete.” Call `stem_balance_review(job=JOB_ID, lead_track=2, backing_track=1)`. Choose roles explicitly using one-based session order. The default review makes no edits.
