@@ -38,21 +38,28 @@ Confirm the branch is `feature/mcp-federation` and origin is this repository. If
 
 If `worker_locked` is true, wait for work to finish. To stop an idle worker, run `.venv/bin/python jobs.py --stop` and check `.venv/bin/python jobs.py --status` until the lock clears. Stop interrupts active processing and pauses queued work. Remember whether the stop was already in effect.
 
-For the Python and audio changes, run the block below. It preserves existing provider settings and skips optional Node and Swift rebuilds. If your ZIP contains manual customisations, keep a private copy before regenerating it.
+The installed ZIP launches the local `studio.py`. You can update the local code in place without uploading, renaming or reinstalling that ZIP. Keep the same directory, virtual environment and audio root.
+
+**First update only** if the checkout predates update-macos.sh, get the updater from the development branch after the checks above.
 
 ```bash
 test "$(git branch --show-current)" = feature/mcp-federation &&
 test -z "$(git status --porcelain)" &&
 git pull --ff-only origin feature/mcp-federation &&
-bash install-macos.sh &&
-source ./mac-env.sh &&
-.venv/bin/python desktop.py --diagnose --inventory &&
-open -R "$PWD/lgms-studio.zip"
+bash update-macos.sh
 ```
 
-If any step fails, stop and read the first error. Leave the old plugin in place. For older bundled providers needing a refresh, review their changes and use `bash install-macos.sh --reviewed --rebuild-visualfart --rebuild-yuta` in place of the base installer. This runs npm scripts and can install missing providers. Existing approvals are retained.
+**Subsequent updates** from that same folder, after the worker and Desktop checks above.
 
-An unchanged plugin configuration points to the same local Python files. Restart the client to reload them. If you changed the location, interpreter, audio root or plugin configuration, or had a rejected archive, [import the newly revealed ZIP](#chatgpt-desktop) where supported. Run the health prompt there. Test on a disposable WAV before opening a project.
+```bash
+bash update-macos.sh
+```
+
+The updater fast-forwards a clean branch, verifies bundled sources, refreshes Python dependencies, checks dependencies, runs Python tests with a temporary home and audio root, and probes local stdio. It checks the current audio root's worker lock and takes the local GarageBand writer lock. Stop workers for other audio roots using this checkout before upgrading. The updater does not clear an emergency stop or update local approvals. It does not replace the plugin ZIP. Allow a few minutes for the tests.
+
+If a check fails after the fast-forward, the new source remains in place. Keep Desktop closed, review the first failure and rerun the updater after correcting it. No automatic reset is performed. For a separate provider rebuild, review the bundled changes and use `source ./mac-env.sh && .venv/bin/python install_upstreams.py --reviewed --rebuild-visualfart --rebuild-yuta`. This runs npm scripts and may install missing providers. Existing approvals are retained.
+
+Reopen ChatGPT Desktop and start a new conversation with your existing LGMS plugin enabled. Call studio_health with inventory=true. Look for project_mix_pass in studio_tools for this revision. A successful Terminal check confirms the local checkout only. Regenerate the ZIP if the launcher, paths, environment or plugin metadata change. When the same plugin entry exists use Upload new version if available. Do not create a separate plugin for each code revision.
 
 If you set the stop for this update, clear it with `.venv/bin/python jobs.py --reset-stop`. Leave any pre-existing emergency stop in place. Restart an authorised worker with `.venv/bin/python jobs.py --background`. Resume paused jobs individually.
 
@@ -358,3 +365,21 @@ For a completed production pass, open the local file returned as `report`. A que
 - The report is a local snapshot. For a queued job rerun review_result before relying on it. The worker checks the page and mastering manifest against the hashes in Production.json. These checks detect accidental changes and do not authenticate a modified set of manifests. Older jobs may have JSON evidence only.
 
 Keep all evidence files private. The HTML uses relative links and contains no scripts. Linked JSON files can include local paths and preferences. Do not share the folder as a public website.
+
+
+## Verify a mixer change after reopening
+
+Use `project_mix_pass` only after enabling the required local routes and checking the server connection. Begin with a saved, closed disposable project under the private audio root. The workflow needs the visualfart open, save, close and export tools plus yuta set_mix. Start the local worker for automatic processing. A stopped queue prevents the run. An idle queue without a worker retains the submitted job until a worker starts.
+
+> Use project_mix_pass on Disposable.band with tracks=[{"track":1,"volume":165}]. Keep the source closed. Report the verified before and after values and job ID. Do not retry an uncertain edit.
+
+The example assumes track 1 is audible and its volume differs from 165. These values are GarageBand slider positions. Use integer volume 0–233 and pan 0–127, with 64 at centre. Track numbers start at 1. Supply only requested changes. The tool does not infer the correct artistic balance.
+
+1. LGMS creates and verifies Backup.band and Edit.band. It opens only Edit.band and exports Baseline.wav via AIFF.
+2. It checks that the mixer still matches the baseline before sending one set of requested changes. It checks every row after the change, saves the copy, closes and reopens it, and compares the rows again.
+3. It exports Edited.wav and checks the audio format, frame count and unequal PCM hashes. A PCM difference cannot prove audible improvement. The copy remains open.
+4. Check the returned job with review_result when complete. The local queue processes Edited.wav. Use blind_compare separately with Baseline.wav first and the selected render second for a full listening comparison. Record only an actual listener response.
+
+Mixer.jsonl holds the requested and original controls, UTC epoch times, export hashes and job ID. The ordinary actions.jsonl journal covers provider calls. If interrupted, inspect both and review_status before attempting another operation. Preserve the original and backup. Use restore_copy with the working path for a fresh duplicate. An unresolved session is never replayed automatically.
+
+The per-user writer lock coordinates LGMS processes on this Mac. It cannot prevent someone changing GarageBand manually. Do not touch project controls during the run. The queue emergency stop applies to local audio jobs and cannot interrupt live GarageBand actions.
