@@ -223,7 +223,7 @@ def enqueue_production(
         {
             "paths": paths,
             "whole_mix": "vocal" in paths,
-            "report_version": 3,
+            "report_version": 4,
             "hashes": {k: digest(Path(v)) for k, v in paths.items()},
             "target": float(target),
             "preferences": prefs,
@@ -650,6 +650,25 @@ def verify_output(row, details=None, *, verified_review=None):
         verify_checks(parent, production["playback"], media(production["retained"]))
         if details is not None:
             details["playback"] = production["playback"]
+    if (
+        spec
+        and "reference" in spec["hashes"]
+        and (spec.get("report_version", 0) >= 4 or "reference_comparison" in production)
+    ):
+        from reference_pair import verify_reference
+
+        if not isinstance(production.get("reference_comparison"), dict):
+            raise ValueError("Missing reference comparison")
+        verify_reference(
+            parent,
+            media(production["retained"]),
+            parent / "Inputs" / "reference.wav",
+            spec["hashes"]["reference"],
+            production["reference_comparison"],
+        )
+        if details is not None:
+            details["reference_comparison"] = production["reference_comparison"]
+            details["reference_delta_db"] = production["reference_delta_db"]
     if verified_review is not None:
         verified_review.update(report)
     return status

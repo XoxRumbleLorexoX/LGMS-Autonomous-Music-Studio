@@ -24,6 +24,7 @@ from jobs import studio_preferences
 from listening import freeze_policy
 from playback import render_checks
 from projects import media
+from reference_pair import render_reference
 from release import release_check
 from review import _audition, matched_previews
 from vendor.svedki.analysis.gbanalyze import rhythm, tonality
@@ -239,7 +240,7 @@ def production_pass(
     vocal_chain: str = "",
 ) -> dict:
     """Run a technical production pass on a mix or on backing plus isolated aligned vocal.
-    Supply vocal only when source contains no lead vocal. Optional reference is read for band statistics.
+    Supply vocal only when source contains no lead vocal. Optional local reference adds band statistics and matched listening previews.
     Set vocal_chain dry to retain stem balance, adaptive to process, or learn to use personal trials.
     Creates a versioned mix, playback checks, matched previews, measurements and local report.
     """
@@ -471,6 +472,14 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
     checkpoint("playback_profiles")
     report["playback"] = render_checks(folder, final, rate, retained)
     del final
+    if "reference" in report.get("input_backups", {}):
+        report["reference_comparison"] = render_reference(
+            folder,
+            retained,
+            folder / "Inputs" / "reference.wav",
+            report["input_backups"]["reference"],
+            checkpoint,
+        )
     if "input_backups" in report:
         verify_inputs(folder / "Inputs", report["input_backups"])
     if hashes != [digest(p) for p in originals]:
@@ -501,6 +510,7 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
         "vocal_policy": prefs.get("vocal_policy"),
         "diagnosis": report["diagnosis"],
         "playback": report["playback"],
+        "reference_comparison": report.get("reference_comparison"),
         "priorities": report["priorities"],
         "release_approved": False,
     }

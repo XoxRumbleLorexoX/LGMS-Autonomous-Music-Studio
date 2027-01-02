@@ -124,7 +124,9 @@ class Production(unittest.TestCase):
             self.assertIn(key, result["input_backups"])
         self.assertNotIn(str(self.root), page)
         self.assertNotIn("<script", page)
-        self.assertEqual(page.count("<audio"), 2)
+        self.assertEqual(page.count("<audio"), 4)
+        self.assertIn("Local reference comparison", page)
+        self.assertEqual(result["reference_comparison"], data["reference_comparison"])
         self.assertIn("Matched listening comparison", page)
         for uri in re.findall(r'(?:href|src)="([^"]+)"', page):
             self.assertTrue((folder / unquote(uri)).is_file(), uri)
@@ -195,6 +197,17 @@ class Production(unittest.TestCase):
             json.loads(entry["detail"])["sha256"], details["playback"]["source_sha256"]
         )
         self.assertEqual(len(listening.listening_history()), 1)
+        ref = details["reference_comparison"]
+        self.assertEqual(ref["retained_sha256"], details["playback"]["source_sha256"])
+        self.assertEqual(ref["reference_sha256"], details["input_backups"]["reference"])
+        previews = ref["previews"]
+        self.assertLessEqual(abs(previews["A"]["lufs"] - previews["B"]["lufs"]), 0.2)
+        path = root / "ReferenceComparison" / "B.wav"
+        saved = path.read_bytes()
+        path.write_bytes(b"altered")
+        with self.assertRaisesRegex(ValueError, "Reference preview"):
+            jobs.review_result(job)
+        path.write_bytes(saved)
         backup = root / "Inputs" / "vocal.wav"
         self.assertEqual(details["input_backups"], manifest["input_backups"])
         backup.write_bytes(b"changed")

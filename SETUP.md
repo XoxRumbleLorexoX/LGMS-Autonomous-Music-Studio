@@ -330,6 +330,16 @@ For a standalone integer PCM WAV, call production_pass with source. If source is
 
 The pass estimates tempo and key over the first minute, reports changes between eight-second energy windows and compares relative band power against the reference. Energy changes are cues for listening, not inferred verse or chorus labels. The vocal path measures overlapping 1–4.5 kHz energy and attenuates the backing by up to 2.5 dB with smoothing. This cannot assess pronunciation, correct tuning or isolate a voice from a stereo mix. Check the resulting balance by ear. Mono.wav, Quiet.wav and SmallSpeaker.wav provide mono, reduced-level and 300–4000 Hz limited-band checks. See [playback checks and listener notes](#playback-checks-and-listener-notes) for short previews under additional conditions. Production.json records the selection, measurements and output hashes. A failed pass may leave partial files. Treat a missing report as incomplete.
 
+## Compare with a local reference
+
+> Run `enqueue_production` on Mix.wav with Reference.wav as my local reference. When the job completes, check `review_result` and show me where to listen for differences in bass and vocal presence.
+
+Open **Report.html** and find **Local reference comparison**. Play **ReferenceComparison/A.wav** for the retained audio and **B.wav** for the reference. If a vocal edit failed the full mix checks, A uses the original balance. The pre-master band table describes the processed mix and may differ from what was retained. Positive values indicate a higher fraction of energy in that band. The comparison never applies an EQ curve or changes the release decision.
+
+LGMS adjusts gain downwards, measures both 24-bit WAVs again and checks that the integrated loudness gap is at most 0.2 LU and each true peak is at most −1 dBTP. Durations, rates and channel counts can differ between these two recordings. Pick comparable passages and keep device volume fixed. Local sections can differ in loudness. A silent reference yields an unavailable comparison. No listening vote is recorded.
+
+The same option works with `production_pass`. New queued jobs verify source and preview hashes on retrieval and can recreate this pair after a verified mastering checkpoint. Earlier reports can contain band measurements alone. Keep the whole output folder local because it contains a copy of your reference.
+
 ## Align two captures
 
 Use `align_captures` for two simultaneous recordings of the **same performance**, such as a direct feed and a second capture of that feed. Do not use it to time a vocal against a backing track. Use equal-length mono or stereo PCM WAVs with matching channel counts and sample rates. The tool searches within 20 ms in up to twelve 250 ms windows. A positive delay means the second recording arrives later.

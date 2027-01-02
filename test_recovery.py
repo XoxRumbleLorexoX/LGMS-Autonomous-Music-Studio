@@ -52,8 +52,10 @@ class Resume(unittest.TestCase):
                 (np.sin(2 * np.pi * hz * t) * 3000).astype("int16"),
             )
 
-    def crash(self, vocal=""):
-        self.job = jobs.enqueue_production("back.wav", vocal=vocal)["job"]
+    def crash(self, vocal="", reference=""):
+        self.job = jobs.enqueue_production(
+            "back.wav", vocal=vocal, reference=reference
+        )["job"]
         with jobs.database() as db:
             db.execute("UPDATE jobs SET attempts=1 WHERE id=?", (self.job,))
             jobs.mark(db, self.job, "running", "preflight")
@@ -112,6 +114,25 @@ class Resume(unittest.TestCase):
             self.assertFalse(
                 db.execute("SELECT * FROM delivery_checkpoints").fetchall()
             )
+
+    def test_recover_reference(self):
+        old = self.crash(reference="voice.wav")
+        self.assertFalse((old / "ReferenceComparison").exists())
+        self.assertTrue(jobs.worker())
+        result = jobs.review_result(self.job)
+        self.assertTrue(result["recovered_from_master"])
+        pair = result["reference_comparison"]
+        self.assertEqual(pair["status"], "matched")
+        self.assertEqual(
+            pair["reference_sha256"], jobs.digest(old / "Inputs/reference.wav")
+        )
+        self.assertEqual(pair["retained_sha256"], jobs.digest(Path(result["retained"])))
+        self.assertTrue(
+            (Path(result["report"]).parent / "ReferenceComparison/B.wav").is_file()
+        )
+        stages = [event["stage"] for event in result["history"]]
+        self.assertEqual(stages.count("reference_listening"), 1)
+        self.assertEqual(stages.count("master"), 1)
 
     def test_changed_preview(self):
         old = self.crash()

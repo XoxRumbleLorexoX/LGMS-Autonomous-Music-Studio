@@ -93,7 +93,37 @@ def write_report(folder, production, review):
         lines.append(
             f'<article><small>{label} &nbsp; {previews[label]["lufs"]:.2f} LUFS</small><p>{link(path, title)}</p><audio controls preload="none" src="{uri(path)}"></audio></article>'
         )
-    lines.append("</div><h2>Delivery measurements</h2>")
+    lines.append("</div>")
+    if ref := production.get("reference_comparison"):
+        lines.append("<h2>Local reference comparison</h2>")
+        if ref["status"] == "matched":
+            levels = ref["previews"]
+            delta = abs(levels["A"]["lufs"] - levels["B"]["lufs"])
+            lines.append(
+                f'<p>Integrated difference {delta:.2f} LU. Different songs can have different lengths and momentary levels. These labelled previews are excluded from blind votes.</p><div class="pair">'
+            )
+            for label, title in (("A", "Retained audio"), ("B", "Your reference")):
+                path = folder / "ReferenceComparison" / (label + ".wav")
+                if digest(path) != levels[label]["sha256"]:
+                    raise ValueError("Reference preview changed before delivery")
+                lines.append(
+                    f'<article><small>{levels[label]["lufs"]:.2f} LUFS</small><p>{link(path, title)}</p><audio controls preload="none" src="{uri(path)}"></audio></article>'
+                )
+            lines.append("</div>")
+        else:
+            lines.append(
+                "<p>No measurable reference loudness. Matched previews unavailable.</p>"
+            )
+        if production["reference_delta_db"]:
+            lines.append(
+                "<p>Relative band power before mastering versus reference. Positive values indicate a larger share of energy in the mix. Use these differences as listening cues.</p><ul>"
+            )
+            for key, value in production["reference_delta_db"].items():
+                lines.append(
+                    f"<li>{escape(key.replace('_', ' '))} · {value:+.2f} dB</li>"
+                )
+            lines.append("</ul>")
+    lines.append("<h2>Delivery measurements</h2>")
     lines.append(
         f"<p>Requested target {review['target_lufs']:.1f} LUFS · ceiling {review['ceiling_dbtp']:.1f} dBTP</p>"
     )

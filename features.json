@@ -585,7 +585,7 @@
     "name": "Reference comparison",
     "status": "tested",
     "route": "compare_versions / production_pass",
-    "scope": "relative band levels on synthetic WAV inputs"
+    "scope": "relative band levels and matched retained mix versus local reference on synthetic WAV inputs"
   },
   {
     "group": "Engineering",
