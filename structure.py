@@ -9,7 +9,7 @@ from scipy.fft import rfft
 from bounce import digest
 from engineering import db, pcm
 from projects import media
-from repetition import find_returns
+from repetition import find_returns, include_offsets
 from vendor.svedki.analysis.gbanalyze.spectral import BANDS
 
 
@@ -76,7 +76,7 @@ def _transitions(levels, bands, active):
     return kept
 
 
-def analyse(x, rate, track, *, repeats=True):
+def analyse(x, rate, track, *, repeats=True, sample_offsets=True):
     starts = [i * rate // 2 for i in range((len(x) * 2 + rate - 1) // rate)]
     stops = starts[1:] + [len(x)]
     rows = [_measure(x[a:b], rate) for a, b in zip(starts, stops, strict=True)]
@@ -97,7 +97,11 @@ def analyse(x, rate, track, *, repeats=True):
     top = [item["at_s"] for item in transitions[:3]]
     extra = {}
     if repeats:
-        extra["repeated_passages"] = find_returns(x, rate, levels, active & complete)
+        grid = find_returns(x, rate, levels, active & complete)
+        if sample_offsets:
+            extra["repeat_alignment"] = "sample_offsets_v1"
+            grid = include_offsets(x, rate, threshold, grid)
+        extra["repeated_passages"] = grid
     return {
         **extra,
         "track": track,
@@ -129,10 +133,10 @@ def transition_map(source: str) -> dict:
     return {"source_sha256": sha, **result}
 
 
-def verify_map(source, track, record, *, repeats=True):
+def verify_map(source, track, record, *, repeats=True, sample_offsets=True):
     rate, x = pcm(source)
     if not isinstance(record, dict) or record != analyse(
-        x, rate, track, repeats=repeats
+        x, rate, track, repeats=repeats, sample_offsets=sample_offsets
     ):
         raise ValueError("Transition map differs from verified input")
 
@@ -173,11 +177,11 @@ def report_html(record):
     ]
     if record.get("repeated_passages"):
         parts.append(
-            "<h4>Repeated passages</h4><p>Similar audio on a half-second grid. Decide whether each change in level serves the arrangement.</p><ul>"
+            "<h4>Repeated passages</h4><p>Similar audio at different levels. Decide whether each change in level serves the arrangement.</p><ul>"
         )
         for cue in record["repeated_passages"]:
             parts.append(
-                f"<li>{cue['first_s']:.1f} s and {cue['return_s']:.1f} s · {cue['duration_s']:.1f} s each · return {cue['return_change_db']:+.2f} dB · minimum waveform correlation {cue['minimum_correlation']:.3f}</li>"
+                f"<li>{cue['first_s']:.3f} s and {cue['return_s']:.3f} s · {cue['duration_s']:.1f} s each · return {cue['return_change_db']:+.2f} dB · minimum waveform correlation {cue['minimum_correlation']:.3f}</li>"
             )
         parts.append("</ul>")
     if record["listen_first_s"]:

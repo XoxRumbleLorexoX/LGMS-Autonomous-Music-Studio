@@ -71,7 +71,7 @@ Use a saved block-chord region in a fixed-tempo 4/4 project. Substitute your own
 | A note that disappears after an edit | [Short audio checks](SETUP.md#check-brief-dropouts-and-mono-cancellation) | Find sudden dropouts or new mono cancellation in matched revisions. Review the flagged time range and keep the earlier mix. |
 | A finished stereo bounce | [`audition`](SETUP.md#export-and-master-a-copy) | Measure loudness and true peak, render a candidate, check for regressions and keep the premaster available. |
 | A mix with abrupt transitions | [`transition_map`](SETUP.md#find-transitions-and-quiet-gaps) | Find sustained changes in level or frequency balance and locate internal quiet gaps on the timeline. |
-| A passage that comes back quieter | [`transition_preview`](SETUP.md#compare-repeated-passages) | Compare aligned repeats and audition a softer first occurrence without boosting the return. |
+| A passage that comes back quieter | [`transition_preview`](SETUP.md#compare-repeated-passages) | Locate copied passages between grid markers and hear both occurrences before and after a gentle level adjustment. |
 | A sudden jump in volume | [`transition_preview`](SETUP.md#audition-a-smoother-level-transition) | Hear a short gain adjustment on a separate copy and compare the level change before and after. |
 | A mix or backing with an uncertain key | [`harmonic_map`](SETUP.md#map-keys-and-chords-over-time) | See likely triads, competing key estimates and possible changes across the track. |
 | A steady low buzz | [`hum_preview`](SETUP.md#audition-a-possible-hum-reduction) | Audition a reduction at 50 or 60 Hz on a separate copy and check whether the tone belongs to the music. |

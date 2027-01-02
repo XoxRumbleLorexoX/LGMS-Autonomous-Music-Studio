@@ -417,6 +417,7 @@ def verify_delivery(folder: str = "", expected_sha256: str = "", job: str = "") 
             root / "Inputs" / "source.wav",
             "backing" if "vocal" in hashes else "mix",
             transitions,
+            sample_offsets="repeat_alignment" in transitions,
         )
         if report.get("transition_requested") or "transition_preview" in report:
             verify_transition(

@@ -556,7 +556,7 @@ These checks run during mastering, whole-mix comparisons and comparisons against
 
 Open **Report.html → Hear flagged changes**. Each card gives the time in the full track and the time to listen for in the excerpt. The player labels tell you which two versions you are hearing. The numbered files in **Listen/** work offline if your browser cannot play 24-bit WAVs.
 
-LGMS selects up to three timestamped changes per production, prioritising short-window findings and covering different comparisons before repeating a pair. Each excerpt lasts up to five seconds, normally starting two seconds before the finding. If no comparison has an eligible timestamp, the section is omitted.
+LGMS selects up to three technical findings per production, prioritising short-window findings and covering different comparisons before repeating a pair. Each excerpt lasts up to five seconds, normally starting two seconds before the finding. If a repeat adjustment is available, two additional pairs begin at the first occurrence and its return. Compare A at both positions, then B at both positions. If no comparison has an eligible timestamp, the section is omitted.
 
 - **A and B** contain the exact samples from the corresponding full previews, which were matched within 0.2 LU. A short passage may differ in loudness. Keeping its original gain makes a sudden drop audible.
 - **MonoA and MonoB** appear for stereo cancellation findings. Each file averages left and right without a gain boost. Compare these with the stereo excerpts at the same playback volume.
@@ -917,7 +917,9 @@ Listen for a lost entrance, a sudden change in bass weight or a tail that ends e
 
 The `repeated_passages` list shows up to eight non-overlapping pairs of closely matching passages at different levels. Each entry gives the first and later start times, shared duration, median change in half-second RMS levels and minimum per-channel waveform correlation. A negative change means the return was quieter.
 
-The search starts on a half-second grid. It screens four-second patterns with at least 3 dB of internal level variation, a mean difference of 2.5–12 dB and a similar volume contour. The best candidates need at least 0.97 correlation in each active channel throughout the match. This favours aligned copies. A replayed performance, a changed instrument or an off-grid loop can be missed. A close match cannot tell you whether the contrast was intentional.
+LGMS looks for matching sequences of peak intervals even when neither occurrence starts on a half-second boundary. It estimates the gain difference, then checks the surrounding samples and each active channel. These matches include zero-based `first_frame`, `return_frame` and `frames` values. The frame bounds describe a run of matching samples. They may differ from musical phrase boundaries, particularly around silence.
+
+The half-second grid search still covers similar passages that lack distinctive peaks. Both methods look for at least four seconds of material with a changing volume contour, a level difference around 2.5–12 dB and at least 0.97 correlation in each active channel. The search is bounded and can miss matches. Timing drift, fresh performances and changes in instrumentation can prevent a match. A close match cannot tell you whether the contrast was intentional.
 
 If no abrupt step qualifies for an edit, `transition_preview` can soften the first occurrence of the strongest qualifying quieter return. It uses a linked gain curve with 250 ms tapers, capped at 1.5 dB. The measured gap must shrink by at least 0.3 dB without reversing the balance. The later passage stays untouched in Alternative.wav. A.wav and B.wav have separate overall gains for matched listening. Use `verify_delivery` on a moved delivery to replay the adjustment from the archived input. A successful replay returns `repeat_edit_replayed=true`.
 

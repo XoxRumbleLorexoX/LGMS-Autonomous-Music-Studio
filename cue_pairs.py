@@ -68,7 +68,40 @@ def _ranked(report, review):
             seen.append(when)
             if len(seen) == 3:
                 break
-    return sorted(options, key=lambda row: row[:2])[:3]
+    selected = sorted(options, key=lambda row: row[:2])[:3]
+    # Keep both halves of a repeat available, without displacing technical alerts.
+    preview = report.get("transition_preview") or {}
+    record = report.get("diagnosis", {}).get("transition_map", {})
+    if record.get("repeat_alignment") and preview.get("status") == "preview":
+        for edit in preview["edits"]:
+            if edit.get("kind") != "repeated_passage":
+                continue
+            rate = preview["rate"]
+            for start, label in (
+                (edit["start_frame"], "First occurrence"),
+                (
+                    edit.get("return_frame", round(edit["return_s"] * 2) * rate // 2),
+                    "Later return",
+                ),
+            ):
+                event = {
+                    "issue": label + " · repeat preview",
+                    "second": start / rate,
+                    "start_frame": start,
+                    "passage_frames": edit["end_frame"] - edit["start_frame"],
+                }
+                selected.append(
+                    (
+                        0,
+                        False,
+                        "Transition/",
+                        "Original",
+                        "Adjusted",
+                        preview["previews"],
+                        event,
+                    )
+                )
+    return selected
 
 
 def _wav(raw, rate, channels):
@@ -120,6 +153,11 @@ def build(root, report, review, *, write=False):
                     raise ValueError("Listening cue outside preview")
                 start = max(0, min(frame - 2 * rate, n - 5 * rate))
                 count = min(5 * rate, n)
+                if prefix == "Transition/":
+                    start = event["start_frame"]
+                    count = min(count, event["passage_frames"])
+                    if frame != start or count <= 0 or start + count > n:
+                        raise ValueError("Invalid repeated passage clip")
                 geometry = {
                     "rate": rate,
                     "channels": channels,

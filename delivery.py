@@ -581,7 +581,7 @@ def write_report(folder, production, review):
                 for edit in preview["edits"]:
                     if edit.get("kind") == "repeated_passage":
                         lines.append(
-                            f"<li>Softened the first passage at {edit['at_s']:.1f} s for {edit['duration_s']:.1f} s. The return at {edit['return_s']:.1f} s stays untouched. Relative level {edit['before_db']:+.2f} to {edit['after_db']:+.2f} dB.</li>"
+                            f"<li>Softened the first passage at {edit['at_s']:.3f} s for {edit['duration_s']:.1f} s. The return at {edit['return_s']:.3f} s stays untouched. Relative level {edit['before_db']:+.2f} to {edit['after_db']:+.2f} dB.</li>"
                         )
                         continue
                     lines.append(

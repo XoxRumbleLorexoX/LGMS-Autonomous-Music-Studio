@@ -340,7 +340,7 @@
     "name": "Section planning",
     "status": "tested",
     "route": "plan_sections / transition_map",
-    "scope": "timed markers, section clips, aligned waveform repeats and level, balance and gap cues tested on synthetic WAVs"
+    "scope": "timed markers, section clips, grid and off-grid waveform repeats and level, balance and gap cues tested on synthetic WAVs"
   },
   {
     "group": "Arrangement",
