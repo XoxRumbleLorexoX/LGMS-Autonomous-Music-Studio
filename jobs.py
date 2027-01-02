@@ -346,14 +346,22 @@ def stem_balance_review(
     backing_track: int,
     enqueue: bool = False,
     retry_terminal: bool = False,
+    section_automation: bool = False,
 ) -> dict:
-    """Check sustained presence-band competition between two one-based tracks in a completed stem job. Optionally queue one conservative full-track trim on a copy. Use retry_terminal only to restart cancelled, failed or interrupted requests. Requires listening."""
+    """Check sustained presence-band competition between two one-based tracks in a completed stem job. Set section_automation for local 50 ms ramps instead of full-track trim. Set enqueue to try the edit on a copy. Use retry_terminal only to restart cancelled, failed or interrupted requests. Requires listening."""
     return _stem_revision(
-        job, None, (lead_track, backing_track), enqueue, retry_terminal
+        job,
+        None,
+        (lead_track, backing_track),
+        enqueue,
+        retry_terminal,
+        section_automation,
     )
 
 
-def _stem_revision(job, edits, pair=None, enqueue=False, retry_terminal=False):
+def _stem_revision(
+    job, edits, pair=None, enqueue=False, retry_terminal=False, section_automation=False
+):
     with database() as db:
         row = get(db, job)
         if stopped(db):
@@ -392,7 +400,12 @@ def _stem_revision(job, edits, pair=None, enqueue=False, retry_terminal=False):
     if pair:
         from stem_advice import diagnose
 
-        advice = diagnose(session, receipt["stem_session_sha256"], *pair)
+        advice = diagnose(
+            session,
+            receipt["stem_session_sha256"],
+            *pair,
+            section_automation=section_automation,
+        )
         if previous.get("balance_review") and previous["balance_review"][
             "tracks"
         ] == list(pair):

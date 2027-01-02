@@ -90,6 +90,17 @@ def write_report(folder, production, review):
                 f"{int(advice['competing_windows'])} → {int(advice['trial_competing_windows'])} "
                 f"of {int(advice['windows'])}. Listen to assess clarity.</p>"
             )
+            if sections := advice.get("sections"):
+                lines.append(
+                    "<h3>Backing automation</h3><p>Median backing level relative to the lead in its strongest presence band, before common output trim.</p><ul>"
+                )
+                for section in sections:
+                    lines.append(
+                        f"<li>{float(section['start_s']):.3f}–{float(section['end_s']):.3f} s · "
+                        f"cut {float(section['cut_db']):.2f} dB · "
+                        f"gap {float(section['before_db']):+.2f} → {float(section['after_db']):+.2f} dB</li>"
+                    )
+                lines.append("</ul>")
         if holds >= 2:
             lines.append(
                 "<p>Revision chain stopped. Review the retained balance before making further changes.</p>"

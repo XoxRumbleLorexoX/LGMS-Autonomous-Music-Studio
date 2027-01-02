@@ -441,9 +441,13 @@ This path produces an LGMS session. Any original GarageBand package remains sepa
 
 For a completed editable production, try “Check lead track 2 against backing track 1 in job JOB_ID and show me where they compete.” Call `stem_balance_review(job=JOB_ID, lead_track=2, backing_track=1)`. Choose roles explicitly using one-based session order. The default review makes no edits.
 
-LGMS applies the saved gain, automation and balance to each source. It compares the lead’s strongest 1–4.5 kHz band on the same side in quarter-second windows. The lead must exceed −52 dBFS and the backing must exceed it by at least 3 dB. Only runs of two or more windows count. A proposal requires at least four qualifying windows covering 60% of the track. The first twelve intervals are reported in seconds.
+LGMS applies the saved gain, automation and balance to each source. It compares the lead’s strongest 1–4.5 kHz band on the same side in quarter-second windows. The lead must exceed −52 dBFS and the backing must exceed it by at least 3 dB. Only runs of two or more windows count. A full-track proposal requires at least four qualifying windows covering 60% of the track. The first twelve intervals are reported in seconds.
 
-With `enqueue=true`, a justified trial lowers the **entire** backing track by up to 2.5 dB on a copy, including quieter sections. It remeasures competition before queueing the revision. The evidence describes the controlled stems before mastering. It cannot establish intelligibility or listener preference. Inspect `stem_revision.balance_review`, check the retained version and audition the matched comparison below. The same pair is skipped on the immediate child to avoid stacking automatic cuts.
+**For occasional clashes** use `stem_balance_review(job=JOB_ID, lead_track=2, backing_track=1, section_automation=true)`. Each run of at least two windows qualifies independently. Read `sections` for the start, end and proposed cut in dB. Add `enqueue=true` to try it on a copy.
+
+LGMS adds a volume dip of up to 2.5 dB with 50 ms ramps inside each section. It combines the dip with the original automation on the sample grid. The whole proposal is skipped if the result exceeds 512 points or goes below −90 dB. Each targeted section must show a smaller median presence-band gap on replay before the job is queued. The level change affects all frequencies in the backing during those sections. Later headroom adjustment and mastering can affect the whole mix.
+
+**For sustained clashes** leave `section_automation` off. With `enqueue=true`, a justified trial lowers the **entire** backing track by up to 2.5 dB on a copy, including quieter sections. It remeasures competition before queueing the revision. The evidence describes the controlled stems before mastering. It cannot establish intelligibility or listener preference. Inspect `stem_revision.balance_review`, check the retained version and audition the matched comparison below. The same pair is skipped on the immediate child to avoid stacking automatic cuts.
 
 ## Compare a stem revision
 

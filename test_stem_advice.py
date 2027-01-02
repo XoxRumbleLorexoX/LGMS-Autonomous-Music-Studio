@@ -82,3 +82,64 @@ class Advice(unittest.TestCase):
         self.assertEqual(
             self.hashes, [digest(self.root / name) for name in self.sources]
         )
+
+    def sparse(self):
+        rate, bed = wavfile.read(self.root / "Bed.wav")
+        bed[:8000] //= 8
+        bed[20000:40000] //= 8
+        bed[48000:] //= 8
+        wavfile.write(self.root / "Sparse.wav", rate, bed)
+        return mix_stems(
+            ["Sparse.wav", "Voice.wav"],
+            edits=[{"track": 1, "automation": [[0, -0.2], [0.9, 0.5], [3.1, -0.3]]}],
+        )
+
+    def test_sections(self):
+        v = self.sparse()
+        args = Path(v["session"]), v["session_sha256"], 2, 1
+        self.assertEqual(diagnose(*args)["status"], "skipped")
+        review = diagnose(*args, section_automation=True)
+        self.assertEqual(review["first_intervals_s"], [[0.5, 1.25], [2.5, 3]])
+        with self.assertRaisesRegex(ValueError, "targeted section"):
+            confirm(review, v)
+        trial = mix_stems(session=v["session"], edits=review["edits"])
+        verified = confirm(review, trial)
+        self.assertEqual(len(verified["sections"]), 2)
+        for part in verified["sections"]:
+            self.assertGreater(part["before_db"] - part["after_db"], 1)
+            self.assertLessEqual(part["cut_db"], 2.5)
+        before = wavfile.read(v["mix"])[1]
+        after = wavfile.read(trial["mix"])[1]
+        np.testing.assert_array_equal(before[:8000], after[:8000])
+        np.testing.assert_array_equal(before[20000:40000], after[20000:40000])
+        np.testing.assert_array_equal(before[48000:], after[48000:])
+        self.assertFalse(np.array_equal(before[8000:20000], after[8000:20000]))
+
+    def test_no_overflow(self):
+        from stem_advice import _section_curve
+
+        for curve in ([[0.001 * i, 0] for i in range(512)], [[0, -89]]):
+            points, reason = _section_curve(
+                curve, [(1, 3)], np.array([5.0] * 4), 4000, 16000
+            )
+            self.assertFalse(points)
+            self.assertIn("Combined automation", reason)
+
+    @unittest.skipUnless(
+        shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required"
+    )
+    def test_section_worker(self):
+        v = self.sparse()
+        job = jobs.enqueue_production(v["session"])["job"]
+        self.assertTrue(jobs.worker())
+        result = jobs.stem_balance_review(
+            job, 2, 1, enqueue=True, section_automation=True
+        )
+        self.assertTrue(jobs.worker())
+        checked = jobs.review_result(result["job"])
+        self.assertEqual(checked["stem_revision"], result["stem_revision"])
+        report = Path(checked["report"]).read_text()
+        self.assertIn("Backing automation", report)
+        self.assertIn("0.500–1.250 s", report)
+        self.assertIn("2.500–3.000 s", report)
+        self.assertEqual(digest(Path(v["session"])), v["session_sha256"])

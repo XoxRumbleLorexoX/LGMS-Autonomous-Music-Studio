@@ -21,7 +21,42 @@ def _bands(path, control, rate, n, size):
     return 10 * np.log10(np.maximum(frames, 1e-16))
 
 
-def diagnose(session, sha, lead, backing):
+def _section_curve(existing, spans, gap, size, rate):
+    """Add dB envelopes on the same sample grid used by the stem mixer."""
+    ramp = round(0.05 * rate)
+    points = {}
+    sections = []
+    for a, b in spans:
+        start, end = a * size, b * size
+        before = float(np.median(gap[a:b]))
+        depth = min(LIMIT, round(0.4 * before, 2))
+        points.update({start: 0, start + ramp: -depth, end - ramp: -depth, end: 0})
+        sections.append(
+            {
+                "start_s": start / rate,
+                "end_s": end / rate,
+                "cut_db": depth,
+                "before_db": round(before, 3),
+                "windows": [a, b],
+            }
+        )
+    original = {round(t * rate): g for t, g in existing} or {0: 0}
+    grid = sorted(points.keys() | original.keys())
+    if len(grid) > 512:
+        return [], "Combined automation would exceed 512 points"
+    curve = np.interp(grid, list(original), list(original.values())) + np.interp(
+        grid, list(points), list(points.values())
+    )
+    if np.min(curve) < -90:
+        return [], "Combined automation would fall below -90 dB"
+    return [
+        [frame / rate, float(value)] for frame, value in zip(grid, curve, strict=True)
+    ], sections
+
+
+def diagnose(
+    session, sha, lead, backing, section_automation=False, *, verify_sections=None
+):
     paths, controls, _, data = _load(session, sha)
     pair = [lead, backing]
     if lead == backing or any(
@@ -65,6 +100,36 @@ def diagnose(session, sha, lead, backing):
             for a, b in spans[:12]
         ],
     )
+    if verify_sections:
+        checks = []
+        for section in verify_sections:
+            a, b = section["windows"]
+            if not 0 <= a < b <= len(gap):
+                raise ValueError("Trial duration changed")
+            after = round(float(np.median(gap[a:b])), 3)
+            if after >= section["before_db"]:
+                raise ValueError("No verified reduction in a targeted section")
+            checks.append(dict(section, after_db=after))
+        return dict(result, sections=checks)
+    if section_automation:
+        result.update(
+            section_automation=True,
+            reason="No sustained competition for section automation",
+        )
+        if not spans:
+            return result
+        curve, sections = _section_curve(
+            settings[backing - 1]["automation"], spans, gap, size, rate
+        )
+        if not curve:
+            return dict(result, reason=sections)
+        return dict(
+            result,
+            status="suggested",
+            sections=sections,
+            reason="Lower backing only during sustained competition",
+            edits=[{"track": backing, "automation": curve}],
+        )
     if count < 4 or count * size < 0.6 * n:
         return result
     median = float(np.median(np.concatenate([gap[a:b] for a, b in spans])))
@@ -83,8 +148,23 @@ def diagnose(session, sha, lead, backing):
 
 def confirm(advice, version):
     after = diagnose(
-        Path(version["session"]), version["session_sha256"], *advice["tracks"]
+        Path(version["session"]),
+        version["session_sha256"],
+        *advice["tracks"],
+        verify_sections=advice.get("sections"),
     )
+    if advice.get("sections"):
+        if (
+            not after.get("sections")
+            or after["competing_windows"] > advice["competing_windows"]
+        ):
+            raise ValueError("Section trial could not be verified")
+        return dict(
+            advice,
+            status="trial",
+            sections=after["sections"],
+            trial_competing_windows=after["competing_windows"],
+        )
     if after["competing_windows"] > advice["competing_windows"] or (
         after["competing_windows"] == advice["competing_windows"]
         and after.get("median_gap_db", np.inf) >= advice["median_gap_db"]
