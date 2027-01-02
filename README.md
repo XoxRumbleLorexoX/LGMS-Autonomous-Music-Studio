@@ -18,6 +18,8 @@ Take a vocal and a backing track, make a new mix, then hear exactly what changed
 
 For separate stems, supply the backing as `source` and the isolated lead as `vocal`. Open **Listen here first** in the production report for up to three priority timestamps. [Compare before and after](SETUP.md#check-what-changed) in the same passage and frequency band.
 
+**Revising a vocal?** [Compare a selected take with the previous balance](SETUP.md#check-a-revision-against-the-previous-mix). Current guided productions keep both sessions and their premasters together.
+
 **Revising a stem mix?** [Reopen either balance](SETUP.md#reopen-or-roll-back-an-editable-revision) from a new revision folder. The report links to the retained controls first and keeps the alternative available.
 
 ## Try a mix in one request

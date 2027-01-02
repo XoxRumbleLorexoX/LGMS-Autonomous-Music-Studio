@@ -354,6 +354,7 @@ def _record_choice(trial, choice, reason, verified):
 def enqueue_vocal_choice(trial: str) -> dict:
     """On request, queue a separate mix only for a listener-selected pitch or timing alternative. Does not grant release approval."""
     from jobs import _enqueue_vocal_revision
+    from revision_guard import parent_files
     from vocal_context import KINDS
 
     with database() as db:
@@ -370,7 +371,7 @@ def enqueue_vocal_choice(trial: str) -> dict:
         row = get(db, info["job"])
     if row["state"] != "complete":
         raise ValueError("Parent production is incomplete")
-    _verify_listening_files(evidence)
+    replay_pair(evidence)
     details = {}
     verify_output(row, details)
     preview = details.get(edit + "_preview", {})
@@ -398,7 +399,10 @@ def enqueue_vocal_choice(trial: str) -> dict:
         "decided": vote["decided"],
         "alternative_sha256": preview["alternative_sha256"],
     }
-    return _enqueue_vocal_revision(row, root / "Alternative.wav", origin)
+    receipt = details.get("delivery", {})
+    if receipt.get("stem_session"):
+        origin.update(parent_files(folder(row), receipt))
+    return _enqueue_vocal_revision(row, root / "Alternative.wav", origin, dict(vote))
 
 
 def stem_revision_comparison(job: str) -> dict:

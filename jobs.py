@@ -21,6 +21,7 @@ import balance_queue
 from bounce import digest, inspect_audio
 from input_copies import ROLES, verify_inputs
 from projects import media
+from revision_guard import checkpoint_origin, parent_files
 
 # Damaged media and unavailable decoders must not stop unrelated queue entries.
 VERIFY_ERRORS = (
@@ -438,15 +439,8 @@ def _stem_revision(
             raise ValueError("Earlier retained balance changed")
         receipt = base["delivery"]
         root = Path(base["report"]).parent
-    if receipt["retained"] == "OriginalComparison/Dry.wav" and not receipt.get(
-        "dry_stem_session"
-    ):
-        raise ValueError("This older session has no editable dry balance")
-    if receipt["retained"] == "Revision/Parent.wav" and not receipt.get(
-        "previous_premaster"
-    ):
-        raise ValueError("Previous balance lacks a verified premaster and controls")
-    session = media(root / receipt["stem_session"])
+    saved_parent = parent_files(root, receipt)
+    session = Path(saved_parent["parent_session"])
     advice = None
     if pair:
         from stem_advice import diagnose, strongest_overlap
@@ -490,20 +484,12 @@ def _stem_revision(
         if not enqueue or not advice["edits"]:
             return advice
         edits = advice["edits"]
-    from stem_session import pin_bundle
-
-    _, parent_bundle = pin_bundle(session, receipt["stem_session_sha256"])
-    premaster = media(root / receipt["premaster"])
     origin = {
-        "parent_premaster": str(premaster),
-        "parent_premaster_sha256": receipt["premaster_sha256"],
-        "parent_session": str(session),
-        "parent_bundle": parent_bundle,
+        **saved_parent,
         "parent_job": job,
         "parent_mix": str(parent),
         "parent_sha256": sha,
         "base_job": base_job,
-        "parent_session_sha256": receipt["stem_session_sha256"],
         "prior_holds": holds,
         "edits": edits,
     }
@@ -607,7 +593,7 @@ def _submit_stem(row, spec, session, origin, advice, prefs):
     }
 
 
-def _enqueue_vocal_revision(row, alternative, origin):
+def _enqueue_vocal_revision(row, alternative, origin, ballot):
     spec = production_spec(row)
     if not spec or "guide" not in spec["paths"] or spec.get("report_version", 0) < 9:
         raise ValueError("Requires a guided vocal production")
@@ -628,6 +614,7 @@ def _enqueue_vocal_revision(row, alternative, origin):
         row["target"],
         data,
         reuse_completed=True,
+        ballot=ballot,
     )
     return {**result, "vocal_revision": origin, "release_approved": False}
 
@@ -688,10 +675,17 @@ def _enqueue(
     reuse_completed=False,
     auto_balance=None,
     parent=None,
+    ballot=None,
 ):
     with database() as db:
         if stopped(db):
             raise ValueError("Worker stopped locally")
+        if ballot is not None:
+            current = db.execute(
+                "SELECT * FROM listening WHERE id=?", (ballot["id"],)
+            ).fetchone()
+            if not current or dict(current) != ballot:
+                raise ValueError("Listening decision changed during replay")
         existing = db.execute(
             """SELECT id FROM jobs WHERE source=? AND sha=? AND target=?
             AND (state IN ('queued','running','paused','pausing','cancelling') OR (? AND state='complete'))""",
@@ -1315,11 +1309,11 @@ def _saved_assets(spec, report, result):
         "Review/" + name
         for name in ("Review.json", "Premaster.wav", "Candidate.wav", "A.wav", "B.wav")
     ]
-    if spec["preferences"].get("stem_revision"):
+    if origin := checkpoint_origin(spec["preferences"]):
         names.append("Revision/Parent.wav")
-        if spec["preferences"]["stem_revision"].get("parent_premaster_sha256"):
+        if origin.get("parent_premaster_sha256"):
             names.append("Revision/ParentPremaster.wav")
-        if prior := spec["preferences"]["stem_revision"].get("parent_bundle"):
+        if prior := origin.get("parent_bundle"):
             from stem_session import bundle_files
 
             names.extend(
@@ -1422,9 +1416,9 @@ def resume_delivery(row, spec, checkpoint):
     destination = folder(row)
     destination.mkdir(mode=0o700)
     (destination / "Review").mkdir(mode=0o700)
-    if spec["preferences"].get("stem_revision"):
+    if origin := checkpoint_origin(spec["preferences"]):
         (destination / "Revision").mkdir(mode=0o700)
-        if spec["preferences"]["stem_revision"].get("parent_bundle"):
+        if origin.get("parent_bundle"):
             (destination / "Revision" / "Editable").mkdir(mode=0o700)
     if spec.get("stem_bundle"):
         (destination / "Editable").mkdir(mode=0o700)

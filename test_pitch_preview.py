@@ -125,6 +125,80 @@ class Pitch(unittest.TestCase):
         self.assertFalse((Path(result["folder"]) / "Pitch").exists())
 
     @unittest.skipUnless(MEDIA, "FFmpeg required")
+    def test_vocal_rollback_after_recovery(self):
+        import subprocess
+
+        import listening
+        from test_recovery import CRASH
+
+        save(
+            self.root / "Bed.wav",
+            0.08 * np.sin(2 * np.pi * 810 * np.arange(96000) / 24000),
+        )
+        job = jobs.enqueue_production("Bed.wav", vocal="Lead.wav", guide="Guide.wav")[
+            "job"
+        ]
+        self.assertTrue(jobs.worker())
+        baseline = jobs.review_result(job)
+        with patch("listening.secrets.randbelow", return_value=0):
+            trial = listening.vocal_edit_comparison(job, "timing")["trial"]
+        listening.blind_choice(trial, "B", "synthetic test only")
+        enqueue = jobs._enqueue_vocal_revision
+
+        def change(row, path, origin, ballot):
+            with jobs.database() as db:
+                db.execute("UPDATE listening SET choice='tie' WHERE id=?", (trial,))
+            return enqueue(row, path, origin, ballot)
+
+        with (
+            patch("jobs._enqueue_vocal_revision", side_effect=change),
+            self.assertRaisesRegex(ValueError, "decision changed"),
+        ):
+            listening.enqueue_vocal_choice(trial)
+        self.assertEqual(len(jobs.review_status()["jobs"]), 1)
+        with jobs.database() as db:
+            db.execute("UPDATE listening SET choice='B' WHERE id=?", (trial,))
+        child = listening.enqueue_vocal_choice(trial)["job"]
+        with jobs.database() as db:
+            db.execute("UPDATE jobs SET attempts=1 WHERE id=?", (child,))
+            jobs.mark(db, child, "running", "preflight")
+        crash = subprocess.run(
+            [sys.executable, "-c", CRASH, child, ""],
+            cwd=Path(jobs.__file__).parent,
+            start_new_session=True,
+            timeout=150,
+            check=False,
+        )
+        self.assertEqual(crash.returncode, 79)
+        # Force a hold in the recovered delivery only. Audio is disposable.
+        with jobs.database() as db:
+            row = jobs.get(db, child)
+        self.assertTrue(jobs.retry_delivery(row))
+        with jobs.database() as db:
+            db.execute("UPDATE jobs SET attempts=2 WHERE id=?", (child,))
+            jobs.mark(db, child, "running", "decode")
+            row = jobs.get(db, child)
+        with patch(
+            "revision_guard.compare_sections",
+            return_value=[{"second": 1, "issue": "synthetic hold"}],
+        ):
+            jobs.resume_delivery(row, jobs.production_spec(row), lambda stage: None)
+        jobs.finish(child)
+        result = jobs.review_result(child)
+        self.assertTrue(result["recovered_from_master"])
+        self.assertTrue(result["revision_check"]["keep_parent"])
+        receipt = result["delivery"]
+        self.assertEqual(receipt["stem_session"], "Revision/Editable/MixSession.json")
+        self.assertEqual(
+            receipt["stem_session_sha256"], baseline["delivery"]["stem_session_sha256"]
+        )
+        self.assertEqual(
+            receipt["premaster_sha256"], baseline["delivery"]["premaster_sha256"]
+        )
+        self.assertEqual(receipt["premaster"], "Revision/ParentPremaster.wav")
+        self.assertFalse(result["release_approved"])
+
+    @unittest.skipUnless(MEDIA, "FFmpeg required")
     def test_worker(self):
         save(
             self.root / "Bed.wav",
@@ -198,6 +272,40 @@ class Pitch(unittest.TestCase):
         self.assertFalse(revision["release_approved"])
         guard = revision["revision_check"]
         revision_root = Path(revision["report"]).parent
+        from delivery_inventory import verify_delivery
+
+        receipt = revision["delivery"]
+        self.assertEqual(
+            receipt["previous_stem_session_sha256"],
+            result["delivery"]["stem_session_sha256"],
+        )
+        self.assertEqual(receipt["trial_stem_session"], "MixSession.json")
+        self.assertEqual(
+            receipt["stem_session"],
+            receipt["previous_stem_session"]
+            if guard["keep_parent"]
+            else receipt["trial_stem_session"],
+        )
+        self.assertEqual(
+            receipt["premaster"],
+            receipt["previous_premaster"]
+            if guard["keep_parent"]
+            else receipt["trial_premaster"],
+        )
+        self.assertEqual(
+            jobs.digest(revision_root / receipt["previous_premaster"]),
+            result["delivery"]["premaster_sha256"],
+        )
+        self.assertIn("Vocal revision sessions", Path(revision["report"]).read_text())
+        moved = self.root / "Moved"
+        shutil.copytree(revision_root, moved)
+        self.assertEqual(
+            verify_delivery(str(moved), receipt["manifest_sha256"])["stem_session"],
+            receipt["stem_session"],
+        )
+        (moved / receipt["previous_stem_session"]).write_text("{}")
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            verify_delivery(str(moved))
         previous = revision_root / "Revision/Parent.wav"
         self.assertEqual(jobs.digest(previous), jobs.digest(Path(result["retained"])))
         self.assertEqual(

@@ -140,10 +140,9 @@ def write_report(folder, production, review):
             + " · Matched within 0.2 LU</p>"
         )
         if (
-            production["preferences"]
-            .get("stem_revision", {})
-            .get("parent_premaster_sha256")
-        ):
+            production["preferences"].get("stem_revision")
+            or production["preferences"].get("vocal_revision", {})
+        ).get("parent_premaster_sha256"):
             lines.append(
                 "<p>"
                 + link(root / "ParentPremaster.wav", "Previous premaster")
@@ -340,6 +339,25 @@ def write_report(folder, production, review):
                 )
                 + "</p>"
             )
+    if production.get("preferences", {}).get("vocal_revision", {}).get("parent_bundle"):
+        prior = folder / "Revision" / "Editable" / "MixSession.json"
+        lines.append(
+            "<h3>Vocal revision sessions</h3><p>"
+            + link(
+                prior,
+                "Open the retained vocal balance"
+                if guard["keep_parent"]
+                else "Open the previous vocal balance",
+            )
+            + " · "
+            + link(
+                folder / "MixSession.json",
+                "Inspect the held vocal edit"
+                if guard["keep_parent"]
+                else "Open the retained vocal edit",
+            )
+            + "</p>"
+        )
     if production.get("dry_bundle"):
         lines.append(
             "<h3>Retained dry balance</h3><p>"

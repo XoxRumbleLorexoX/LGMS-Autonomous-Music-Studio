@@ -33,6 +33,36 @@ def _check(path, expected):
         raise ValueError("Revision comparison audio changed")
 
 
+def checkpoint_origin(prefs):
+    """Older vocal jobs copied their comparison audio only after mastering."""
+    origin = prefs.get("vocal_revision", {})
+    return prefs.get("stem_revision") or (
+        origin if origin.get("parent_bundle") else None
+    )
+
+
+def parent_files(root, receipt):
+    from stem_session import pin_bundle
+
+    if receipt["retained"] == "OriginalComparison/Dry.wav" and not receipt.get(
+        "dry_stem_session"
+    ):
+        raise ValueError("This older session has no editable dry balance")
+    if receipt["retained"] == "Revision/Parent.wav" and not receipt.get(
+        "previous_premaster"
+    ):
+        raise ValueError("Previous balance lacks a verified premaster and controls")
+    session = media(root / receipt["stem_session"])
+    _, bundle = pin_bundle(session, receipt["stem_session_sha256"])
+    return {
+        "parent_premaster": str(media(root / receipt["premaster"])),
+        "parent_premaster_sha256": receipt["premaster_sha256"],
+        "parent_session": str(session),
+        "parent_bundle": bundle,
+        "parent_session_sha256": receipt["stem_session_sha256"],
+    }
+
+
 def backup_parent(folder, origin):
     parent = media(origin["parent_mix"])
     _check(parent, origin["parent_sha256"])
@@ -67,7 +97,11 @@ def render_guard(folder, report, checkpoint):
     candidate = Path(report["retained"])
     stem = "stem_revision" in report["preferences"]
     root = folder / "Revision"
-    previous = root / "Parent.wav" if stem else backup_parent(folder, origin)
+    previous = (
+        root / "Parent.wav"
+        if checkpoint_origin(report["preferences"])
+        else backup_parent(folder, origin)
+    )
     _check(previous, origin["parent_sha256"])
     if geometry(previous) != geometry(candidate):
         raise ValueError("Revision geometry mismatch")

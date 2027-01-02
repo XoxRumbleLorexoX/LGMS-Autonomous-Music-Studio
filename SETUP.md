@@ -693,13 +693,25 @@ After a new `vocal_edit_comparison` trial, record the listener's actual answer w
 
 > Queue the take I chose with `enqueue_vocal_choice` using that trial ID. Keep my previous mix. When the new job completes, check both technical reports and start a blind `vocal_revision_comparison` with the new job ID.
 
-The first command rechecks the trial previews, parent job and alternative stem before queueing. Pending trials, ties, neither, votes for the original and older trials without edit information cannot trigger a revision. Keep the original files and job folder in place. Use an authorised running worker to process the queue.
+The first command rebuilds the blind previews locally and checks the parent job and alternative stem. It confirms that the ballot is unchanged in the transaction that queues the revision. A changed decision stops submission. Pending trials, ties, neither, votes for the original and older trials without edit information cannot trigger a revision. Keep the original files and job folder in place. Use an authorised running worker to process the queue.
 
 The new job takes a fresh backup, keeps the original backing, optional reference, loudness target and frozen vocal policy, and uses just the chosen alternative as the lead. It omits the guide to avoid producing another round of corrections. Repeating the command for the same trial returns the current or completed job. Report.html and `review_result` identify the parent job and trial.
 
 ### Check a revision against the previous mix
 
-New vocal revisions save a verified copy of the previous job's retained mix as **Revision/Parent.wav**. LGMS checks the revision against its own dry stems first. It then compares that result with Parent.wav. A failure or review flag at either stage keeps Parent.wav as the playback and reference source. No project or earlier render is overwritten.
+For a current guided production, the worker backs up the previous retained audio, editable session and premaster before processing the listener-selected lead. Allow room for both balances. The mastering checkpoint includes these copies for recovery after interruption.
+
+| Local path | Contents |
+| --- | --- |
+| `Revision/Parent.wav` | Previous retained audio |
+| `Revision/ParentPremaster.wav` | Unmastered input for that balance |
+| `Revision/Editable/MixSession.json` | Previous controls and aligned stems |
+| `MixSession.json` | Processed trial with the selected lead |
+| `Review/Premaster.wav` | Unmastered processed trial |
+
+Use `verify_delivery` with the original manifest hash after moving a delivery within the audio root. Open `delivery.stem_session` and `delivery.premaster` to follow the retained version. A held revision points to the previous files. Its alternative vocal remains available for review. Older parent jobs without an editable session support audio-only rollback. For older dry balances with no matching dry session, start a new production from verified inputs.
+
+LGMS checks the revision against its own dry stems first. It then compares that result with Parent.wav. A failure or review flag at either stage keeps Parent.wav as the playback and reference source. No project or earlier render is overwritten.
 
 Open **Report.html** for the decision and any flagged seconds. **Revision/A.wav** plays the previous mix and **Revision/B.wav** plays the revision, matched within 0.2 LU. The local version can be the revised dry sum when processing was rejected. In `review_result`, check `revision_check.keep_parent`, `reasons` and `local_mix`. The previous mix remains available for rollback even after a pass.
 

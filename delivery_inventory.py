@@ -10,6 +10,7 @@ from bounce import digest
 from input_copies import ROLES
 from playback import PROFILES
 from projects import media
+from revision_guard import checkpoint_origin
 
 
 def _file(root, name):
@@ -112,12 +113,12 @@ def _expected(report, review):
         _pair(items, "OriginalComparison/", whole["previews"])
     if guard := report.get("revision_check"):
         items["Revision/Parent.wav"] = guard["comparison"]["source_sha256"]
-        origin = report.get("preferences", {}).get("stem_revision", {})
+        origin = checkpoint_origin(report.get("preferences", {})) or {}
         if sha := origin.get("parent_premaster_sha256"):
             items["Revision/ParentPremaster.wav"] = sha
         if prior := origin.get("parent_bundle"):
             if (
-                not report.get("stem_bundle")
+                not (report.get("stem_bundle") or "vocal" in inputs)
                 or prior["session_sha256"] != origin["parent_session_sha256"]
                 or origin["parent_sha256"] != items["Revision/Parent.wav"]
             ):
@@ -223,41 +224,6 @@ def inventory(root, report):
             "stem_session_sha256": bundle["session_sha256"],
             "stem_replay_error": replay["maximum_sample_error"],
         }
-        origin = report.get("preferences", {}).get("stem_revision", {})
-        if prior := origin.get("parent_bundle"):
-            from stem_session import verify_revision_controls
-
-            previous = verify_bundle(root / "Revision", prior)
-            verify_revision_controls(
-                _json(root, "Revision/Editable/MixSession.json"),
-                _json(root, "Editable/MixSession.json"),
-                origin,
-            )
-            held = report["revision_check"]["keep_parent"]
-            if held != (retained == "Revision/Parent.wav"):
-                raise ValueError("Retained stem decision changed")
-            session.update(
-                trial_stem_session="Editable/MixSession.json",
-                trial_stem_session_sha256=bundle["session_sha256"],
-                previous_stem_session="Revision/Editable/MixSession.json",
-                previous_stem_session_sha256=prior["session_sha256"],
-            )
-            if origin.get("parent_premaster_sha256"):
-                session.update(
-                    previous_premaster="Revision/ParentPremaster.wav",
-                    trial_premaster=premaster,
-                )
-                if held:
-                    premaster = session["previous_premaster"]
-            if held:
-                stems = [
-                    "Revision/Editable/" + name for name in sorted(prior["tracks"])
-                ]
-                session.update(
-                    stem_session=session["previous_stem_session"],
-                    stem_session_sha256=prior["session_sha256"],
-                    stem_replay_error=previous["maximum_sample_error"],
-                )
     if "MixSession.json" in files:
         from stem_session import verify_production_session
 
@@ -285,6 +251,42 @@ def inventory(root, report):
         stems = [
             "OriginalComparison/Editable/" + name for name in sorted(dry["tracks"])
         ]
+    origin = checkpoint_origin(report.get("preferences", {})) or {}
+    if prior := origin.get("parent_bundle"):
+        from stem_session import verify_bundle, verify_revision_controls
+
+        previous = verify_bundle(root / "Revision", prior)
+        if report.get("stem_bundle"):
+            verify_revision_controls(
+                _json(root, "Revision/Editable/MixSession.json"),
+                _json(root, "Editable/MixSession.json"),
+                origin,
+            )
+        elif origin["alternative_sha256"] != report["input_backups"]["vocal"]:
+            raise ValueError("Vocal revision input changed")
+        held = report["revision_check"]["keep_parent"]
+        if held != (retained == "Revision/Parent.wav"):
+            raise ValueError("Retained stem decision changed")
+        session.update(
+            trial_stem_session=session["stem_session"],
+            trial_stem_session_sha256=session["stem_session_sha256"],
+            previous_stem_session="Revision/Editable/MixSession.json",
+            previous_stem_session_sha256=prior["session_sha256"],
+        )
+        if origin.get("parent_premaster_sha256"):
+            session.update(
+                previous_premaster="Revision/ParentPremaster.wav",
+                trial_premaster=premaster,
+            )
+            if held:
+                premaster = session["previous_premaster"]
+        if held:
+            stems = ["Revision/Editable/" + name for name in sorted(prior["tracks"])]
+            session.update(
+                stem_session=session["previous_stem_session"],
+                stem_session_sha256=prior["session_sha256"],
+                stem_replay_error=previous["maximum_sample_error"],
+            )
     candidate = (
         retained == "Review/Candidate.wav" and report["technical_status"] == "pass"
     )

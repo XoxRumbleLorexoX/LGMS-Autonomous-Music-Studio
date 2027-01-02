@@ -374,9 +374,9 @@ def _produce(
     originals = dict(zip(roles, paths, strict=True))
     backup = dict(zip(roles, hashes, strict=True))
     copies = snapshot_inputs(folder, originals, backup)
-    if origin := prefs.get("stem_revision"):
-        from revision_guard import backup_parent
+    from revision_guard import backup_parent, checkpoint_origin
 
+    if origin := checkpoint_origin(prefs):
         checkpoint("backup_parent_mix")
         backup_parent(folder, origin)
         if prior := origin.get("parent_bundle"):
