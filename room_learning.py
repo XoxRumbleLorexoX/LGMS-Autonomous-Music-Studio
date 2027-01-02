@@ -75,6 +75,10 @@ def room_preferences(
 ) -> dict:
     """Replay up to 12 distinct personal room votes for this setting. Specify with_backing
     for take-plus-backing trials. This reports a recommendation only, never a release vote."""
+    return _policy(style, with_backing, impulse, decay_s, predelay_ms, return_db)
+
+
+def _policy(style, with_backing, impulse, decay_s, predelay_ms, return_db, exclude=()):
     validate_room(impulse, decay_s, predelay_ms, return_db)
     if style is None:
         style = studio_preferences().get("style", "")
@@ -95,7 +99,7 @@ def room_preferences(
         ).fetchall()
     counts = dict.fromkeys(("dry", "room", "tie", "neither"), 0)
     trials = []
-    seen = set()
+    seen = set(exclude)
     invalid = repeated = legacy = 0
     for row in rows:
         try:

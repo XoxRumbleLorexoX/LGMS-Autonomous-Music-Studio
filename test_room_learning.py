@@ -13,6 +13,7 @@ import jobs
 import listening
 import room
 import room_learning as learn
+from room_session import prepare_room_session
 
 
 class Learning(unittest.TestCase):
@@ -97,7 +98,14 @@ class Learning(unittest.TestCase):
             )
         jobs.save_preference("style", "new style")
         self.assertFalse(learn.room_preferences()["trial_ids"])
-        result = learn.room_preferences(" AMBIENT ")
+        wavfile.write(
+            self.root / "new.wav",
+            16000,
+            rng.integers(-4500, 4500, 32000, dtype=np.int16),
+        )
+        prepared = prepare_room_session("new.wav", style=" AMBIENT ")
+        result = prepared["policy"]
+        self.assertEqual(prepared["selected"], "room", prepared)
         self.assertEqual(result["counts"]["room"], 3)
         self.assertEqual(result["recommendation"], "room")
         self.assertFalse(result["release_approved"])

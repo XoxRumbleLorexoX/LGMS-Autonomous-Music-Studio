@@ -458,8 +458,8 @@
     "group": "Mix",
     "name": "Reverb",
     "status": "tested",
-    "route": "render_audio / convolution_reverb / room_comparison / room_preferences",
-    "scope": "offline stereo room simulation and local impulse responses, aligned wet stems, full tails, blind comparisons and replay of style-specific personal votes on synthetic PCM"
+    "route": "render_audio / convolution_reverb / room_comparison / room_preferences / prepare_room_session",
+    "scope": "offline stereo room simulation and local impulse responses, editable return with matched comparisons, learned selection, dry fallback and worker handoff on synthetic PCM"
   },
   {
     "group": "Mix",
