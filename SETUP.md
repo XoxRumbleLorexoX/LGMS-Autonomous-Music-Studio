@@ -456,6 +456,8 @@ Use `enqueue_stem_revision` with a completed production job ID and [stem edits](
 3. Open **Previous mix and stem revision** in **Report.html** for the labelled comparison. **Revision/A.wav** is the prior retained audio and **Revision/B.wav** is the proposed version. The previews are matched within 0.2 LU. Technical checks include silent channels, local level changes, polarity, mono compatibility and loudness range.
 4. Read `review_result.delivery.retained` for the selected audio. A hold keeps the previous mix. The **Editable** folder still documents the attempted change. To try another edit, pass the latest job ID to `enqueue_stem_revision`. After a hold, LGMS uses the earlier balance identified by `stem_revision.base_job`, so rejected controls do not carry forward.
 
+**If a request times out**, repeat the same call with the same parent ID. For requests submitted since this update, `enqueue_stem_revision` and `stem_balance_review(enqueue=true)` reuse the saved job and return `existing=true` when the edits, review evidence and preferences match. Keep the order of edits and numeric values unchanged. A paused job stays paused. Check `review_status` before resuming. Cancelled, failed or interrupted jobs stay stopped unless you deliberately submit the same request with `retry_terminal=true`. That starts a new copy. A crash before the queue transaction commits can leave an unqueued folder. LGMS preserves it.
+
 Two consecutive holds stop that chain. An accepted technical revision resets the count. A pass establishes technical eligibility only. Musical preference and release approval still require human judgement. This command processes local WAV sessions and never changes GarageBand controls.
 
 ## Evidence for real listening and project sessions

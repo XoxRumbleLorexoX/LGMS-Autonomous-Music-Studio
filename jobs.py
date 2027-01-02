@@ -241,6 +241,7 @@ def _queue_production(
     expected_session_sha256,
     *,
     revision=None,
+    frozen_preferences=None,
 ):
     from vocal_harmony import harmony_request
 
@@ -260,7 +261,11 @@ def _queue_production(
 
     if guide and not vocal:
         raise ValueError("A guide requires a separate isolated vocal")
-    prefs = studio_preferences()
+    prefs = (
+        studio_preferences()
+        if frozen_preferences is None
+        else frozen_preferences.copy()
+    )
     if revision:
         prefs["stem_revision"] = revision
     if vocal:
@@ -326,24 +331,29 @@ def _queue_production(
     )
 
 
-def enqueue_stem_revision(job: str, edits: list[dict]) -> dict:
-    """Render an edited copy of a completed job's stem session and queue a comparison to its retained audio. Use mix_stems edits. Stop after two consecutive technical holds. No release approval."""
+def enqueue_stem_revision(
+    job: str, edits: list[dict], retry_terminal: bool = False
+) -> dict:
+    """Render an edited copy of a completed job's stem session and queue a comparison to its retained audio. Use mix_stems edits. Stop after two consecutive technical holds. Use retry_terminal only to restart cancelled, failed or interrupted requests. No release approval."""
     if not edits:
         raise ValueError("Supply a stem edit")
-    return _stem_revision(job, edits)
+    return _stem_revision(job, edits, retry_terminal=retry_terminal)
 
 
 def stem_balance_review(
-    job: str, lead_track: int, backing_track: int, enqueue: bool = False
+    job: str,
+    lead_track: int,
+    backing_track: int,
+    enqueue: bool = False,
+    retry_terminal: bool = False,
 ) -> dict:
-    """Check sustained presence-band competition between two one-based tracks in a completed stem job. Optionally queue one conservative full-track trim on a copy. Requires listening."""
-    return _stem_revision(job, None, (lead_track, backing_track), enqueue)
+    """Check sustained presence-band competition between two one-based tracks in a completed stem job. Optionally queue one conservative full-track trim on a copy. Use retry_terminal only to restart cancelled, failed or interrupted requests. Requires listening."""
+    return _stem_revision(
+        job, None, (lead_track, backing_track), enqueue, retry_terminal
+    )
 
 
-def _stem_revision(job, edits, pair=None, enqueue=False):
-    from reference_pair import geometry
-    from stem_session import mix_stems
-
+def _stem_revision(job, edits, pair=None, enqueue=False, retry_terminal=False):
     with database() as db:
         row = get(db, job)
         if stopped(db):
@@ -378,8 +388,9 @@ def _stem_revision(job, edits, pair=None, enqueue=False):
         receipt = base["delivery"]
         root = Path(base["report"]).parent
     session = media(root / receipt["stem_session"])
+    advice = None
     if pair:
-        from stem_advice import confirm, diagnose
+        from stem_advice import diagnose
 
         advice = diagnose(session, receipt["stem_session_sha256"], *pair)
         if previous.get("balance_review") and previous["balance_review"][
@@ -393,15 +404,6 @@ def _stem_revision(job, edits, pair=None, enqueue=False):
         if not enqueue or not advice["edits"]:
             return advice
         edits = advice["edits"]
-    version = mix_stems(
-        session=str(session),
-        edits=edits,
-        expected_sha256=receipt["stem_session_sha256"],
-    )
-    if geometry(parent) != geometry(Path(version["mix"])):
-        raise ValueError("Preserve the channel count for a revision")
-    if version["mix_sha256"] == json.loads(session.read_text())["mix_sha256"]:
-        raise ValueError("Edits did not change the mix")
     origin = {
         "parent_job": job,
         "parent_mix": str(parent),
@@ -411,7 +413,77 @@ def _stem_revision(job, edits, pair=None, enqueue=False):
         "prior_holds": holds,
         "edits": edits,
     }
-    if pair:
+    prefs = studio_preferences()
+    identity = json.dumps([origin, advice, prefs], sort_keys=True, allow_nan=False)
+    request = hashlib.sha256(identity.encode()).hexdigest()
+    origin["request_sha256"] = request
+    # Serialize only competing submissions. Never hold a database transaction
+    # while rendering, checking files or waiting on another process.
+    with (state_dir() / f"stem-{request[:2]}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        existing = _previous_stem_request(origin, retry_terminal)
+        if existing:
+            return existing
+        return _submit_stem(row, spec, session, origin, advice, prefs)
+
+
+def _previous_stem_request(origin, retry_terminal):
+    from stem_session import pin_bundle
+
+    with database() as db:
+        if stopped(db):
+            raise ValueError("Worker stopped locally")
+        row = db.execute(
+            """SELECT jobs.* FROM jobs JOIN productions ON jobs.id=productions.job
+               WHERE jobs.sha LIKE 'pass:stems:%' AND instr(productions.spec, ?) > 0
+               ORDER BY jobs.rowid DESC LIMIT 1""",
+            (json.dumps({"request_sha256": origin["request_sha256"]})[1:-1],),
+        ).fetchone()
+    if row is None:
+        return None
+    spec = production_spec(row)
+    saved = spec["preferences"]["stem_revision"]
+    if any(saved[k] != v for k, v in origin.items()):
+        raise ValueError("Stored stem request changed")
+    state = row["state"]
+    terminal = state in ("cancelled", "failed", "interrupted")
+    if terminal and retry_terminal:
+        return None
+    session = Path(row["source"]).with_name("MixSession.json")
+    if state == "complete":
+        review_result(row["id"])
+    elif not terminal:
+        check_source(row)
+        _, bundle = pin_bundle(session, spec["stem_bundle"]["session_sha256"])
+        if bundle != spec["stem_bundle"]:
+            raise ValueError("Queued stem bundle changed")
+    return {
+        "job": row["id"],
+        "state": state,
+        "existing": True,
+        "stem_revision": saved,
+        "session": str(session),
+        "release_approved": False,
+    }
+
+
+def _submit_stem(row, spec, session, origin, advice, prefs):
+    from reference_pair import geometry
+    from stem_session import mix_stems
+
+    parent = Path(origin["parent_mix"])
+    version = mix_stems(
+        session=str(session),
+        edits=origin["edits"],
+        expected_sha256=origin["parent_session_sha256"],
+    )
+    if geometry(parent) != geometry(Path(version["mix"])):
+        raise ValueError("Preserve the channel count for a revision")
+    if version["mix_sha256"] == json.loads(session.read_text())["mix_sha256"]:
+        raise ValueError("Edits did not change the mix")
+    if advice:
+        from stem_advice import confirm
+
         origin["balance_review"] = confirm(advice, version)
     queued = _queue_production(
         version["session"],
@@ -423,6 +495,7 @@ def _stem_revision(job, edits, pair=None, enqueue=False):
         None,
         version["session_sha256"],
         revision=origin,
+        frozen_preferences=prefs,
     )
     return {
         **queued,

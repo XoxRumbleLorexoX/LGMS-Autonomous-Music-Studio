@@ -64,6 +64,9 @@ class Advice(unittest.TestCase):
         self.assertEqual(advice["status"], "suggested")
         self.assertFalse(jobs.worker())
         child = jobs.stem_balance_review(parent, 2, 1, True)
+        repeated = jobs.stem_balance_review(parent, 2, 1, True)
+        self.assertTrue(repeated["existing"])
+        self.assertEqual(repeated["job"], child["job"])
         trial = child["stem_revision"]["balance_review"]
         self.assertEqual(trial["trial_competing_windows"], 16)
         self.assertAlmostEqual(

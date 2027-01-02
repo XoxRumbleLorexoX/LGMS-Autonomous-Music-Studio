@@ -90,6 +90,32 @@ class Revision(unittest.TestCase):
         with self.assertRaises(ValueError):
             jobs.review_result(second)
 
+    def test_parallel_submissions(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        edits = [{"track": 1, "gain_db": -1.5}]
+        before = set(self.root.glob("LGMS-Mix-*"))
+
+        def submit():
+            return jobs.enqueue_stem_revision(self.parent, edits)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: submit(), range(2)))
+        self.assertEqual(sum(item["existing"] for item in results), 1)
+        child = results[0]["job"]
+        self.assertEqual(results[1]["job"], child)
+        self.assertEqual(len(set(self.root.glob("LGMS-Mix-*")) - before), 1)
+        jobs.control_review(child, "pause")
+        self.assertEqual(submit()["state"], "paused")
+        jobs.control_review(child, "cancel")
+        self.assertEqual(submit()["state"], "cancelled")
+        retry = jobs.enqueue_stem_revision(self.parent, edits, retry_terminal=True)
+        self.assertNotEqual(retry["job"], child)
+        self.assertEqual(submit()["job"], retry["job"])
+        Path(retry["session"]).write_text("{}")
+        with self.assertRaisesRegex(ValueError, "session changed"):
+            submit()
+
     def test_small_change(self):
         job = jobs.enqueue_stem_revision(self.parent, [{"track": 1, "gain_db": -0.5}])[
             "job"
@@ -117,6 +143,11 @@ class Revision(unittest.TestCase):
         )
         self.assertEqual(result["technical_status"], "pass")
         self.assertEqual(result["retained"], result["revision_check"]["local_mix"])
+        repeated = jobs.enqueue_stem_revision(
+            self.parent, [{"gain_db": -0.5, "track": 1}]
+        )
+        self.assertEqual(repeated["job"], job)
+        self.assertEqual(repeated["state"], "complete")
         data = json.loads(Path(result["delivery"]["manifest"]).read_text())
         data["revision_check"]["keep_parent"] = True
         Path(result["delivery"]["manifest"]).write_text(json.dumps(data))
