@@ -23,6 +23,7 @@ from input_copies import ROLES, snapshot_inputs, verify_inputs
 from jobs import studio_preferences
 from listening import freeze_policy
 from outcome import HOLD, mix_review, stem_review
+from pitch_preview import render_pitch, verify_pitch
 from playback import render_checks
 from projects import media
 from reference_pair import render_reference
@@ -271,7 +272,7 @@ def production_pass(
 ) -> dict:
     """Run a technical production pass on a mix or on backing plus isolated aligned vocal.
     Supply vocal only when source contains no lead vocal. Optional local reference adds band statistics and matched listening previews.
-    Optional guide is an aligned isolated vocal take for pitch and timing review only.
+    An aligned isolated guide enables review and, in adaptive mode, a separate pitch alternative. It never enters the mix.
     Set vocal_chain dry to retain stem balance, adaptive to process, or learn to use personal trials.
     Creates a versioned mix, playback checks, matched previews, measurements and local report.
     """
@@ -298,6 +299,7 @@ def _produce(
     arrangement=None,
     save_review=None,
     guide="",
+    include_pitch=True,
 ):
     history = []
     hook = checkpoint
@@ -369,6 +371,8 @@ def _produce(
         )
         checkpoint("deess")
         adaptive = prefs.get("vocal_policy", {}).get("mode", "adaptive") == "adaptive"
+        if guide and adaptive and include_pitch:
+            report["pitch_requested"] = True
         if adaptive:
             voice, report["deess"] = deess(voice, rate)
         else:
@@ -527,6 +531,14 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
     checkpoint("playback_profiles")
     report["playback"] = render_checks(folder, final, rate, retained)
     del final
+    if report.get("pitch_requested"):
+        checkpoint("pitch_alternative")
+        hashes_by_role = report["input_backups"]
+        copies = verify_inputs(folder / "Inputs", hashes_by_role)
+        report["pitch_preview"] = render_pitch(
+            folder, copies, report["diagnosis"]["vocal_review"], checkpoint
+        )
+        verify_pitch(folder, hashes_by_role, report["pitch_preview"])
     if "reference" in report.get("input_backups", {}):
         report["reference_comparison"] = render_reference(
             folder,
@@ -568,6 +580,7 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
         "outcomes": report.get("outcomes"),
         "playback": report["playback"],
         "reference_comparison": report.get("reference_comparison"),
+        "pitch_preview": report.get("pitch_preview"),
         "priorities": report["priorities"],
         "release_approved": False,
     }

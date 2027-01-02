@@ -147,6 +147,8 @@ class Lead(unittest.TestCase):
         mix = wavfile.read(root / "VocalMix.wav")[1] / 2**31
         np.testing.assert_allclose(mix, bed + lead, atol=1e-7)
         self.assertFalse(result["release_approved"])
+        self.assertIsNone(result["pitch_preview"])
+        self.assertFalse((root / "Pitch").exists())
 
     @unittest.skipUnless(shutil.which("ffprobe"), "ffprobe required")
     def test_guard_guide(self):

@@ -432,6 +432,24 @@ For a full production, supply `source` (instrumental), `vocal` (isolated lead) a
 
 LGMS checks the stronger channel in 80 ms windows every 20 ms. It estimates fundamentals in the 65–900 Hz range and requires at least 18 consecutive qualifying frames for a sustained pitch. It skips spans with a central 80% pitch range over 30 cents. The first 40 flagged spans and first 40 entry differences are shown with total counts. Strong vibrato, slides, layered voices, bleed and octave errors can create missing or misleading readings. A clear list can mean insufficient stable material. Check flagged passages by ear. The tool applies no automatic pitch or timing correction.
 
+## Audition a pitch alternative
+
+> Run `pitch_preview` with Lead.wav as the source and Guide.wav as the guide. Keep my original performance intact and give me the matched comparison and timing of each edit.
+
+Supply two isolated, single-voice WAVs of the same part with matching start, duration and sample rate. Use an authorised guide that represents the intended pitch. The guide supplies measurements only. LGMS creates a private folder containing verified input copies, a decision log in **Pitch.json** and, when the checks pass, these files.
+
+| File | Purpose |
+| --- | --- |
+| Pitch/A.wav | Original vocal preview |
+| Pitch/B.wav | Adjusted vocal preview matched within 0.2 LU |
+| Pitch/Alternative.wav | Full-length isolated 32-bit PCM vocal with the accepted local edits |
+
+For a new `production_pass` or `enqueue_production` with a guide and adaptive vocal treatment, the same check runs automatically. Use **Optional pitch alternative** in Report.html or read `pitch_preview` from the result. The decision log is part of Production.json. Dry jobs skip this step. The lead in the main mix keeps its original tuning. To audition the alternative in context, use it as the isolated vocal in a fresh pass with the same backing. Keep the original pass for comparison.
+
+The processor considers up to 40 reported offsets and attempts only stable passages 25–60 cents from the guide. It reserves 80 ms at either end, then requires 0.6–12 seconds and at most 800,000 frames inside those margins. It blends nearby periods of the source vocal with smooth transitions and a shared stereo timing map. A proposed edit must move the centre at least 8 cents closer, leave at most 24 cents of error and avoid crossing the guide. Two consecutive failed attempts stop exploration. LGMS rejects excessive level changes and requires the alternative to measure at or below −1 dBTP and within 0.5 LU of the source before matching previews.
+
+If `status` is `unchanged`, read `reason` and `decisions`. No alternative passed all checks. A sustained difference can be intentional. Check timbre, articulation and the edges of edited passages by ear. The tests use synthetic tones. This tool does not correct timing, evaluate lyrics or establish that a real performance sounds better. Keep the whole folder local.
+
 ## Make room for the lead
 
 > Run `production_pass` on Backing.wav with Lead.wav as the isolated vocal and `vocal_chain="adaptive"`. Show me the affected bands, the first three places to listen and the matched comparison.

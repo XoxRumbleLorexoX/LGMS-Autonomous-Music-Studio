@@ -189,7 +189,7 @@ def enqueue_production(
     vocal_chain: str = "",
     guide: str = "",
 ) -> dict:
-    """Queue a local WAV production pass, freezing the inputs and preferences. Optional guide is an aligned isolated vocal take for pitch and timing review only. Use vocal_chain dry, adaptive or learn only for isolated vocals."""
+    """Queue a local WAV production pass, freezing the inputs and preferences. An aligned isolated guide enables review and a separate adaptive pitch alternative, never part of the mix. Use vocal_chain dry, adaptive or learn only for isolated vocals."""
     from listening import freeze_policy
 
     if guide and not vocal:
@@ -235,7 +235,7 @@ def enqueue_production(
         {
             "paths": paths,
             "whole_mix": "vocal" in paths,
-            "report_version": 6,
+            "report_version": 7,
             "hashes": {k: digest(Path(v)) for k, v in paths.items()},
             "target": float(target),
             "preferences": prefs,
@@ -610,6 +610,19 @@ def verify_output(row, details=None, *, verified_review=None):
                     raise ValueError("Vocal review basis does not match queued inputs")
             policy = spec["preferences"].get("vocal_policy", {})
             vocal = production.get("vocal", {})
+            pitch_requested = (
+                spec.get("report_version", 0) >= 7
+                and "guide" in hashes
+                and policy.get("mode") == "adaptive"
+            )
+            if pitch_requested != ("pitch_preview" in production):
+                raise ValueError("Pitch alternative decision missing or unexpected")
+            if pitch_requested:
+                from pitch_preview import verify_pitch
+
+                verify_pitch(parent, hashes, production["pitch_preview"])
+                if details is not None:
+                    details["pitch_preview"] = production["pitch_preview"]
             if "processor" in policy:
                 expected = "dry" if policy["mode"] == "dry" else policy["processor"]
                 if vocal.get("processor") != expected:
@@ -919,6 +932,7 @@ def child(job, parent):
             checkpoint=checkpoint,
             preferences=spec["preferences"],
             guide=paths.get("guide", ""),
+            include_pitch=spec.get("report_version", 0) >= 7,
             baseline=paths.get("baseline"),
             mixer=spec.get("mixer"),
             arrangement=spec.get("arrangement"),

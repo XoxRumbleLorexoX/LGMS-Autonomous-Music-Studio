@@ -280,7 +280,7 @@ def write_report(folder, production, review):
             else f"the nearest equal-tempered pitch at A4 = {performance['a4_hz']:.1f} Hz"
         )
         lines.append(
-            f"<p>Periodic frames {100 * performance['voiced_fraction']:.1f}% · {pitch['stable_spans']} stable spans · {pitch['flagged']} offsets of at least 25 cents. Compared with {basis}. Positive values are higher. Intentional phrasing and alternative tunings can explain offsets. No tuning applied.</p>"
+            f"<p>Periodic frames {100 * performance['voiced_fraction']:.1f}% · {pitch['stable_spans']} stable spans · {pitch['flagged']} offsets of at least 25 cents. Compared with {basis}. Positive values are higher. Intentional phrasing and alternative tunings can explain offsets. The main mix keeps the original tuning.</p>"
         )
         if entries := performance.get("entries"):
             lines.append(
@@ -304,6 +304,30 @@ def write_report(folder, production, review):
                     f"<li>{event['start_s']:.2f}–{event['end_s']:.2f} s · {event['offset_cents']:+.1f} cents · periodicity {event['periodicity']:.2f}</li>"
                 )
             lines.append("</ul></details>")
+    if alt := production.get("pitch_preview"):
+        lines.append("<h3>Optional pitch alternative</h3>")
+        if alt["status"] == "preview":
+            root = folder / "Pitch"
+            lines.append(
+                "<p>Isolated vocal only. The main mix is unchanged. Check tone, breaths and transitions before choosing this version.</p>"
+            )
+            lines.append(
+                "<p>"
+                + link(root / "Alternative.wav", "Alternative vocal stem")
+                + " · "
+                + link(root / "A.wav", "Original preview")
+                + " · "
+                + link(root / "B.wav", "Adjusted preview")
+                + "</p>"
+            )
+            lines.append("<ul>")
+            for edit in alt["edits"]:
+                lines.append(
+                    f"<li>{edit['start_frame'] / alt['rate']:.3f}–{edit['end_frame'] / alt['rate']:.3f} s · centre offset {edit['before_cents']:+.2f} to {edit['after_cents']:+.2f} cents</li>"
+                )
+            lines.append("</ul>")
+        else:
+            lines.append("<p>No alternative saved. " + escape(alt["reason"]) + ".</p>")
     outcomes = production.get("outcomes")
     if outcomes:
         lines.append(

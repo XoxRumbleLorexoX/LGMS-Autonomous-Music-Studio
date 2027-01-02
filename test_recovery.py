@@ -120,6 +120,32 @@ class Resume(unittest.TestCase):
                 db.execute("SELECT * FROM delivery_checkpoints").fetchall()
             )
 
+    def test_recover_pitch_alternative(self):
+        t = np.arange(72000) / 24000
+        wavfile.write(
+            self.root / "voice.wav",
+            24000,
+            (np.sin(2 * np.pi * 225 * t) * 3000).astype("int16"),
+        )
+        old = self.crash("voice.wav", guide="guide.wav")
+        self.assertFalse((old / "Pitch").exists())
+        self.assertTrue(jobs.worker())
+        result = jobs.review_result(self.job)
+        self.assertTrue(result["recovered_from_master"])
+        alt = result["pitch_preview"]
+        self.assertEqual(alt["status"], "preview")
+        self.assertFalse(alt["applied_to_mix"])
+        folder = Path(result["report"]).parent
+        self.assertEqual(
+            jobs.digest(folder / "Pitch/Alternative.wav"), alt["alternative_sha256"]
+        )
+        self.assertEqual(
+            jobs.digest(old / "Lead.wav"), jobs.digest(folder / "Lead.wav")
+        )
+        steps = [x["stage"] for x in result["history"]]
+        self.assertEqual(steps.count("pitch_alternative"), 1)
+        self.assertEqual(steps.count("master"), 1)
+
     def test_recover_reference(self):
         old = self.crash(reference="voice.wav")
         self.assertFalse((old / "ReferenceComparison").exists())

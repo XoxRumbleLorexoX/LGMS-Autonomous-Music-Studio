@@ -7,6 +7,7 @@ from mcp.server.fastmcp import FastMCP
 from audio_metrics import measure
 from alignment import align_captures
 from vocal_review import vocal_review
+from pitch_preview import pitch_preview
 from editable import arrangement_copy, arrangement_pass, arrangement_preflight, verify_arrangement_copy
 from accompaniment import project_sketch, region_arrangement
 
@@ -75,6 +76,7 @@ mcp.tool()(audition)
 mcp.tool()(acceptance_status)
 mcp.tool()(diagnose_audio)
 mcp.tool()(vocal_review)
+mcp.tool()(pitch_preview)
 mcp.tool()(production_pass)
 mcp.tool()(align_captures)
 mcp.tool()(blind_compare)
