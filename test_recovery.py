@@ -35,6 +35,22 @@ jobs.child(sys.argv[1],os.getppid())
 """
 
 
+FINAL_CRASH = """
+import os,sys,jobs,production
+publish=production.publish_manifest
+def interrupt(folder,report,save_hash):
+    if sys.argv[2]=="before":
+        def stop(sha):
+            save_hash(sha)
+            os._exit(79)
+        publish(folder,report,stop)
+    publish(folder,report,save_hash)
+    os._exit(79)
+production.publish_manifest=interrupt
+jobs.child(sys.argv[1],os.getppid())
+"""
+
+
 @unittest.skipUnless(
     shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required"
 )
@@ -70,6 +86,75 @@ class Resume(unittest.TestCase):
         snapshot = jobs.review_status(self.job)
         self.assertEqual(snapshot["stage"], "master_checkpoint")
         return Path(snapshot["folder"])
+
+    def crash_at_final(self, mode):
+        job = jobs.enqueue_production("back.wav")["job"]
+        with jobs.database() as db:
+            db.execute("UPDATE jobs SET attempts=1 WHERE id=?", (job,))
+            jobs.mark(db, job, "running", "preflight")
+        run = subprocess.run(
+            [sys.executable, "-c", FINAL_CRASH, job, mode],
+            cwd=Path(jobs.__file__).parent,
+            start_new_session=True,
+            timeout=150,
+            check=False,
+        )
+        self.assertEqual(run.returncode, 79)
+        status = jobs.review_status(job)
+        self.assertEqual(status["stage"], "production_manifest")
+        self.assertTrue(status["recorded_manifest_sha256"])
+        return (
+            job,
+            Path(status["folder"]) / "Production.json",
+            status["recorded_manifest_sha256"],
+        )
+
+    def test_exit_after_publication(self):
+        job, path, sha = self.crash_at_final("after")
+        self.assertEqual(jobs.digest(path), sha)
+        self.assertFalse(jobs.worker())
+        self.assertEqual(jobs.review_status(job)["attempts"], 1)
+        self.assertEqual(jobs.review_result(job)["delivery"]["manifest_sha256"], sha)
+        self.assertEqual(
+            sum(h["stage"] == "master" for h in jobs.review_status(job)["history"]), 1
+        )
+        with jobs.database() as db:
+            row = jobs.get(db, job)
+            self.assertIsNone(
+                db.execute(
+                    "SELECT * FROM delivery_checkpoints WHERE job=?", (job,)
+                ).fetchone()
+            )
+        alias = path.parent / "alias.json"
+        os.link(path, alias)
+        with self.assertRaisesRegex(ValueError, "Incomplete production"):
+            jobs.review_result(job)
+        alias.unlink()
+        path.write_bytes(path.read_bytes() + b" ")
+        with self.assertRaisesRegex(ValueError, "worker record"):
+            jobs.review_result(job)
+        with jobs.database() as db:
+            jobs.mark(db, job, "running", "production_manifest")
+        with self.assertRaisesRegex(ValueError, "already recorded"):
+            jobs._save_hash(row, jobs.digest(path))
+        self.assertFalse(jobs.worker())
+        self.assertEqual(jobs.review_status(job)["state"], "interrupted")
+        self.assertEqual(jobs.review_status(job)["recorded_manifest_sha256"], sha)
+
+    def test_exit_before_publication(self):
+        job, path, sha = self.crash_at_final("before")
+        self.assertFalse(path.exists())
+        self.assertTrue(jobs.worker())
+        status = jobs.review_status(job)
+        self.assertEqual(status["state"], "complete", status["detail"])
+        self.assertEqual(status["attempts"], 2)
+        self.assertNotEqual(status["recorded_manifest_sha256"], sha)
+        self.assertEqual(
+            status["recorded_manifest_sha256"],
+            jobs.digest(Path(status["folder"]) / "Production.json"),
+        )
+        self.assertTrue(jobs.review_result(job)["recovered_from_master"])
+        self.assertFalse(path.exists())
 
     def test_recover_voice_and_pause(self):
         old = self.crash("voice.wav", guide="guide.wav")

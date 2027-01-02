@@ -44,6 +44,23 @@ class Queue(unittest.TestCase):
         self.assertEqual(jobs.digest(self.src), original)
         self.assertEqual(result["attempts"], 1)
         selected = jobs.review_result(self.job)
+        path = Path(result["folder"]) / "Review.json"
+        raw = path.read_bytes()
+        self.assertEqual(selected["recorded_manifest_sha256"], jobs.digest(path))
+        self.assertEqual(result["recorded_manifest_sha256"], jobs.digest(path))
+        path.write_bytes(raw + b" ")
+        with self.assertRaisesRegex(ValueError, "worker record"):
+            jobs.review_result(self.job)
+        path.write_bytes(raw)
+        with jobs.database() as db:
+            db.execute("UPDATE output_hashes SET sha=NULL WHERE job=?", (self.job,))
+        with self.assertRaisesRegex(ValueError, "Missing recorded manifest"):
+            jobs.review_result(self.job)
+        with jobs.database() as db:
+            db.execute(
+                "UPDATE output_hashes SET sha=? WHERE job=?",
+                (jobs.digest(path), self.job),
+            )
         self.assertEqual(selected["selected_file"], "Candidate.wav")
         self.assertEqual(selected["trials"][0]["method"], "gain")
         vote = jobs.review_decision(self.job, "prefer_A", "Keep dynamics")
@@ -59,6 +76,24 @@ class Queue(unittest.TestCase):
         self.assertFalse(jobs.worker())
         self.assertEqual(self.status()["state"], "interrupted")
         self.assertEqual(self.status()["attempts"], 1)
+
+    def test_existing_queue_upgrade(self):
+        self.assertTrue(jobs.worker())
+        path = Path(self.status()["folder"]) / "Review.json"
+        before = jobs.digest(path)
+        # Simulate a local queue created before the output hash table existed.
+        with jobs.database() as db:
+            db.execute("DROP TABLE output_hashes")
+        self.assertIsNone(self.status()["recorded_manifest_sha256"])
+        self.assertIsNone(jobs.review_result(self.job)["recorded_manifest_sha256"])
+        self.assertEqual(jobs.digest(path), before)
+        new = jobs.enqueue_review("test.wav", -18)["job"]
+        with jobs.database() as db:
+            self.assertIsNotNone(
+                db.execute(
+                    "SELECT job FROM output_hashes WHERE job=?", (new,)
+                ).fetchone()
+            )
 
     def test_controls(self):
         self.assertTrue(jobs.enqueue_review(str(self.src))["existing"])

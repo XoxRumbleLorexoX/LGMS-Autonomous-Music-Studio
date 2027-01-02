@@ -75,6 +75,9 @@ def database():
             db.execute("""CREATE TABLE IF NOT EXISTS early_retries(
                 job TEXT PRIMARY KEY REFERENCES jobs(id), sha TEXT NOT NULL,
                 source TEXT NOT NULL, target REAL NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS output_hashes(
+                job TEXT PRIMARY KEY REFERENCES jobs(id),attempt INTEGER NOT NULL,
+                sha TEXT)""")
             balance_queue.schema(db)
             db.execute("BEGIN IMMEDIATE")
             yield db
@@ -725,6 +728,7 @@ def _enqueue(
         )
         if spec is not None:
             db.execute("INSERT INTO productions VALUES(?,?)", (job, spec))
+        db.execute("INSERT INTO output_hashes VALUES(?,0,NULL)", (job,))
         balance_queue.stage(db, job, auto_balance, parent)
         mark(db, job, "queued", "pending")
         return {"job": job, "existing": False}
@@ -838,6 +842,7 @@ def review_status(job: str = "") -> dict:
             k: row[k] for k in ("id", "state", "stage", "target", "attempts", "detail")
         }
         result.update(balance_queue.status(db, job))
+        result["recorded_manifest_sha256"] = _recorded_hash(db, row)
         result["kind"] = "production" if row["sha"].startswith("pass:") else "review"
         result["history"] = [
             dict(r)
@@ -950,15 +955,58 @@ def _verify_comparison(parent, production, status, baseline_hash=None):
     return overall
 
 
+def _save_hash(row, sha):
+    """Pin a worker attempt before linking its final file. Never replace a pin on the same attempt."""
+    with database() as db:
+        current = get(db, row["id"])
+        if (
+            stopped(db)
+            or current["state"] not in ("running", "pausing")
+            or any(
+                current[key] != row[key]
+                for key in ("attempts", "sha", "source", "target")
+            )
+        ):
+            raise ValueError("Job changed before final manifest")
+        written = db.execute(
+            """INSERT INTO output_hashes VALUES(?,?,?)
+            ON CONFLICT(job) DO UPDATE SET attempt=excluded.attempt,sha=excluded.sha
+            WHERE output_hashes.attempt<excluded.attempt""",
+            (row["id"], row["attempts"], sha),
+        )
+        if written.rowcount != 1:
+            raise ValueError("Manifest already recorded for this attempt")
+
+
+def _recorded_hash(db, row, *, require=False):
+    saved = db.execute(
+        "SELECT attempt,sha FROM output_hashes WHERE job=?", (row["id"],)
+    ).fetchone()
+    if saved is None:
+        return None  # Existing jobs completed before this schema.
+    if saved["attempt"] == row["attempts"] and saved["sha"]:
+        return saved["sha"]
+    if require:
+        raise ValueError("Missing recorded manifest for this attempt")
+    return None
+
+
 def verify_output(row, details=None, *, verified_review=None):
     check_source(row)
     root = review_dir(row)
     if root.resolve() != root or not root.is_dir():
         raise ValueError("Missing output")
     path = root / "Review.json"
-    if path.is_symlink() or not path.is_file() or path.stat().st_size > 2_000_000:
-        raise ValueError("Missing manifest")
-    report = json.loads(path.read_text())
+    if (
+        path.is_symlink()
+        or not path.is_file()
+        or path.stat().st_nlink != 1
+        or path.stat().st_size > 2_000_000
+    ):
+        raise ValueError("Missing or linked review manifest")
+    record_path = path
+    raw = path.read_bytes()
+    report = json.loads(raw)
     from review import verify_trials
 
     verify_trials(root, report)
@@ -970,10 +1018,13 @@ def verify_output(row, details=None, *, verified_review=None):
         if (
             manifest.is_symlink()
             or not manifest.is_file()
+            or manifest.stat().st_nlink != 1
             or manifest.stat().st_size > 2000000
         ):
             raise ValueError("Incomplete production")
-        production = json.loads(manifest.read_text())
+        record_path = manifest
+        raw = manifest.read_bytes()
+        production = json.loads(raw)
         if production.get("stem_bundle") != spec.get("stem_bundle"):
             raise ValueError("Stem session instructions changed")
         if production.get("harmony_requested") != spec.get("harmony"):
@@ -1277,6 +1328,18 @@ def verify_output(row, details=None, *, verified_review=None):
             raise ValueError("Delivery inventory changed")
         if details is not None:
             details["delivery"] = receipt(parent, production)
+    with database() as db:
+        saved = _recorded_hash(db, row, require=True)
+    calculated = hashlib.sha256(raw).hexdigest()
+    if (
+        (saved and saved != calculated)
+        or record_path.is_symlink()
+        or record_path.stat().st_nlink != 1
+        or digest(record_path) != calculated
+    ):
+        raise ValueError("Final manifest differs from the worker record")
+    if details is not None:
+        details["recorded_manifest_sha256"] = saved
     if verified_review is not None:
         verified_review.update(report)
     return status
@@ -1472,6 +1535,7 @@ def resume_delivery(row, spec, checkpoint):
         checkpoint,
         spec.get("mixer"),
         arrangement=spec.get("arrangement"),
+        save_hash=lambda sha: _save_hash(row, sha),
     )
 
 
@@ -1541,12 +1605,19 @@ def child(job, parent):
             baseline=paths.get("baseline"),
             mixer=spec.get("mixer"),
             arrangement=spec.get("arrangement"),
+            save_hash=lambda sha: _save_hash(row, sha),
             save_review=lambda report, result: save_delivery_checkpoint(
                 row, spec, report, result
             ),
         )
     else:
-        _audition(row["source"], row["target"], folder(row), checkpoint)
+        _audition(
+            row["source"],
+            row["target"],
+            folder(row),
+            checkpoint,
+            lambda sha: _save_hash(row, sha),
+        )
 
 
 def finish(job, recovery=False):

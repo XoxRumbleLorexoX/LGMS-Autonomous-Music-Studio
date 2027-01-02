@@ -1,6 +1,8 @@
 """Local one-shot review. No scheduler or permission changes."""
 
+import hashlib
 import json
+import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -16,7 +18,19 @@ def audition(source: str, target_lufs: float = -16) -> dict:
     return _audition(source, target_lufs, None, lambda stage: None)
 
 
-def _audition(source, target_lufs, destination, checkpoint):
+def publish_record(path, report, save_hash=None):
+    """Record exact bytes before exposing a complete, exclusive local manifest."""
+    raw = json.dumps(report, indent=2, allow_nan=False).encode("utf-8")
+    with tempfile.NamedTemporaryFile(dir=path.parent) as stream:
+        stream.write(raw)
+        stream.flush()
+        os.fsync(stream.fileno())
+        if save_hash is not None:
+            save_hash(hashlib.sha256(raw).hexdigest())
+        os.link(stream.name, path)
+
+
+def _audition(source, target_lufs, destination, checkpoint, save_hash=None):
     src = media(source)
     if not -30 <= target_lufs <= -10:
         raise ValueError("Choose -30 to -10 LUFS")
@@ -56,8 +70,7 @@ def _audition(source, target_lufs, destination, checkpoint):
         ):
             raise ValueError("Review inputs changed")
         checkpoint("manifest")
-        with (folder / "Review.json").open("x") as f:
-            json.dump(report, f, indent=2, allow_nan=False)
+        publish_record(folder / "Review.json", report, save_hash)
         return {
             "folder": str(folder),
             "technical_status": report["technical_status"],

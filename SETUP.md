@@ -922,6 +922,14 @@ If the queue worker exits unexpectedly, restart it with your usual authorised co
 - If an interrupted render left partial output, retain the files for inspection. The worker can only continue automatically from a verified master checkpoint or reconcile a completed output. The two-attempt limit covers both recovery paths together.
 - These rules apply to local audio jobs. They never repeat GarageBand edits or exports.
 
+## Check a final worker record
+
+The worker records the SHA-256 of the final **Production.json** or standalone **Review.json** in local SQLite before making that file visible. Check `recorded_manifest_sha256` in `review_status` or `review_result`. The value can appear while a job is still running. Wait for `complete` and call `review_result` to verify the files. Older completed jobs without a stored hash return null and retain their original verification checks.
+
+For a production you plan to move, save this hash separately and pass it to `verify_delivery` as `expected_sha256`. The worker record helps detect changes to the output folder. Keep an independent copy of the hash if you also need to detect changes to the queue database.
+
+After a restart, the worker checks an existing final record against the saved hash and revalidates its contents. A matching completed delivery requires no new render. A changed or linked final file requires inspection. An interruption before the final file appears can still use the verified master checkpoint described below. The second attempt writes a separate folder and records its own hash.
+
 ## Resume delivery after mastering
 
 After processing a queued production, LGMS records a local SQLite checkpoint at `master_checkpoint`. This stores the job instructions fingerprint, production analysis, decisions and hashes for the review manifest, premaster, candidate, matched previews and any processed stems. It stores no audio in the database.

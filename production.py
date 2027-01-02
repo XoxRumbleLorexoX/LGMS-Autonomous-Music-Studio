@@ -2,7 +2,6 @@
 
 import itertools
 import json
-import os
 import shutil
 import tempfile
 import wave
@@ -316,6 +315,7 @@ def _produce(
     mixer=None,
     arrangement=None,
     save_review=None,
+    save_hash=None,
     guide="",
     include_pitch=True,
     include_timing=True,
@@ -536,10 +536,13 @@ def _produce(
         hook,
         mixer,
         arrangement,
+        save_hash,
     )
 
 
-def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement=None):
+def finish_delivery(
+    folder, paths, report, result, hook, mixer=None, arrangement=None, save_hash=None
+):
     """Finish a new or verified checkpointed production without re-running mastering."""
     hashes = report["input_sha256"]
     prefs = report["preferences"]
@@ -712,7 +715,7 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
     report["review_sha256"] = review_hash
     if "input_backups" in report:
         report["delivery"] = inventory(folder, report)
-    publish_manifest(folder, report)
+    publish_manifest(folder, report, save_hash)
     return {
         "delivery": receipt(folder, report) if "delivery" in report else None,
         "folder": str(folder),
@@ -738,10 +741,7 @@ def finish_delivery(folder, paths, report, result, hook, mixer=None, arrangement
     }
 
 
-def publish_manifest(folder, report):
-    """Make a complete manifest visible in one step. Never replace an existing entry."""
-    with tempfile.NamedTemporaryFile(dir=folder, mode="w", encoding="utf-8") as stream:
-        json.dump(report, stream, indent=2, allow_nan=False)
-        stream.flush()
-        os.fsync(stream.fileno())
-        os.link(stream.name, folder / "Production.json")
+def publish_manifest(folder, report, save_hash=None):
+    from review import publish_record
+
+    publish_record(folder / "Production.json", report, save_hash)
