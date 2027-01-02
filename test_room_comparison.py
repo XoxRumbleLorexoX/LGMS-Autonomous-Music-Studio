@@ -71,6 +71,10 @@ class Trial(unittest.IsolatedAsyncioTestCase):
         )
         async with stdio_client(server) as streams, ClientSession(*streams) as client:
             await client.initialize()
+            policy = await client.call_tool("room_preferences", {})
+            self.assertFalse(policy.isError, policy.content)
+            summary = policy.structuredContent or json.loads(policy.content[0].text)
+            self.assertIsNone(summary["recommendation"])
             result = await client.call_tool("room_comparison", {"source": "Lead.wav"})
             self.assertFalse(result.isError, result.content)
             trial = result.structuredContent or json.loads(result.content[0].text)

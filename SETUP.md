@@ -1137,3 +1137,13 @@ Omit `backing` to audition a single take or an entire mix. When supplied, the ba
 Open the returned local Listen.html. Keep the input WAVs, optional impulse, generated files and player unchanged. LGMS randomises the order and verifies that the preview levels differ by at most 0.2 LU. After listening, provide A, B, tie or neither to `blind_choice` with the returned trial ID. The server rechecks file hashes and rebuilds the previews before storing the answer. The result and `listening_history` reveal the mapping and the paths to Dry.wav, Room.wav and Return.wav after a vote. A vote does not approve release or change production defaults.
 
 To reconstruct Room.wav, sum Dry.wav with Return.wav after applying only `bus_trim_db` to Return.wav. Dry.wav already includes both the safety and bus trims. The two preview WAVs have separate loudness adjustments for listening and are unsuitable for reconstruction.
+
+### Learn from personal room choices
+
+Each new room trial captures the locally saved style when the comparison starts. Keep it consistent across related sessions. If no style is saved, the trial uses the empty style. After answering several trials, ask for a report using the same room settings.
+
+> Call `room_preferences` with with_backing true, decay_s 1.1, predelay_ms 25 and return_db -18. Show the counts, excluded comparisons and recommendation for my current style.
+
+The tool checks up to 12 accepted personal comparisons, newest first. Use `style` to query a previous style and `with_backing=false` for trials without a separate backing. For a measured room supply the original impulse WAV or a byte-identical copy. Keep the original trial files in place. The report checks receipts, replays the matched previews and counts repeated decoded takes, backing tracks or identical mixes only once. Older trials without a recorded style and predelay are listed as unscoped. Changed or missing evidence cannot support a recommendation.
+
+A dry or room recommendation needs at least three choices for that option and at least 75% of all counted answers, including ties and neither. Otherwise the recommendation is null. This is personal guidance for the next render. It does not change defaults, approve releases or establish independent listener preferences.

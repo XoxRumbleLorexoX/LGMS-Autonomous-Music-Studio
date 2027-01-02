@@ -40,19 +40,7 @@ def energy(x):
     )
 
 
-def convolution_reverb(
-    source: str,
-    destination: str,
-    impulse: str | None = None,
-    decay_s: float = 1.2,
-    predelay_ms: float = 18,
-    return_db: float = -16,
-    wet_only: bool = False,
-) -> dict:
-    """Create a new PCM WAV with the complete room tail. Use a same-rate local mono/stereo
-    impulse (up to 8 s) or a synthetic stereo room (decay_s 0.2–4). Predelay 0–200 ms.
-    Return level -48..0 dB relative to dry total energy. wet_only prints an aligned effects stem.
-    """
+def validate_room(impulse, decay_s, predelay_ms, return_db):
     for value, low, high in (
         (decay_s, 0.2, 4),
         (predelay_ms, 0, 200),
@@ -66,6 +54,22 @@ def convolution_reverb(
             raise ValueError("Invalid room parameters")
     if impulse is not None and decay_s != 1.2:
         raise ValueError("Decay is set by the supplied impulse")
+
+
+def convolution_reverb(
+    source: str,
+    destination: str,
+    impulse: str | None = None,
+    decay_s: float = 1.2,
+    predelay_ms: float = 18,
+    return_db: float = -16,
+    wet_only: bool = False,
+) -> dict:
+    """Create a new PCM WAV with the complete room tail. Use a same-rate local mono/stereo
+    impulse (up to 8 s) or a synthetic stereo room (decay_s 0.2–4). Predelay 0–200 ms.
+    Return level -48..0 dB relative to dry total energy. wet_only prints an aligned effects stem.
+    """
+    validate_room(impulse, decay_s, predelay_ms, return_db)
     src, dst = media(source), media(destination)
     ir = media(impulse) if impulse is not None else None
     inputs = [src] if ir is None else [src, ir]
@@ -199,7 +203,10 @@ def room_comparison(
     """
     import shutil
 
+    from jobs import studio_preferences
     from listening import _compare
+
+    style = studio_preferences().get("style", "").strip().casefold()
 
     src = media(source)
     bed = media(backing) if backing is not None else None
@@ -227,6 +234,8 @@ def room_comparison(
         paths, trim = _write_pair(folder, src, bed, effect)
         hashes[effect["output"]] = effect["sha256"]
         info = {
+            "style": style,
+            "predelay_ms": predelay_ms,
             "files": hashes,
             "effect": effect,
             "bus_trim_db": trim,

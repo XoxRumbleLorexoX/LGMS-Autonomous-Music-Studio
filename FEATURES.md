@@ -69,7 +69,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 63 | Mix | Master volume | Mac untested | visualfart:gb_set_master_volume  |
 | 64 | Mix | EQ | tested | render_audio / dynamic_eq static shelves and linked downward dynamic bands on PCM |
 | 65 | Mix | Compression | tested | render_audio / dynamic_eq broadband and up to five dynamic bands, synthetic input |
-| 66 | Mix | Reverb | tested | render_audio / convolution_reverb / room_comparison offline stereo room simulation and local impulse responses, aligned wet stems, full tails and blind comparisons with optional backing on synthetic PCM |
+| 66 | Mix | Reverb | tested | render_audio / convolution_reverb / room_comparison / room_preferences offline stereo room simulation and local impulse responses, aligned wet stems, full tails, blind comparisons and replay of style-specific personal votes on synthetic PCM |
 | 67 | Mix | Delay | tested | render_audio  |
 | 68 | Mix | Saturation | tested | render_audio  |
 | 69 | Mix | Sidechain | tested | duck_track / production_pass full-band ducking and vocal-controlled four-band attenuation on synthetic stems |

@@ -30,6 +30,7 @@ from bounce import master_bounce
 from loops import export_loop
 from dynamics import dynamic_eq
 from room import convolution_reverb, room_comparison
+from room_learning import room_preferences
 from release import release_check
 from review import audition
 from acceptance import acceptance_preflight, acceptance_status
@@ -88,6 +89,7 @@ mcp.tool()(export_loop)
 mcp.tool()(dynamic_eq)
 mcp.tool()(convolution_reverb)
 mcp.tool()(room_comparison)
+mcp.tool()(room_preferences)
 mcp.tool()(release_check)
 mcp.tool()(audition)
 mcp.tool()(restore_delivery_project)
