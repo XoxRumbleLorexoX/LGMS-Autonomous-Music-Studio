@@ -11,7 +11,7 @@ import studio
 from editable import DATA, arrangement_copy
 from inspection import _read_saved
 from projects import fingerprint, verify_session
-from test_accompaniment import chords
+from test_accompaniment import broken, chords
 
 
 def record(tag, payload, group):
@@ -24,6 +24,7 @@ def record(tag, payload, group):
 
 def prepared(
     *,
+    arpeggio=False,
     occupied=False,
     no_program=False,
     duplicate=False,
@@ -32,7 +33,7 @@ def prepared(
     shared=False,
     audio=False,
 ):
-    project = bytearray(chords())
+    project = bytearray(chords(broken() if arpeggio else None))
     positions = bytearray()
     for track, name in enumerate(("Source", "Bass", "Pluck", "Drums"), 1):
         strip = track + 20
@@ -93,6 +94,27 @@ class Editable(unittest.TestCase):
         (self.source / DATA).parent.mkdir(parents=True)
         (self.source / DATA).write_bytes(prepared())
         (self.source / "Other").write_bytes(b"unrelated media")
+
+    def test_arpeggio_slot_readback(self):
+        (self.source / DATA).write_bytes(prepared(arpeggio=True))
+        before = fingerprint(self.source)
+        args = (str(self.source), 1, ["Bass", "Pluck", "Drums"])
+        with self.assertRaises(ValueError):
+            studio.arrangement_preflight(*args)
+        preview = studio.arrangement_preflight(*args, allow_arpeggios=True)
+        result = arrangement_copy(*args, allow_arpeggios=True)
+        self.assertEqual(preview["arpeggios"], result["arpeggios"])
+        self.assertEqual(result["arpeggios"][0]["chord"], "C major")
+        self.assertEqual(before, fingerprint(self.source))
+        self.assertEqual(before, fingerprint(Path(result["backup"])))
+        work = result["working"]
+        self.assertTrue(studio.verify_arrangement_copy(work)["reproduced_from_backup"])
+        report = Path(result["report"])
+        record = json.loads(report.read_text())
+        record["arpeggios"][0]["chord"] = "changed"
+        report.write_text(json.dumps(record))
+        with self.assertRaisesRegex(ValueError, "Cannot reproduce"):
+            studio.verify_arrangement_copy(work)
 
     def test_swing_slots(self):
         before = fingerprint(self.source)

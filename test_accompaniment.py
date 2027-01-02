@@ -22,10 +22,15 @@ def notes(pitches, start=0, length=3840):
     ]
 
 
-def chords():
+def broken(pitches=(60, 64, 67, 64), step=480, start=0):
+    return [notes([pitch], start + i * step, step - 30)[0]
+            for i, pitch in enumerate(pitches * 2)]
+
+
+def chords(events_in=None):
     binary = bytearray(fixture()[:-48])
     events = bytearray()
-    for note in notes([64, 67, 72], 0, 1920) + notes([57, 60, 64], 1920, 1920):
+    for note in events_in or notes([64, 67, 72], 0, 1920) + notes([57, 60, 64], 1920, 1920):
         event = bytearray(32)
         event[0], event[11], event[12] = 0x90, 90, note["pitch"]
         struct.pack_into("<I", event, 4, 38400 + note["tick"])
@@ -39,6 +44,38 @@ def chords():
 
 
 class Composer(unittest.TestCase):
+    def test_broken_figures(self):
+        data = dict(length=3840, tempo=120, notes=broken())
+        with self.assertRaises(ValueError):
+            harmony(data)
+        chart = harmony(data, True)
+        self.assertEqual([item["chord"] for item in chart], ["C major"] * 4)
+        self.assertEqual(chart[0]["observed_classes"], [0, 4])
+        self.assertEqual(chart[1]["classes"], [0, 4, 7])
+        self.assertEqual(chart[3]["arpeggio"]["step_ticks"], 480)
+        first = broken((45, 52, 60, 52), step=240)
+        second = broken((59, 62, 65, 67), step=240, start=1920)
+        second[2]["tick"] += 15
+        data["notes"] = list(reversed(first + second))
+        chart = harmony(data, True)
+        self.assertEqual([item["chord"] for item in chart], ["A minor"] * 2 + ["G 7"] * 2)
+        self.assertTrue(all(n["start"] >= 2 for n in parts_for(chart, "swing")["Bass"]))
+
+    def test_irregular_passages_remain_empty(self):
+        for replacement in (dict(channel=1), dict(length=60), dict(pitch=65),
+                            dict(tick=1060), dict(length=490)):
+            events = broken()
+            events[2].update(replacement)
+            data = dict(length=7680, tempo=96, notes=events + notes([60, 64, 67], 3840))
+            chart = harmony(data, True)
+            self.assertTrue(all(not c["chord"] for c in chart[:4]))
+            self.assertTrue(all(c["chord"] == "C major" for c in chart[4:]))
+            for track in parts_for(chart, "driving").values():
+                self.assertTrue(all(e["start"] >= 4 for e in track))
+        for events in (broken()[:-1], broken((60, 64, 67, 66)), broken() + notes([71], 0, 100)):
+            with self.assertRaises(ValueError):
+                harmony(dict(length=3840, tempo=96, notes=events), True)
+
     def test_chord_changes(self):
         data = {
             "length": 3840,
@@ -261,6 +298,21 @@ class Studio(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(report["included_in_bounce"])
         with self.assertRaisesRegex(ValueError, "arrangement key"):
             await studio.project_production_pass("Chords.band", chord_region=1)
+
+    async def test_arpeggio_sketch(self):
+        self.path.write_bytes(chords(broken()))
+        work = studio.snapshot("Chords.band")["working"]
+        with self.assertRaises(ValueError):
+            await studio.region_arrangement(work, 1, "C major", preview=False)
+        result = await studio.region_arrangement(work, 1, "C major", preview=False,
+                                                 allow_arpeggios=True)
+        self.assertEqual(result["supported_beats"], 4)
+        self.assertEqual(result["arpeggios"], [dict(start_beat=0, beats=4, step_ticks=480,
+                                                    start_s=0.0, chord="C major")])
+        evidence = json.loads(Path(result["evidence"]).read_text())
+        self.assertEqual(evidence["arpeggios"], result["arpeggios"])
+        self.assertTrue(Path(result["output"]).is_file())
+        self.assertEqual(self.path.read_bytes(), chords(broken()))
 
     async def test_midi_only(self):
         result = await studio.region_arrangement(self.work, 1, "C major", preview=False)

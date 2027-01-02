@@ -329,6 +329,8 @@ def _project_arguments(arguments):
     # Keep signatures for requests recorded before the opt-in was available.
     if not arguments["learn_mastering"]:
         arguments.pop("learn_mastering")
+    if not arguments.get("allow_arpeggios"):
+        arguments.pop("allow_arpeggios", None)
     return arguments
 
 
@@ -344,10 +346,12 @@ async def _project_settings(target_lufs, learn_mastering):
 
 @mcp.tool()
 async def project_arrangement_pass(project: str, region: int, parts: list[str], feel: str = "sparse",
-                                   target_lufs: float | None = None, request_id: str = "", learn_mastering: bool = False) -> dict:
+                                   target_lufs: float | None = None, request_id: str = "", learn_mastering: bool = False,
+                                  allow_arpeggios: bool = False) -> dict:
     """Experimental Mac test on a closed disposable 4/4 .band with prepared LGMS slots.
     Create two protected copies, export baseline, save and reopen the arranged copy, export
     and queue a production comparison. Choose sparse, driving or swing. Leaves arranged copy open. No publication.
+    Set allow_arpeggios to recognise repeated four-note figures in the chord region.
     Set learn_mastering to freeze personal dynamics preferences before opening any copy.
     Supply a unique request_id before starting. Exact retries return status only.
     """
@@ -355,7 +359,8 @@ async def project_arrangement_pass(project: str, region: int, parts: list[str], 
 
     async def start(bind):
         target, prefs = await _project_settings(target_lufs, learn_mastering)
-        return await arrangement_pass(project, region, parts, feel, target, providers(), front, _dispatch, bind, prefs)
+        return await arrangement_pass(project, region, parts, feel, target, providers(), front, _dispatch,
+                                      bind, prefs, allow_arpeggios)
 
     return await run_project_pass(gate, "arrangement", arguments, start)
 
@@ -433,24 +438,26 @@ async def _project_audition(project, target_lufs, receipt, mastering_policy=None
 @mcp.tool()
 async def project_production_pass(project: str, reference: str = "", target_lufs: float | None = None,
                                   arrangement_key: str = "", chord_region: int = 0, feel: str = "sparse",
-                                  request_id: str = "", learn_mastering: bool = False) -> dict:
+                                  request_id: str = "", learn_mastering: bool = False,
+                                  allow_arpeggios: bool = False) -> dict:
     """Back up and audition a closed .band, then run playback and reference checks on its export.
     Opens only the duplicate. For confirmed fixed-tempo 4/4 projects set arrangement_key
     (e.g. C major) to add a separate MIDI sketch. chord_region is one-based or zero for
     automatic selection. Use sparse, driving, swing, compare, compare_swing, learn or learn_swing.
     Never imports or publishes.
+    Set allow_arpeggios to recognise repeated four-note figures in the chord region.
     Set learn_mastering to freeze personal dynamics preferences before opening the duplicate.
     Supply a unique request_id for status-only retries.
     """
     arguments = _project_arguments(locals().copy())
     return await run_export("project_production_pass", arguments,
                             lambda receipt: _project_production(project, reference, target_lufs,
-                                                                arrangement_key, chord_region, feel, receipt, learn_mastering))
+                                                                arrangement_key, chord_region, feel, receipt, learn_mastering, allow_arpeggios))
 
 
-async def _project_production(project, reference, target_lufs, arrangement_key, chord_region, feel, receipt, learn_mastering):
+async def _project_production(project, reference, target_lufs, arrangement_key, chord_region, feel, receipt, learn_mastering, allow_arpeggios):
     if (chord_region < 0 or feel not in ARRANGEMENT_MODES
-            or ((chord_region or feel!="sparse") and not arrangement_key.strip())):
+            or ((chord_region or allow_arpeggios or feel!="sparse") and not arrangement_key.strip())):
         raise ValueError("Choose an arrangement key, valid feel and nonnegative region")
     if reference and not media(reference).is_file():
         raise ValueError("Missing local WAV reference")
@@ -467,7 +474,7 @@ async def _project_production(project, reference, target_lufs, arrangement_key, 
     if arrangement_key.strip():
         await asyncio.to_thread(project_checkpoint, "arrangement sketch")
         result["arrangement"] = await project_sketch(result["working"],result["metadata"],
-                                                      arrangement_key.strip(),chord_region,feel)
+                                                      arrangement_key.strip(), chord_region, feel, allow_arpeggios)
     result["session"] = await asyncio.to_thread(verify_session,result["working"])
     return result
 

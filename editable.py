@@ -9,7 +9,7 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-from accompaniment import FEELS, harmony, parts_for
+from accompaniment import FEELS, arpeggio_spans, harmony, parts_for
 from bounce import digest
 from inspection import _read_saved, stage_reader
 from jobs import enqueue_revision, queue_health
@@ -52,11 +52,12 @@ def _render(work, region, parts):
 
 
 def arrangement_copy(
-    project: str, region: int, parts: list[str], feel: str = "sparse"
+    project: str, region: int, parts: list[str], feel: str = "sparse",
+    allow_arpeggios: bool = False,
 ) -> dict:
-    """Experimental offline edit for a saved, closed disposable 4/4 project. Writes ONLY a fresh Edit.band. Supply 1-based chord region and prepared named slots Bass, Pluck or Drums. Use sparse, driving or swing. No live GarageBand validation."""
+    """Experimental offline edit for a saved, closed disposable 4/4 project. Writes ONLY a fresh Edit.band. Supply 1-based chord region and prepared named slots Bass, Pluck or Drums. Use sparse, driving or swing. Set allow_arpeggios for repeated four-note figures. No live GarageBand validation."""
     with writer_lock():
-        return _build(project, region, parts, feel)
+        return _build(project, region, parts, feel, allow_arpeggios=allow_arpeggios)
 
 
 def _validate(region, parts, feel):
@@ -72,9 +73,10 @@ def _validate(region, parts, feel):
         )
 
 
-def _plan(work, region, parts, feel):
+def _plan(work, region, parts, feel, allow_arpeggios):
     data = _read_saved(str(work), False, region)
-    layers = parts_for(harmony(data), feel)
+    chart = harmony(data, allow_arpeggios)
+    layers = parts_for(chart, feel)
     if set(parts) - layers.keys():
         raise ValueError("Source does not support every requested part")
     notes = {
@@ -90,22 +92,25 @@ def _plan(work, region, parts, feel):
         for part in parts
     }
     raw, details = _render(work, region, notes)
+    details["arpeggios"] = arpeggio_spans(chart)
     return notes, raw, details
 
 
 def arrangement_preflight(
-    project: str, region: int, parts: list[str], feel: str = "sparse"
+    project: str, region: int, parts: list[str], feel: str = "sparse",
+    allow_arpeggios: bool = False,
 ) -> dict:
-    """Check a saved disposable .band for prepared LGMS slots. Try sparse, driving or swing in temporary storage. No package edits, snapshots or GarageBand calls."""
+    """Check a saved disposable .band for prepared LGMS slots. Try sparse, driving or swing in temporary storage. Set allow_arpeggios for repeated four-note figures. No package edits, snapshots or GarageBand calls."""
     _validate(region, parts, feel)
     work = local(project)
     before = fingerprint(work)
-    _, raw, details = _plan(work, region, parts, feel)
+    _, raw, details = _plan(work, region, parts, feel, allow_arpeggios)
     if fingerprint(work) != before:
         raise ValueError("Source changed during preflight")
     return {
         "source_sha256": before,
         "candidate_bytes": len(raw),
+        "arpeggios": details["arpeggios"],
         "slots": details["slots"],
         "tick": details["tick"],
         "offline_compatible": True,
@@ -113,14 +118,14 @@ def arrangement_preflight(
     }
 
 
-def _build(project, region, parts, feel, bind=None):
+def _build(project, region, parts, feel, bind=None, allow_arpeggios=False):
     _validate(region, parts, feel)
     session = snapshot(project)
     work = Path(session["working"])
     if bind is not None:
         bind(work)
     backup = Path(session["backup"])
-    notes, raw, details = _plan(work, region, parts, feel)
+    notes, raw, details = _plan(work, region, parts, feel, allow_arpeggios)
     if verify_session(str(work))["changed"] or (work / DATA).stat().st_nlink != 1:
         raise ValueError("New editing copy changed during preparation")
     with tempfile.NamedTemporaryFile(dir=work.parent, delete=False) as staged:
@@ -135,6 +140,7 @@ def _build(project, region, parts, feel, bind=None):
         "created": datetime.now(UTC).isoformat(),
         "source_sha256": session["sha256"],
         "chord_region": region,
+        "allow_arpeggios": allow_arpeggios,
         "feel": feel,
         **details,
         **result,
@@ -175,7 +181,8 @@ def _verify(work, backup, region, notes, details):
 
 
 async def arrangement_pass(
-    project, region, parts, feel, target, config, front, dispatch, bind=None, frozen_preferences=None
+    project, region, parts, feel, target, config, front, dispatch, bind=None, frozen_preferences=None,
+    allow_arpeggios=False,
 ):
     """Caller holds the single-writer lock throughout the two disposable exports."""
     required = {
@@ -198,7 +205,7 @@ async def arrangement_pass(
     await ready()
     if await asyncio.to_thread(front) is not None:
         raise ValueError("Save and close open projects first")
-    built = await asyncio.to_thread(_build, project, region, parts, feel, bind)
+    built = await asyncio.to_thread(_build, project, region, parts, feel, bind, allow_arpeggios)
     work = Path(built["working"])
     root = work.parent
     journal = root / "ArrangementPass.jsonl"
@@ -277,6 +284,8 @@ async def arrangement_pass(
                 "slots",
                 "feel",
                 "chord_region",
+                "allow_arpeggios",
+                "arpeggios",
                 "tick",
             )
         }
@@ -328,9 +337,13 @@ def verify_arrangement_copy(working: str) -> dict:
     region = evidence["chord_region"]
     feel = evidence["feel"]
     _validate(region, parts, feel)
-    notes, candidate, details = _plan(backup, region, parts, feel)
+    enabled = evidence.get("allow_arpeggios", False)
+    if type(enabled) is not bool:
+        raise ValueError("Invalid arrangement option")
+    notes, candidate, details = _plan(backup, region, parts, feel, enabled)
     if (
         (work / DATA).read_bytes() != candidate
+        or details["arpeggios"] != evidence.get("arpeggios", [])
         or details["slots"] != evidence["slots"]
         or details["tick"] != evidence["tick"]
     ):

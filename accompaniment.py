@@ -30,7 +30,61 @@ NAMES = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"]
 PPQ = 960
 
 
-def harmony(data):
+def _matches(pcs):
+    return [
+        (root, CHORDS[shape])
+        for root in pcs
+        if (shape := tuple(sorted((pc - root) % 12 for pc in pcs))) in CHORDS
+    ]
+
+
+def _broken_chords(chart, cells):
+    """Only infer two consecutive four-note figures inside an aligned half-bar or bar."""
+    for beats in (2, 4):
+        step = beats * PPQ // 8
+        for first in range(0, len(chart), beats):
+            window = chart[first:first + beats]
+            if any(c["chord"] for c in window):
+                continue
+            # Each held note can occur in two cells. Never count a sustain twice.
+            events = {id(n): n for cell in cells[first:first + beats] for n in cell}
+            if len(events) != 8:
+                continue
+            ordered = sorted(events.values(), key=lambda n: n["tick"])
+            if len({n["channel"] for n in ordered}) != 1:
+                continue
+            start = first * PPQ
+            stop = (first + beats) * PPQ
+            if any(
+                n["tick"] < start
+                or abs(n["tick"] - start - i * step) > step // 10
+                or not step // 2 <= n["length"] <= step
+                or n["tick"] + n["length"] > (ordered[i + 1]["tick"] if i < 7 else stop)
+                for i, n in enumerate(ordered)
+            ):
+                continue
+            pattern = [n["pitch"] % 12 for n in ordered]
+            if pattern[:4] != pattern[4:] or any(a == b for a, b in zip(pattern, pattern[1:4])):
+                continue
+            pcs = set(pattern)
+            matches = _matches(pcs)
+            if len(matches) != 1:
+                continue
+            root, quality = matches[0]
+            for c in window:
+                c.update(chord=NAMES[root] + " " + quality, root=root,
+                         observed_classes=c["classes"], classes=sorted(pcs),
+                         lowest=min(n["pitch"] for n in ordered),
+                         velocity=round(np.mean([n["velocity"] for n in ordered])),
+                         arpeggio={"start_beat": first, "beats": beats, "step_ticks": step})
+
+
+def arpeggio_spans(chart):
+    return [{**c["arpeggio"], "start_s": c["start_s"], "chord": c["chord"]}
+            for c in chart if "arpeggio" in c and c["beat"] == c["arpeggio"]["start_beat"]]
+
+
+def harmony(data, allow_arpeggios=False):
     if data.get("tempo_changes"):
         raise ValueError("Choose a fixed-tempo project")
     length = data["length"]
@@ -64,11 +118,7 @@ def harmony(data):
             for n in cell
             if n["tick"] <= i * PPQ + 120 and n["tick"] + n["length"] >= i * PPQ + 840
         }
-        matches = [
-            (root, CHORDS[shape])
-            for root in pcs
-            if (shape := tuple(sorted((pc - root) % 12 for pc in pcs))) in CHORDS
-        ]
+        matches = _matches(pcs)
         entry = {
             "beat": i,
             "start_s": round(i * 60 / tempo, 4),
@@ -84,7 +134,11 @@ def harmony(data):
                 lowest=min(n["pitch"] for n in cell),
             )
         chart.append(entry)
+    if allow_arpeggios:
+        _broken_chords(chart, cells)
     if not any(c["chord"] for c in chart):
+        if allow_arpeggios:
+            raise ValueError("No supported chords or repeated arpeggios. Leave the region unchanged")
         raise ValueError("No stable supported block chords. Leave the region unchanged")
     return chart
 
@@ -288,16 +342,17 @@ def check_layers(path, layers, programs):
 
 
 async def region_arrangement(
-    working: str, region: int, key: str, feel: str = "sparse", preview: bool = True
+    working: str, region: int, key: str, feel: str = "sparse", preview: bool = True,
+    allow_arpeggios: bool = False,
 ) -> dict:
-    """Build separate accompaniment MIDI for a saved 4/4 constant-tempo block-chord region on Edit.band. Region is 1-based. Key sets MIDI metadata. Use sparse, driving or swing. Compare or compare_swing pairs sparse with driving or swing. Learn or learn_swing uses the matching personal comparisons or sparse by default. Preview makes a blind synthetic guide comparison, never a real GarageBand bounce. No import."""
+    """Build separate accompaniment MIDI for a saved 4/4 constant-tempo block-chord region on Edit.band. Set allow_arpeggios for repeated four-note eighth or sixteenth figures. Region is 1-based. Key sets MIDI metadata. Use sparse, driving or swing. Compare or compare_swing pairs sparse with driving or swing. Learn or learn_swing uses the matching personal comparisons or sparse by default. Preview makes a blind synthetic guide comparison, never a real GarageBand bounce. No import."""
     if region < 1 or not key.strip():
         raise ValueError("Supply a saved region number and key signature")
     work = local(working)
     await asyncio.to_thread(verify_session, str(work))
     before = await asyncio.to_thread(fingerprint, work)
     data = await asyncio.to_thread(_read_saved, str(work), False, region)
-    chart = harmony(data)
+    chart = harmony(data, allow_arpeggios)
     compare = feel in ("compare", "compare_swing")
     alternative = "swing" if feel in ("compare_swing", "learn_swing") else "driving"
     if feel not in ARRANGEMENT_MODES or (compare and not preview):
@@ -324,6 +379,7 @@ async def region_arrangement(
         "feel": selected,
         "preference": preference,
         "chart": chart,
+        "arpeggios": arpeggio_spans(chart),
         "layers": layers,
         "midi_sha256": sha,
         "imported": False,
@@ -376,6 +432,7 @@ async def region_arrangement(
         "evidence": str(root / "Arrangement.json"),
         "parts": list(layers),
         "notes": score["metadata"]["note_on_count"],
+        "arpeggios": evidence["arpeggios"],
         "supported_beats": sum(c["chord"] is not None for c in chart),
         "total_beats": len(chart),
         "preview": evidence["preview"],
@@ -410,7 +467,7 @@ async def backing(root, chart, feel, key, data):
     return midi, layers, score, check_layers(midi, layers, programs)
 
 
-async def project_sketch(working, metadata, key, region, feel):
+async def project_sketch(working, metadata, key, region, feel, allow_arpeggios=False):
     """Choose by supported chord coverage. Leave the completed audio review intact."""
     work = local(working)
     await asyncio.to_thread(verify_session, str(work))
@@ -423,7 +480,7 @@ async def project_sketch(working, metadata, key, region, feel):
     for index in scan:
         try:
             data = await asyncio.to_thread(_read_saved, working, False, index)
-            chart = harmony(data)
+            chart = harmony(data, allow_arpeggios)
         except ValueError as exc:
             scores.append({"region": index, "skipped": str(exc)})
             continue
@@ -444,7 +501,8 @@ async def project_sketch(working, metadata, key, region, feel):
         choice = max(
             ranked, key=lambda s: (s["supported"], s["supported"] / s["total"])
         )
-        sketch = await region_arrangement(working, choice["region"], key, feel)
+        sketch = await region_arrangement(working, choice["region"], key, feel,
+                                          allow_arpeggios=allow_arpeggios)
         result.update(status="separate sketch", region=choice["region"], sketch=sketch)
     await asyncio.to_thread(verify_session, str(work))
     if await asyncio.to_thread(fingerprint, work) != before:

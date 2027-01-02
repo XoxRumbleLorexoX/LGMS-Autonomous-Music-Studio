@@ -122,6 +122,8 @@ class ArrangementPass(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(ValueError, "different instructions"):
                 await studio.project_arrangement_pass(*args, target_lufs=-18, request_id="arrange-1")
             with self.assertRaisesRegex(ValueError, "different instructions"):
+                await studio.project_arrangement_pass(*args, allow_arpeggios=True, request_id="arrange-1")
+            with self.assertRaisesRegex(ValueError, "different instructions"):
                 await studio.project_mix_pass("Test.band", [], request_id="arrange-1")
 
     async def test_workflow(self):

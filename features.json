@@ -277,7 +277,7 @@
     "name": "Chord progression",
     "status": "partial",
     "route": "arrange_notes / region_arrangement",
-    "scope": "fixed intervals and beat-level block-chord recognition, synthetic region"
+    "scope": "fixed intervals, sustained chords and optional repeated eighth and sixteenth arpeggios on synthetic regions"
   },
   {
     "group": "Arrangement",

@@ -43,7 +43,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 37 | Composition | Pitch bend | Mac untested | visualfart:gb_pitch_bend  |
 | 38 | Composition | Control change | Mac untested | visualfart:gb_send_cc  |
 | 39 | Composition | All notes off | Mac untested | visualfart:gb_all_notes_off  |
-| 40 | Composition | Chord progression | partial | arrange_notes / region_arrangement fixed intervals and beat-level block-chord recognition, synthetic region |
+| 40 | Composition | Chord progression | partial | arrange_notes / region_arrangement fixed intervals, sustained chords and optional repeated eighth and sixteenth arpeggios on synthetic regions |
 | 41 | Arrangement | MusicXML import | tested | extao15:garageband_score_to_midi  |
 | 42 | Arrangement | Tab import | tested | extao15:garageband_tab_to_midi  |
 | 43 | Arrangement | Score validation | tested | extao15:garageband_validate_score_spec  |
