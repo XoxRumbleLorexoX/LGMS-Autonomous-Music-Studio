@@ -77,6 +77,68 @@ class Critic(unittest.TestCase):
         self.assertEqual({r["channel"] for r in events}, {2})
         self.assertAlmostEqual(events[0]["second"], 1, delta=0.03)
 
+    def stereo_pair(self):
+        side = np.round(160000 * np.sin(np.arange(len(self.tone)) * 2 * np.pi * 910 / 44100))
+        return self.tone + side, self.tone - side
+
+    def test_short_stereo_reversal(self):
+        from delivery import _finding
+
+        left, right = self.stereo_pair()
+        self.write(self.a, left, right)
+        start, stop = 38 * 1102, 42 * 1102
+        left[start:stop], right[start:stop] = right[start:stop].copy(), left[start:stop].copy()
+        self.write(self.b, left * 2, right * 2)
+        self.assertEqual(compare_sections(self.a, self.b, 6.02, short_checks=True), [])
+        events = inspect_transients(self.a, self.b, 6.02, stereo_checks=True)
+        self.assertEqual([e["issue"] for e in events], ["stereo side reversal"] * 2)
+        self.assertEqual(events[0]["start_frame"], start)
+        self.assertEqual(events[1]["end_frame"], stop)
+        self.assertEqual(events[0]["end_frame"], events[1]["start_frame"])
+        self.assertEqual(events[0]["side_correlation"], -1)
+        self.assertIn("side correlation -1.00", _finding(events[0]))
+
+    def test_stereo_width_and_balance(self):
+        left, right = self.stereo_pair()
+        self.write(self.a, left, right)
+        self.write(self.b, self.tone, self.tone)
+        for src, dst, issue in [(self.a, self.b, "stereo narrowing"),
+                                (self.b, self.a, "stereo widening")]:
+            events = inspect_transients(src, dst, 0, stereo_checks=True)
+            self.assertEqual({e["issue"] for e in events}, {issue})
+        self.write(self.b, left, right / 2)
+        events = inspect_transients(self.a, self.b, 0, stereo_checks=True)
+        self.assertIn("stereo balance shift", {e["issue"] for e in events})
+
+    def test_linked_stereo_gain_and_faint_side(self):
+        left, right = self.stereo_pair()
+        self.write(self.a, left, right)
+        gain = 1.5 + 0.1 * np.sin(np.arange(len(left)) / 400)
+        self.write(self.b, left * gain, right * gain)
+        self.assertEqual(inspect_transients(self.a, self.b, 3.52, stereo_checks=True), [])
+        self.write(self.a, self.tone + 3, self.tone - 3)
+        self.write(self.b, self.tone - 3, self.tone + 3)
+        self.assertEqual(inspect_transients(self.a, self.b, 0, stereo_checks=True), [])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "Media tools required")
+    def test_swapped_level_master_retains_premaster(self):
+        left, right = self.stereo_pair()
+        self.write(self.a, left, right)
+        self.write(self.b, 2 * right, 2 * left)
+        target = loudness(str(self.b))["lufs"]
+        self.b.unlink()
+
+        def swap(source, filters, *args):
+            self.write(Path(args[-1]), 2 * right, 2 * left)
+
+        with patch("selection.ffmpeg", side_effect=swap):
+            report = select_master(self.a, self.b, target, lambda stage: None)
+        self.assertEqual(report["failures"], [])
+        self.assertEqual(report["selected_file"], "Premaster.wav")
+        self.assertEqual(report["technical_status"], "review")
+        self.assertEqual(report["stop_reason"], "signal changes require listening")
+        self.assertIn("stereo side reversal", {e["issue"] for e in report["trials"][0]["events"]})
+
     def test_tail_and_silence(self):
         self.write(self.b, self.tone[:-1], self.tone[:-1])
         self.assertEqual(inspect_transients(self.a, self.b, 0)[0]["delta_frames"], -1)

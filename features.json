@@ -542,8 +542,8 @@
     "group": "Analysis",
     "name": "Stereo correlation",
     "status": "tested",
-    "route": "profile",
-    "scope": ""
+    "route": "profile / audition",
+    "scope": "whole-track correlation and 25 ms stereo reversal, width and balance comparisons on synthetic level masters"
   },
   {
     "group": "Analysis",

@@ -81,7 +81,7 @@ Numbers follow features.json. Tested means a synthetic Linux exercise of the ind
 | 75 | Analysis | Duration | tested | analyze_wav  |
 | 76 | Analysis | Sample rate | tested | analyze_wav  |
 | 77 | Analysis | Channels | tested | analyze_wav  |
-| 78 | Analysis | Stereo correlation | tested | profile  |
+| 78 | Analysis | Stereo correlation | tested | profile / audition whole-track correlation and 25 ms stereo reversal, width and balance comparisons on synthetic level masters |
 | 79 | Analysis | Loudness | tested | loudness  |
 | 80 | Analysis | Spectrum | tested | profile  |
 | 81 | Engineering | Dynamics | tested | profile  |

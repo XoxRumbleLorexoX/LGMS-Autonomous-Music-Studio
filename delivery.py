@@ -35,6 +35,10 @@ def _finding(event):
     when = when + " s" if when else "Full track"
     channel = f" · channel {int(event['channel'])}" if "channel" in event else ""
     delta = f" · {float(event['delta_db']):+.2f} dB" if "delta_db" in event else ""
+    if "side_correlation" in event:
+        delta += (f" · side correlation {float(event['side_correlation']):+.2f}"
+                  f" · side energy share {float(event['side_share_change_db']):+.2f} dB"
+                  f" · right/left balance {float(event['balance_change_db']):+.2f} dB")
     return f"{when}{channel} · {escape(event['issue'])}{delta}"
 
 

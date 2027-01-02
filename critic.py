@@ -157,7 +157,63 @@ def compare_sections(source, candidate, gain, *, short_checks=False):
     return issues
 
 
-def inspect_transients(source, candidate, gain):
+def _stereo_events(x, y, starts, sizes, offset, rate):
+    """Check the spatial image of a level-only master. No stereo processing is expected."""
+    def energy(v):
+        return np.add.reduceat(v * v, starts) / sizes
+
+    def image(z):
+        left, right = z.T
+        mid = (left + right) * 0.5
+        side = (left - right) * 0.5
+        total = energy(mid) + energy(side)
+        floor = np.maximum(total, 1e-16)
+        share = 10 * np.log10(np.maximum(energy(side) / floor, 1e-5))
+        balance = 10 * np.log10(
+            np.maximum(energy(right) / floor, 1e-4)
+            / np.maximum(energy(left) / floor, 1e-4)
+        )
+        return mid, side, total, share, balance
+
+    def correlation(a, b):
+        cross = np.add.reduceat(a * b, starts) / sizes
+        return np.clip(cross / np.sqrt(np.maximum(energy(a) * energy(b), 1e-32)), -1, 1)
+
+    mid, side, power, share, balance = image(x)
+    new_mid, new_side, new_power, new_share, new_balance = image(y)
+    centre = correlation(mid, new_mid)
+    direction = correlation(side, new_side)
+    # Skip faint tails and windows without a recognisable shared centre.
+    active = ((sizes >= rate * 0.01) & (np.minimum(power, new_power) > 1e-5)
+              & (centre > 0.9) & (np.maximum(share, new_share) < -0.1))
+    width_change = new_share - share
+    shift = new_balance - balance
+    checks = (
+        ("stereo side reversal", (np.minimum(share, new_share) > -24) & (direction < -0.9)),
+        ("stereo narrowing", (share > -20) & (width_change < -9)),
+        ("stereo widening", (new_share > -20) & (width_change > 9)),
+        ("stereo balance shift", np.abs(shift) > 4),
+    )
+    events = []
+    for issue, mask in checks:
+        edges = np.flatnonzero(np.diff(np.r_[False, active & mask, False].astype(int)))
+        for first, stop in edges.reshape(-1, 2):
+            start = int(offset + starts[first])
+            end = int(offset + starts[stop - 1] + sizes[stop - 1])
+            events.append({
+                "issue": issue,
+                "start_frame": start, "end_frame": end,
+                "second": round(start / rate, 6), "end_second": round(end / rate, 6),
+                "affected_windows": int(stop - first),
+                "mid_correlation": round(float(centre[first]), 4),
+                "side_correlation": round(float(direction[first]), 4),
+                "side_share_change_db": round(float(width_change[first]), 2),
+                "balance_change_db": round(float(shift[first]), 2),
+            })
+    return events
+
+
+def inspect_transients(source, candidate, gain, *, stereo_checks=False):
     """Inspect short windows of a same-performance master after compensating for level.
     Do not run on deliberately rearranged versions or newly added instruments.
     """
@@ -183,6 +239,9 @@ def inspect_transients(source, candidate, gain):
                 raise ValueError("Truncated master")
             starts = np.arange(0, count, hop)
             sizes = np.diff(np.append(starts, count))[:, None]
+
+            if stereo_checks and a.getnchannels() == 2:
+                findings.extend(_stereo_events(x, y, starts, sizes[:, 0], offset, rate))
 
             def measure(z, starts=starts, sizes=sizes):
                 rms = 10 * np.log10(
@@ -241,7 +300,7 @@ def evaluate(source, candidate, report):
     issues = compare_sections(
         source, candidate, b["lufs"] - a["lufs"], short_checks=True
     )
-    issues.extend(inspect_transients(source, candidate, b["lufs"] - a["lufs"]))
+    issues.extend(inspect_transients(source, candidate, b["lufs"] - a["lufs"], stereo_checks=True))
     issues.sort(key=lambda event: event.get("second", -1))
     reasons = list(report["failures"]) + list(report["review"])
     if issues:
